@@ -40,7 +40,9 @@ const TOWERS = {
 /** The turret on the keep, the tallest roof, and the flagpole on its spire. */
 const TURRET = { radius: 0.16, drum: 0.42, roof: 0.5, overhang: 0.045, pole: 0.2 }
 /** The gatehouse standing out from the keep's front, and its gate. */
-const GATEHOUSE = { width: 0.32, depth: 0.09, height: 0.5 }
+const GATEHOUSE = { width: 0.32, depth: 0.09, height: 0.5, wallShare: 0.55, merlons: 0.08 }
+/** The crowned banner on the keep: its length, the gap it keeps over the gatehouse's merlons and under the parapet. */
+const BANNER = { length: 0.19, clear: 0.02, underParapet: 0.03 }
 const GATE = { width: 0.17, height: 0.27 }
 
 /** The Realm's village: three round huts and a well, in front and to the right of the castle. */
@@ -165,6 +167,12 @@ export function Castle({ place, district }: ModelProps) {
   const wall = wallTop - footing
   const course = (k: number) => footing + wall * k
   const gateFront = half + GATEHOUSE.depth
+  // The gatehouse is a share of the keep's wall (never taller than it was drawn for), so a low keep keeps room above it.
+  const gatehouse = Math.min(GATEHOUSE.height, wall * GATEHOUSE.wallShare)
+  const gatehouseTop = footing + gatehouse + GATEHOUSE.merlons
+  // The banner hangs from under the upper string course, or higher where it must to hang clear of the gatehouse's
+  // merlons, but never into the parapet: it is placed from the gatehouse's top, not from a share of the wall.
+  const bannerTop = Math.min(wallTop - BANNER.underParapet, Math.max(course(0.78) - 0.02, gatehouseTop + BANNER.clear + BANNER.length))
 
   return (
     <group>
@@ -196,13 +204,14 @@ export function Castle({ place, district }: ModelProps) {
         ))}
 
         {/* The gatehouse stands out from the front: its own wall, string course and merlons, a banner over the gate. */}
-        <Block size={[GATEHOUSE.width, GATEHOUSE.height, GATEHOUSE.depth + 0.02]} at={[0, footing + GATEHOUSE.height / 2, half + GATEHOUSE.depth / 2 - 0.01]} color={colour.stone} bevel={0.02} />
-        <Block size={[GATEHOUSE.width + 0.03, 0.04, GATEHOUSE.depth + 0.04]} at={[0, footing + GATEHOUSE.height, half + GATEHOUSE.depth / 2]} color={colour.trim} bevel={0.012} />
+        <Block size={[GATEHOUSE.width, gatehouse, GATEHOUSE.depth + 0.02]} at={[0, footing + gatehouse / 2, half + GATEHOUSE.depth / 2 - 0.01]} color={colour.stone} bevel={0.02} />
+        <Block size={[GATEHOUSE.width + 0.03, 0.04, GATEHOUSE.depth + 0.04]} at={[0, footing + gatehouse, half + GATEHOUSE.depth / 2]} color={colour.trim} bevel={0.012} />
         {[-0.115, 0, 0.115].map((x) => (
-          <Block key={x} size={[0.06, 0.06, 0.04]} at={[x, footing + GATEHOUSE.height + 0.05, gateFront - 0.005]} color={colour.trim} bevel={0.01} />
+          <Block key={x} size={[0.06, 0.06, 0.04]} at={[x, footing + gatehouse + 0.05, gateFront - 0.005]} color={colour.trim} bevel={0.01} />
         ))}
-        {[-0.08, 0.08].map((x) => (
-          <Slit key={x} at={[x, footing + GATEHOUSE.height * 0.78, gateFront + 0.002]} colour={colour} />
+        {/* Arrow slits either side of the gate, clear of its frame at every height. */}
+        {[-0.138, 0.138].map((x) => (
+          <Slit key={x} at={[x, footing + GATE.height * 0.62, gateFront + 0.002]} colour={colour} />
         ))}
         {/* The gate: an arched stone frame, the door standing in front of it within the frame, a portcullis half raised. */}
         <Extruded shape={archOutline(GATE.width + 0.07, GATE.height + 0.045, 8)} depth={0.03} at={[0, footing, gateFront]} color={colour.trim} />
@@ -212,11 +221,17 @@ export function Castle({ place, district }: ModelProps) {
         ))}
         <Block size={[GATE.width * 0.8, 0.01, 0.01]} at={[0, footing + GATE.height * 0.66, gateFront + 0.036]} color={colour.iron} bevel={0.003} />
         <Block size={[GATE.width + 0.14, 0.035, 0.1]} at={[0, 0.0175, gateFront + 0.045]} color={colour.footing} bevel={0.012} />
-        <Extruded shape={[[-0.055, 0], [0.055, 0], [0.055, -0.15], [0, -0.19], [-0.055, -0.15]]} depth={0.014} at={[0, course(0.78) - 0.02, half + 0.012]} color={colour.banner} />
+        {/* The crowned banner, in front of the string courses it may hang across. */}
+        <Extruded
+          shape={[[-0.055, 0], [0.055, 0], [0.055, -BANNER.length + 0.04], [0, -BANNER.length], [-0.055, -BANNER.length + 0.04]]}
+          depth={0.014}
+          at={[0, bannerTop, half + 0.021]}
+          color={colour.banner}
+        />
         <Extruded
           shape={[[-0.032, -0.055], [0.032, -0.055], [0.037, -0.018], [0.016, -0.036], [0, -0.01], [-0.016, -0.036], [-0.037, -0.018]]}
           depth={0.008}
-          at={[0, course(0.78) - 0.02, half + 0.022]}
+          at={[0, bannerTop, half + 0.031]}
           color={colour.gold}
         />
 
