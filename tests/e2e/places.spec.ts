@@ -1,0 +1,105 @@
+import { test, expect } from '@playwright/test'
+import type { Page } from '@playwright/test'
+// Relative imports: Playwright does not know the `@/` alias.
+import { hero } from '../../content/hero'
+import { placeById } from '../../content/world'
+import { formatCoord } from '../../lib/world/geo'
+
+/**
+ * A control clicked before React has hydrated is a dead click. React marks the
+ * DOM nodes it has taken over with a `__reactProps$…` key, so wait for that on a button.
+ */
+async function hydrated(page: Page) {
+  await page.waitForFunction(() => {
+    const button = document.querySelector('button')
+    return !!button && Object.keys(button).some((key) => key.startsWith('__reactProps'))
+  })
+}
+
+test('the home page names her and lists every place', async ({ page }) => {
+  await page.goto('/')
+  await hydrated(page)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Kylee McCarthy')
+  await expect(page.getByText(hero.headline)).toBeVisible()
+  await page.getByRole('button', { name: 'Index' }).click()
+  await expect(page.locator('#index')).toBeVisible()
+  await expect(page.locator('#index a')).toHaveCount(19)
+})
+
+test('a place opens from the index, has its own heading, and the back button returns', async ({ page }) => {
+  await page.goto('/')
+  await hydrated(page)
+  await page.getByRole('button', { name: 'Index' }).click()
+  await page.getByRole('link', { name: /Beacon/ }).click()
+  await expect(page).toHaveURL('/places/beacon')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Beacon')
+  await expect(page.getByText(formatCoord(placeById('beacon')!.at))).toBeVisible()
+  await page.goBack()
+  await expect(page).toHaveURL('/')
+})
+
+test('the Index link on a place page opens the index on the home page', async ({ page }) => {
+  await page.goto('/places/beacon')
+  await hydrated(page)
+  await page.getByRole('link', { name: 'Index' }).click()
+  await expect(page).toHaveURL('/#index')
+  await expect(page.locator('#index')).toBeVisible()
+})
+
+test('a place URL loads directly and the tour steps from it', async ({ page }) => {
+  await page.goto('/places/home')
+  await hydrated(page)
+  await page.getByRole('link', { name: 'Next place' }).click()
+  await expect(page).toHaveURL('/places/three-things')
+  await hydrated(page)
+  await page.keyboard.press('ArrowLeft')
+  await expect(page).toHaveURL('/places/home')
+  await page.keyboard.press('Escape')
+  await expect(page).toHaveURL('/')
+})
+
+test('each page has exactly one h1', async ({ page }) => {
+  for (const path of ['/', '/places/beacon', '/places/post']) {
+    await page.goto(path)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1)
+  }
+})
+
+test('an unknown place is a 404', async ({ page }) => {
+  expect((await page.goto('/places/nope'))?.status()).toBe(404)
+})
+
+test('the sky and the greeting follow the visitor’s clock, and the button overrides it for the visit', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-11-10T23:10:00'))
+  await page.goto('/')
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'night')
+  await expect(page.getByText('Up late? So am I.')).toBeVisible()
+  await page.getByRole('button', { name: 'Switch to day' }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'day')
+  await page.goto('/places/beacon')
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'day')
+})
+
+test('at half past five it is still night, and the greeting is already Morning', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-11-10T05:30:00'))
+  await page.goto('/')
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'night')
+  await expect(page.getByText('Morning.')).toBeVisible()
+})
+
+test('the index is readable without JavaScript', async ({ browser }) => {
+  const ctx = await browser.newContext({ javaScriptEnabled: false })
+  const page = await ctx.newPage()
+  await page.goto('/')
+  await expect(page.locator('#index a').first()).toBeVisible()
+  await expect(page.locator('#index a')).toHaveCount(19)
+  await ctx.close()
+})
+
+test('on a phone the panel leaves the tour controls reachable', async ({ page }) => {
+  await page.goto('/places/eliminated')
+  const next = page.getByRole('link', { name: 'Next place' })
+  await expect(next).toBeVisible()
+  await next.click()
+  await expect(page).toHaveURL('/places/eliminated-site')
+})

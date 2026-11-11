@@ -1,0 +1,64 @@
+import { describe, it, expect } from 'vitest'
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { Header } from '@/components/hud/Header'
+import { IndexDrawerProvider, useIndexDrawer } from '@/components/hud/IndexDrawer'
+import { ThemeProvider } from '@/components/hud/ThemeProvider'
+import { hero } from '@/content/hero'
+import { site } from '@/content/site'
+
+function OpenState() {
+  return <output>{String(useIndexDrawer().open)}</output>
+}
+
+function renderHeader(home: boolean) {
+  return render(
+    <ThemeProvider>
+      <IndexDrawerProvider>
+        <Header home={home} />
+        <OpenState />
+      </IndexDrawerProvider>
+    </ThemeProvider>,
+  )
+}
+
+describe('Header', () => {
+  it('on the home page, the name is the h1, with the role line and headline under it', () => {
+    renderHeader(true)
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(site.name)
+    expect(screen.getByText('Director of Technology Operations · Builder · Artist')).toBeInTheDocument()
+    expect(screen.getByText(hero.headline)).toBeInTheDocument()
+  })
+
+  it('on a place page, the name is a link home and there is no h1', () => {
+    renderHeader(false)
+    expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: site.name })).toHaveAttribute('href', '/')
+  })
+
+  it('offers the tour, the index and the theme, in that order', () => {
+    renderHeader(true)
+    const controls = screen.getByRole('navigation', { name: 'Main' }).querySelectorAll('a, button')
+    expect([...controls].map((c) => c.getAttribute('aria-label') ?? c.textContent?.trim())).toEqual([
+      'Take the tour →',
+      'Index',
+      'Switch to night',
+    ])
+    expect(screen.getByRole('link', { name: /Take the tour/ })).toHaveAttribute('href', '/places/home')
+  })
+
+  it('on the home page, Index is a button that opens the drawer', async () => {
+    renderHeader(true)
+    const button = screen.getByRole('button', { name: 'Index' })
+    expect(button).toHaveAttribute('aria-expanded', 'false')
+    await userEvent.click(button)
+    expect(button).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('status')).toHaveTextContent('true')
+  })
+
+  it('on a place page, Index is a link to the index on the home page', () => {
+    renderHeader(false)
+    expect(screen.queryByRole('button', { name: 'Index' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Index' })).toHaveAttribute('href', '/#index')
+  })
+})
