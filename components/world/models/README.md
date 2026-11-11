@@ -65,7 +65,9 @@ The kit makes the better result the easy one; these rules keep it that way.
   leave). The landmark test mounts it at both ends of its range. Build tall
   things bottom up with `stackUp`, and stand anything on a cone or a turned
   part on its true top (`peakTop`, `turnedTop`): a rounded tip stands lower
-  than its nominal height, and a pole set on the nominal one floats.
+  than its nominal height, and a pole set on the nominal one floats. Lay a
+  branch, a leg or a pipe from one point to another with `pointing(from, to)`,
+  which gives a `Tube` its place, turn and length.
 - A landmark is a component taking `{ place, district }` (`ModelProps`),
   registered under its model key in `registry.ts`.
 
@@ -123,6 +125,7 @@ with its entry in that test.
 | `Tube({ top, bottom, height, sides? })` | towers, columns, posts, pipes, drums; `sides` ≤ 8 makes a faceted prism with a face to the front | base centre | 720 at 0.2 round, 1,300 at 0.6; 520 faceted (6 sides) |
 | `Peak({ radius, height, sides? })` | spires, turret roofs, cones, peaks; `sides` 4 is a pyramid | base centre | 790 at 0.25 round; 280 as a pyramid |
 | `Blob({ radius, squash? })` | shrubs, heads, knobs, foliage, rounded bodies. Drawn at a detail that suits its size (`blobSegments`): a small one is 8 by 8 | centre | 224 for a knob (112 without its line), 336 at 0.05, 600 at 0.075, 1,040 at 0.2, 2,400 at 0.45 |
+| `Rounded({ size, round? })` | soft rounded boxes: a doll's head and hair, a cushion, a soft body. `size` is `[width, height, depth]`; `round` runs from nearly square (0.15) to an ellipsoid (1), 0.4 by default. One smooth shape with true normals (a superellipsoid, `roundedMesh`), its rounded edges catching the edge light. Drawn at a detail that suits its size (`softSegments`) | centre | 450 for a 0.1 head, 720 at 0.4 across |
 | `Turned({ profile, sides? })` | anything round and shaped: vases, pots, bells, domes, finials. `profile` is (distance from the axis, height) pairs from bottom to top, starting and ending on the axis; every corner is softened for you. Always smooth (at least 9 sides); for a faceted shape use `Tube` or `Peak` | axis at y = 0 | 720 for a small pot, 1,150 for a vase |
 | `Roof({ size, style?, overhang?, courses?, ridge?, gable? })` | pitched roofs over a rectangle `[width, rise, depth]`: `gable` (ridge left–right, the default), `hip`, `shed` (lean-to rising to the back). Gable and shed roofs get tile courses (`courses={0}` for none) and a gable gets a ridge cap (`ridge={false}` for none); the two are independent. Give a gable roof `gable={wallColour}` and it is built hollow, two slabs over a gable wall in that colour, so its ends read as wall under the overhang (`gableRoofParts`) | middle of the underside (the wall top) | 450 for the body; 1,600 for a 1-unit gable with its courses and ridge; 2,350 with gable walls |
 | `Extruded({ shape, depth })` | shaped plates: stars, crowns, signs, awnings' scalloped edges, letters. `shape` is an outline in XY; `starOutline`, `roundedRectOutline`, `archOutline` (a round-headed door or gate, standing on y = 0) and `ellipseOutline` (an oval, or with a `notch` a lily pad) make common ones. (Named `shape`, not `outline`, because `outline` is the line switch on every part.) | centre, facing +Z | 230 for a star |
@@ -175,7 +178,7 @@ does this for itself; nothing to set.
 
 | Parts | How the line is made |
 | --- | --- |
-| `Block`, `Tube`, `Peak`, `Turned`, `Roof`, `Ring`, `Lit`, `Glass` | the part's own geometry pushed out along its normals in the vertex shader (`outlineShellMaterial`). Exactly even, for long, thin, flat or hollow parts too, because every edge is bevelled and the normals are continuous (a `Block` is a chamfered box whose chamfers carry its faces' normals, `chamferedBox`) |
+| `Block`, `Tube`, `Peak`, `Turned`, `Rounded`, `Roof`, `Ring`, `Lit`, `Glass` | the part's own geometry pushed out along its normals in the vertex shader (`outlineShellMaterial`). Exactly even, for long, thin, flat or hollow parts too, because every edge is bevelled and the normals are continuous (a `Block` is a chamfered box whose chamfers carry its faces' normals, `chamferedBox`) |
 | `Blob` | a scaled copy, `outlineScale(radius, width)` per axis: a sphere's offset is a bigger sphere |
 | `Extruded` | a second extrusion grown by the line's width: its flat-shaded sides would crack a pushed line |
 | `Flag` | a grown copy of the cloth on its back faces, rippled by the same vertex shader |

@@ -1,4 +1,4 @@
-import { Color, Vector3 } from 'three'
+import { Color, Euler, Quaternion, Vector3 } from 'three'
 import { ConvexHull, type Face } from 'three/examples/jsm/math/ConvexHull.js'
 import type { Place } from '@/content/types'
 import { MODEL_SCALE } from './camera'
@@ -1455,6 +1455,144 @@ export function clothOffset(x: number, t: number, wave: ClothWave): number {
   const k = Math.min(1, Math.max(0, finiteOr(x, 0) / wave.width))
   const phase = Math.PI * 2 * CLOTH.waves * k - finiteOr(t, 0) * wave.speed
   return wave.amplitude * k * Math.sin(phase)
+}
+
+/* ───────────── soft shapes: rounded boxes ───────────── */
+
+/**
+ * How finely a soft shape whose largest half-extent is `radius` is drawn:
+ * `across` steps round it, a multiple of 4 so its rounded corners fall on a
+ * step, from 12 to 40 as `roundSides` grows; `down` from pole to pole, half as
+ * many.
+ */
+export function softSegments(radius: number): { across: number; down: number } {
+  const across = Math.min(40, Math.max(12, Math.round(roundSides(radius) / 4) * 4))
+  return { across, down: across / 2 }
+}
+
+/**
+ * A closed surface round the upright axis, star-shaped about the origin:
+ * `point(u, v)` for `u` from -π/2 (the bottom pole) to π/2 (the top) in `down`
+ * steps, and `v` once round from the front (+Z) toward +X in `across` steps.
+ * Each pole is one vertex and the seam is shared, so every normal is
+ * continuous (an outline pushed along them has no crack). Normals are
+ * `normal(u, v)` where given, else the average of the faces round each vertex,
+ * by area. Every triangle faces away from the origin.
+ */
+function closedSurface(across: number, down: number, point: (u: number, v: number) => Vector3, normal?: (u: number, v: number) => Vector3): { positions: number[]; normals: number[]; index: number[] } {
+  const positions: number[] = []
+  const normals: number[] = []
+  const add = (u: number, v: number) => {
+    const p = point(u, v)
+    positions.push(p.x, p.y, p.z)
+    if (normal) {
+      const n = normal(u, v)
+      normals.push(n.x, n.y, n.z)
+    }
+  }
+  add(-Math.PI / 2, 0)
+  for (let j = 1; j < down; j++) for (let i = 0; i < across; i++) add(-Math.PI / 2 + (j / down) * Math.PI, (i / across) * Math.PI * 2)
+  add(Math.PI / 2, 0)
+  const top = positions.length / 3 - 1
+  const ring = (j: number, i: number) => 1 + (j - 1) * across + (((i % across) + across) % across)
+  const index: number[] = []
+  const at = (k: number) => new Vector3(positions[k * 3], positions[k * 3 + 1], positions[k * 3 + 2])
+  const tri = (a: number, b: number, c: number) => {
+    const [pa, pb, pc] = [a, b, c].map(at)
+    const face = pb.clone().sub(pa).cross(pc.clone().sub(pa))
+    const out = pa.clone().add(pb).add(pc)
+    index.push(...(face.dot(out) < 0 ? [a, c, b] : [a, b, c]))
+  }
+  for (let i = 0; i < across; i++) {
+    tri(0, ring(1, i), ring(1, i + 1))
+    for (let j = 1; j < down - 1; j++) {
+      tri(ring(j, i), ring(j + 1, i), ring(j + 1, i + 1))
+      tri(ring(j, i), ring(j + 1, i + 1), ring(j, i + 1))
+    }
+    tri(top, ring(down - 1, i), ring(down - 1, i + 1))
+  }
+  if (!normal) {
+    const sums = new Float32Array(positions.length)
+    for (let t = 0; t < index.length; t += 3) {
+      const [a, b, c] = [index[t], index[t + 1], index[t + 2]]
+      const face = at(b).sub(at(a)).cross(at(c).sub(at(a)))
+      for (const k of [a, b, c]) {
+        sums[k * 3] += face.x
+        sums[k * 3 + 1] += face.y
+        sums[k * 3 + 2] += face.z
+      }
+    }
+    for (let k = 0; k < sums.length; k += 3) {
+      const n = new Vector3(sums[k], sums[k + 1], sums[k + 2])
+      // A vertex with no area round it takes the way out from the middle.
+      if (!(n.length() > 1e-12)) n.copy(at(k / 3))
+      if (!(n.length() > 1e-12)) n.set(0, 1, 0)
+      n.normalize()
+      normals.push(n.x, n.y, n.z)
+    }
+  }
+  return { positions, normals, index }
+}
+
+/** `w`'s sign times its size to the power `e`: the superellipse's rounding. */
+const signedPow = (w: number, e: number) => Math.sign(w) * Math.abs(w) ** e
+
+/** The least `round` a rounded box takes: any squarer and its faces' few steps would show at its corners. */
+export const MIN_ROUND = 0.15
+
+/**
+ * A `Rounded` box: `size` [width, height, depth] round its middle, its edges
+ * and corners rounded off by `round`, from nearly square (`MIN_ROUND`) to an
+ * ellipsoid (1). A superellipsoid, with its true normals, so it shades and
+ * outlines as one smooth soft shape: a doll's head, a cushion, a soap bar. Its
+ * rounded edges carry the bevel weight (none on its flat faces), so they catch
+ * the edge light; an ellipsoid has none. A size not above zero on any axis
+ * draws nothing.
+ */
+export function roundedMesh(size: Vec3, round: number, across: number, down: number): MeshData {
+  const [a, b, c] = size.map((s) => nonNegative(s) / 2)
+  if (!(a > 1e-6 && b > 1e-6 && c > 1e-6)) return emptyMesh()
+  const e = Math.min(1, Math.max(MIN_ROUND, finiteOr(round, 1)))
+  const m = Math.max(12, Math.round(sideCount(across, 24) / 4) * 4)
+  const n = Math.max(6, Math.round(sideCount(down, 12) / 2) * 2)
+  // Exact zeros at the quarter turns, so the faces are flat and the corners fall on a step.
+  const trig = (x: number) => [Math.abs(Math.cos(x)) < 1e-9 ? 0 : Math.cos(x), Math.abs(Math.sin(x)) < 1e-9 ? 0 : Math.sin(x)]
+  const point = (u: number, v: number) => {
+    const [cu, su] = trig(u)
+    const [cv, sv] = trig(v)
+    return new Vector3(a * signedPow(cu, e) * signedPow(sv, e), b * signedPow(su, e), c * signedPow(cu, e) * signedPow(cv, e))
+  }
+  const normal = (u: number, v: number) => {
+    const [cu, su] = trig(u)
+    const [cv, sv] = trig(v)
+    const k = 2 - e
+    const nv = new Vector3((signedPow(cu, k) * signedPow(sv, k)) / a, signedPow(su, k) / b, (signedPow(cu, k) * signedPow(cv, k)) / c)
+    return nv.length() > 1e-12 ? nv.normalize() : new Vector3(0, Math.sign(su) || 1, 0)
+  }
+  const surface = closedSurface(m, n, point, normal)
+  // Bevel where the normal turns between two faces, none on a face; none at all on an ellipsoid.
+  const squareness = Math.min(1, Math.max(0, (1 - e) / 0.5))
+  const bevel = new Float32Array(surface.positions.length / 3)
+  for (let i = 0; i < bevel.length; i++) {
+    const most = Math.max(...surface.normals.slice(i * 3, i * 3 + 3).map(Math.abs))
+    bevel[i] = Math.min(1, Math.max(0, (0.97 - most) / 0.2)) * squareness
+  }
+  return { positions: new Float32Array(surface.positions), normals: new Float32Array(surface.normals), bevel, index: new Uint32Array(surface.index) }
+}
+
+/**
+ * How to lay a part that stands along +Y from its origin (a `Tube`, a `Peak`)
+ * from `from` to `to`: put it `at` `from`, turned by `rot` (Euler angles in
+ * three's default order), `length` long. A branch, a leg, a pipe, a tail's
+ * segment. Two points in one place give no turn and no length.
+ */
+export function pointing(from: Vec3, to: Vec3): { at: Vec3; rot: Vec3; length: number } {
+  const start = new Vector3(...from.map((n) => finiteOr(n, 0)))
+  const d = new Vector3(...to.map((n) => finiteOr(n, 0))).sub(start)
+  const length = d.length()
+  if (!(length > 1e-9)) return { at: start.toArray() as Vec3, rot: [0, 0, 0], length: 0 }
+  const turn = new Euler().setFromQuaternion(new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), d.divideScalar(length)))
+  return { at: start.toArray() as Vec3, rot: [turn.x, turn.y, turn.z], length }
 }
 
 /* ───────────── colour and motion ───────────── */

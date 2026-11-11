@@ -49,7 +49,9 @@ import {
   cleanPlate,
   roofParts,
   roundSides,
+  roundedMesh,
   shadowDisc,
+  softSegments,
   spinAngle,
   triangleCount,
   tubeMesh,
@@ -99,6 +101,7 @@ export {
   ellipseOutline,
   heightWithin,
   peakTop,
+  pointing,
   stackUp,
   turnedTop,
   outlineScale,
@@ -300,6 +303,20 @@ export function Roof({
       {parts.cap && <Block size={parts.cap.size} at={parts.cap.at} rot={parts.cap.rot} color={color} bevel={0.012} outline={outline} />}
     </group>
   )
+}
+
+/**
+ * A soft rounded box centred on `at`: `size` [width, height, depth], its edges
+ * and corners rounded off by `round`, from nearly square (0.15) to an
+ * ellipsoid (1). One smooth shape with true normals, so it shades and outlines
+ * as a single soft form: a doll's head and hair, a cushion, a character's body.
+ * Its rounded edges catch the edge light. Drawn at a detail that suits its
+ * size (`softSegments`).
+ */
+export function Rounded({ size, round = 0.4, ...rest }: Solid & { size: Vec3; round?: number }) {
+  const { across, down } = softSegments(Math.max(0, ...size.map((s) => (Number.isFinite(s) ? s : 0))) / 2)
+  const geometry = useShared(geometryKey('rounded', size, round, across, down), () => fromMeshData(roundedMesh(size, round, across, down)))
+  return <Inked geometry={geometry} {...rest} />
 }
 
 /**

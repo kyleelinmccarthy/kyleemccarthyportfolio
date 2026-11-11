@@ -18,6 +18,7 @@ import {
   Picture,
   Ring,
   Roof,
+  Rounded,
   Tube,
   Turned,
   Water,
@@ -52,6 +53,8 @@ const COSTS: Array<{ part: string; figure: string; element: ReactElement }> = [
   { part: 'Blob(', figure: '600 at 0.075', element: <Blob radius={0.075} color={C} /> },
   { part: 'Blob(', figure: '1,040 at 0.2', element: <Blob radius={0.2} color={C} /> },
   { part: 'Blob(', figure: '2,400 at 0.45', element: <Blob radius={0.45} color={C} /> },
+  { part: 'Rounded(', figure: '450 for a 0.1 head', element: <Rounded size={[0.1, 0.1, 0.1]} color={C} /> },
+  { part: 'Rounded(', figure: '720 at 0.4 across', element: <Rounded size={[0.4, 0.4, 0.4]} color={C} /> },
   { part: 'Turned(', figure: '720 for a small pot', element: <Turned profile={[[0, 0], [0.05, 0], [0.065, 0.09], [0.07, 0.1], [0, 0.1]]} color={C} /> },
   {
     part: 'Turned(',

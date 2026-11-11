@@ -15,6 +15,7 @@ import {
   ringMesh,
   roofCourses,
   roofParts,
+  roundedMesh,
   starOutline,
   waterMesh,
   type MeshData,
@@ -224,6 +225,25 @@ describe('a ring, a beam, water and a flag survive every prop', () => {
             expect(finite(shape.flat()), `${a} ${b} ${steps}`).toBe(true)
             expect(soundGeometry(extrudedGeometry(shape, 0.03, 0.01, 0)), `${a} ${b} ${steps}`).toBeNull()
           }
+        }
+      }
+    }
+  })
+})
+
+describe('a soft shape survives every prop', () => {
+  const counts = [24, 0, -3, NaN, Infinity, 2.5, 1e9]
+
+  it('a rounded box draws a sound soft shape or nothing, for any size, rounding and step counts', () => {
+    for (const size of [[0.3, 0.2, 0.25], [0, 0.2, 0.2], [0.2, -1, 0.2], [NaN, 0.2, 0.2], [Infinity, 0.2, 0.2], [1e-9, 1e-9, 1e-9], [5, 0.01, 5]] as Vec3[]) {
+      for (const round of [0.4, 0, -1, NaN, Infinity, 1, 5]) {
+        for (const steps of counts) {
+          const label = `${size} round ${round} steps ${steps}`
+          let mesh: MeshData | null = null
+          expect(() => (mesh = roundedMesh(size, round, steps, steps)), label).not.toThrow()
+          expect(soundMesh(mesh!), label).toBeNull()
+          expect(mesh!.bevel.length * 3, label).toBe(mesh!.positions.length)
+          expect(finite(Array.from(mesh!.bevel)), label).toBe(true)
         }
       }
     }
