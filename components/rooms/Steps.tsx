@@ -11,7 +11,7 @@ import {
 } from 'framer-motion'
 import { Room } from './Room'
 import { useSceneAdvance, useSceneProgress } from '@/components/journey/sceneActive'
-import { greetingForHour } from './greeting'
+import { greetingFor } from '@/lib/world/time'
 import { rooms } from '@/content/rooms'
 
 /**
@@ -223,7 +223,7 @@ function Doorway() {
 function Greeting({ className }: { className?: string }) {
   const [salutation, setSalutation] = useState('')
   useEffect(() => {
-    setSalutation(greetingForHour(new Date().getHours()))
+    setSalutation(greetingFor(new Date().getHours()))
   }, [])
   return (
     <h1 className={className}>
