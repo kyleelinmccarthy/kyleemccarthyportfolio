@@ -38,6 +38,13 @@ export const landmark = {
   offWhite: '#F7F3F9',
   cream: '#FAEAD2',
   coral: '#E97F74',
+  /**
+   * A deep warm red, never a flat primary, for the few things the owner's own
+   * art paints red: the Doll's eyes, the finish line, the dumpster's disc.
+   * Low in green and blue, so it still glows red when lit, where every other
+   * warm colour here turns peach.
+   */
+  red: '#CF464B',
   pink: '#F29CBB',
   gold: '#EFC466',
   orange: '#EFA06A',

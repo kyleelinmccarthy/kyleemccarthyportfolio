@@ -4,6 +4,7 @@ import { Castle } from './Castle'
 import { GenericModel } from './GenericModel'
 import { House } from './House'
 import { Lighthouse } from './Lighthouse'
+import { Playground } from './Playground'
 
 /** What every landmark is drawn from: its place, and the district it stands in. */
 export interface ModelProps {
@@ -35,7 +36,7 @@ export const MODELS: Record<ModelKey, LandmarkComponent> = {
   civic: GenericModel,
   construction: GenericModel,
   studio: GenericModel,
-  playground: GenericModel,
+  playground: Playground,
   billboard: GenericModel,
   alley: GenericModel,
   castle: Castle,
