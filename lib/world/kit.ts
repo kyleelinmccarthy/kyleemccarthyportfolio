@@ -3,6 +3,7 @@ import { ConvexHull, type Face } from 'three/examples/jsm/math/ConvexHull.js'
 import type { Place } from '@/content/types'
 import { MODEL_SCALE } from './camera'
 import { angleDeg, dirOf } from './geo'
+import { mulberry32 } from './rng'
 
 /**
  * The modelling kit's maths: footprint and outline rules, the shapes of the
@@ -1578,6 +1579,256 @@ export function roundedMesh(size: Vec3, round: number, across: number, down: num
     bevel[i] = Math.min(1, Math.max(0, (0.97 - most) / 0.2)) * squareness
   }
   return { positions: new Float32Array(surface.positions), normals: new Float32Array(surface.normals), bevel, index: new Uint32Array(surface.index) }
+}
+
+/* ───────────── tufted balls: fur and fluff ───────────── */
+
+/** The most tufts a ball carries, and the deepest they stand, as a share of its radius. */
+export const TUFTED = { most: 120, deepest: 0.3 } as const
+
+/** `n` directions spread evenly round a sphere, on a golden spiral. */
+function spreadDirections(n: number): Vector3[] {
+  const golden = Math.PI * (3 - Math.sqrt(5))
+  return Array.from({ length: n }, (_, i) => {
+    const y = 1 - (2 * (i + 0.5)) / n
+    const r = Math.sqrt(Math.max(0, 1 - y * y))
+    return new Vector3(r * Math.cos(golden * i), y, r * Math.sin(golden * i))
+  })
+}
+
+/** A usable tuft count. */
+const tuftCount = (tufts: number) => Math.min(TUFTED.most, Math.max(0, Math.round(finiteOr(tufts, 0))))
+
+/**
+ * How finely a `Tufted` ball of `radius` with `tufts` tufts is drawn: enough
+ * steps round it to show three or four to every tuft, never fewer than a soft
+ * shape of its size takes (`softSegments`), at most 64; half as many down.
+ */
+export function tuftSegments(radius: number, tufts: number): { across: number; down: number } {
+  const n = tuftCount(tufts)
+  const spacing = n > 0 ? Math.sqrt((4 * Math.PI) / n) : Math.PI
+  const want = Math.ceil((((2 * Math.PI) / spacing) * 3.5) / 4) * 4
+  const across = Math.min(64, Math.max(softSegments(radius).across, want))
+  return { across, down: across / 2 }
+}
+
+/**
+ * A `Tufted` ball: an ellipsoid `radius` round, stretched by `squash`, with
+ * `tufts` soft tufts of fur or fluff standing out of it, square to its
+ * surface, up to `depth` of its thinnest radius (at most `TUFTED.deepest`),
+ * spread evenly round it. Each tuft is a smooth swell
+ * (its height the square of how near its middle a point is), so the surface
+ * and its normals are continuous and the pushed outline runs round the lumpy
+ * silhouette unbroken: a round furry animal, a fluffy chick. The tufts'
+ * crests carry some bevel weight, so they catch the edge light. A ball with no
+ * size on some axis draws nothing.
+ */
+export function tuftedMesh(radius: number, squash: Vec3, tufts: number, depth: number, across: number, down: number): MeshData {
+  const axes = squash.map((s) => nonNegative(s) * nonNegative(radius)) as Vec3
+  if (!axes.every((a) => a > 1e-6)) return emptyMesh()
+  const d = Math.min(TUFTED.deepest, nonNegative(depth))
+  const n = tuftCount(tufts)
+  const dirs = spreadDirections(n)
+  const spacing = n > 0 ? Math.sqrt((4 * Math.PI) / n) : Math.PI
+  const near = Math.cos(Math.min(Math.PI / 2, spacing * 0.75))
+  const bump = (dir: Vector3) => {
+    let sum = 0
+    for (const t of dirs) {
+      const w = (dir.dot(t) - near) / (1 - near)
+      if (w > 0) sum += w * w
+    }
+    return sum
+  }
+  // Never so few steps that a tuft falls between them: its normals would turn too far from one to the next.
+  const need = tuftSegments(Math.max(...axes), n)
+  const m = Math.max(need.across, Math.round(sideCount(across, 24) / 4) * 4)
+  const k = Math.max(need.down, Math.round(sideCount(down, 12) / 2) * 2)
+  // Tufts stand out square to the ball's surface, as deep as a share of its thinnest radius, so a flattened ball's rim stays soft.
+  const thinnest = Math.min(...axes)
+  const point = (u: number, v: number) => {
+    const dir = new Vector3(Math.cos(u) * Math.sin(v), Math.sin(u), Math.cos(u) * Math.cos(v))
+    const surface = new Vector3(dir.x * axes[0], dir.y * axes[1], dir.z * axes[2])
+    const out = new Vector3(dir.x / axes[0], dir.y / axes[1], dir.z / axes[2]).normalize()
+    return surface.addScaledVector(out, d * thinnest * bump(dir))
+  }
+  const surface = closedSurface(m, k, point)
+  const bevel = new Float32Array(surface.positions.length / 3)
+  for (let i = 0; i < bevel.length; i++) {
+    const p = new Vector3(surface.positions[i * 3] / axes[0], surface.positions[i * 3 + 1] / axes[1], surface.positions[i * 3 + 2] / axes[2])
+    bevel[i] = d > 0 && p.length() > 0 ? Math.min(1, bump(p.normalize())) * 0.6 : 0
+  }
+  return { positions: new Float32Array(surface.positions), normals: new Float32Array(surface.normals), bevel, index: new Uint32Array(surface.index) }
+}
+
+/* ───────────── brick courses ───────────── */
+
+/** The most bricks one wall lays. */
+export const BRICKS = { most: 4000 } as const
+
+/** A rectangle on a wall's face, [x, y, width, height] round the wall's middle, that something stands over (a window, a door, a poster). */
+export type Opening = [number, number, number, number]
+
+/**
+ * The bricks of a wall `width` x `height` round its middle, in the XY plane,
+ * standing `depth` proud of its face (z = 0) toward +Z: courses of bricks
+ * `brick` [length, height] with `joint` between them, in a running bond (each
+ * course set half a brick along from the one below), cut at the wall's ends,
+ * and the courses stretched a little to fill its height exactly. Each brick is
+ * a flat face with a bevelled rim running back to the wall (10 triangles), the
+ * rim carrying the bevel weight, so every brick's edge catches the light. The
+ * bricks are shared out between `shades` meshes (the same wall every time), so
+ * a wall can be laid in a few shades of its colour. No brick is laid wholly
+ * inside one of the `openings`, which something stands over (a window, a door,
+ * a poster), so the triangles go where they show. A wall with no size lays
+ * none; at most `BRICKS.most`.
+ */
+export function brickCourses(width: number, height: number, brick: [number, number], joint: number, depth: number, shades: number, openings: Opening[] = []): MeshData[] {
+  // Rectangles (round the wall's middle) that something covers: a brick wholly inside one is not laid.
+  const covered = openings
+    .map(([x, y, w, h]) => [x, y, w, h].map((n) => finiteOr(n, 0)))
+    .filter(([, , w, h]) => w > 0 && h > 0)
+    .map(([x, y, w, h]) => ({ x0: x - w / 2, x1: x + w / 2, y0: y - h / 2, y1: y + h / 2 }))
+  const hidden = (x0: number, x1: number, y0: number, y1: number) => covered.some((o) => x0 >= o.x0 && x1 <= o.x1 && y0 >= o.y0 && y1 <= o.y1)
+  const [W, H, bw, bh, j, dz] = [width, height, brick[0], brick[1], joint, depth].map(nonNegative)
+  const k = Math.min(8, Math.max(1, Math.round(finiteOr(shades, 1))))
+  const out = Array.from({ length: k }, () => ({ positions: [] as number[], normals: [] as number[], bevel: [] as number[], index: [] as number[] }))
+  const empty = () => out.map(() => emptyMesh())
+  if (!(W > 1e-6 && H > 1e-6 && bw > 1e-6 && bh > 1e-6 && dz > 1e-6)) return empty()
+  const along = bw + j
+  const rows = Math.max(1, Math.round(H / (bh + j)))
+  const pitch = H / rows
+  const tall = pitch - j
+  if (!(tall > 1e-6)) return empty()
+  let laid = 0
+  const lay = (x0: number, x1: number, y0: number, y1: number, shade: number) => {
+    const mesh = out[shade]
+    const b = Math.min(dz, (x1 - x0) / 4, (y1 - y0) / 4)
+    const add = (x: number, y: number, z: number, n: Vec3, bevel: number) => {
+      mesh.positions.push(x, y, z)
+      mesh.normals.push(...n)
+      mesh.bevel.push(bevel)
+    }
+    const quad = (corners: Array<[number, number, number]>, n: Vec3, bevel: number) => {
+      const first = mesh.positions.length / 3
+      for (const [x, y, z] of corners) add(x, y, z, n, bevel)
+      const [a, bb, c] = corners.map((p) => new Vector3(...p))
+      const flip = bb.clone().sub(a).cross(c.clone().sub(a)).dot(new Vector3(...n)) < 0
+      const ids = flip ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3]
+      mesh.index.push(...ids.map((i) => first + i))
+    }
+    const unit = (x: number, y: number, z: number): Vec3 => {
+      const l = Math.hypot(x, y, z)
+      return [x / l, y / l, z / l]
+    }
+    quad([[x0 + b, y0 + b, dz], [x1 - b, y0 + b, dz], [x1 - b, y1 - b, dz], [x0 + b, y1 - b, dz]], [0, 0, 1], 0)
+    quad([[x0, y0, 0], [x1, y0, 0], [x1 - b, y0 + b, dz], [x0 + b, y0 + b, dz]], unit(0, -dz, b), 1)
+    quad([[x1, y1, 0], [x0, y1, 0], [x0 + b, y1 - b, dz], [x1 - b, y1 - b, dz]], unit(0, dz, b), 1)
+    quad([[x0, y1, 0], [x0, y0, 0], [x0 + b, y0 + b, dz], [x0 + b, y1 - b, dz]], unit(-dz, 0, b), 1)
+    quad([[x1, y0, 0], [x1, y1, 0], [x1 - b, y1 - b, dz], [x1 - b, y0 + b, dz]], unit(dz, 0, b), 1)
+    laid++
+  }
+  for (let r = 0; r < rows && laid < BRICKS.most; r++) {
+    const y0 = -H / 2 + r * pitch + j / 2
+    const start = -W / 2 - (r % 2) * (along / 2)
+    for (let i = 0; start + i * along < W / 2 && laid < BRICKS.most; i++) {
+      const x0 = Math.max(-W / 2, start + i * along + j / 2)
+      const x1 = Math.min(W / 2, start + (i + 1) * along - j / 2)
+      // A sliver at the wall's end is left as mortar.
+      if (x1 - x0 < bw * 0.2 || hidden(x0, x1, y0, y0 + tall)) continue
+      const hash = Math.abs(Math.sin(r * 12.9898 + i * 78.233) * 43758.5453) % 1
+      lay(x0, x1, y0, y0 + tall, Math.floor(hash * k) % k)
+    }
+  }
+  return out.map((m) => ({ positions: new Float32Array(m.positions), normals: new Float32Array(m.normals), bevel: new Float32Array(m.bevel), index: new Uint32Array(m.index) }))
+}
+
+/* ───────────── weather: rain and its cloud ───────────── */
+
+/** Rain: the most streaks one column draws, and a streak's width across (model units). */
+export const RAIN = { most: 400, width: 0.016 } as const
+
+/** How far a streak `length` long travels down a column `fall` tall, top to bottom. */
+export function rainTravel(fall: number, length: number): number {
+  return Math.max(0, nonNegative(fall) - nonNegative(length))
+}
+
+/**
+ * Rain: `count` streaks `length` long falling through a column `radius` round
+ * and `fall` tall, its top at the origin. Each streak is four corners in one
+ * place on its axis (`corner` says where across, -1 to 1, and along, 0 at its
+ * foot to 1, each one is), resting at the middle of the fall; the rain
+ * material spreads it across to face the camera and carries it down the
+ * column, each streak from its own moment (`phase`, 0 to 1), so a streak never
+ * leaves the column: it moves at most `rainTravel / 2` either way from where
+ * it rests. Placed at random from `seed`, the same every time. No streaks, no
+ * room or no fall draws nothing; at most `RAIN.most`.
+ */
+export function rainMesh(count: number, radius: number, fall: number, length: number, seed: number): MeshData & { corner: Float32Array; phase: Float32Array } {
+  const n = Math.min(RAIN.most, Math.max(0, Math.round(finiteOr(count, 0))))
+  const R = nonNegative(radius)
+  const F = nonNegative(fall)
+  const L = Math.min(nonNegative(length), F)
+  if (n === 0 || R < 1e-6 || rainTravel(F, L) < 1e-6 || L < 1e-6) return { ...emptyMesh(), corner: new Float32Array(0), phase: new Float32Array(0) }
+  const rand = mulberry32(Math.round(finiteOr(seed, 1)))
+  const positions = new Float32Array(n * 12)
+  const normals = new Float32Array(n * 12)
+  const corner = new Float32Array(n * 8)
+  const phase = new Float32Array(n * 4)
+  const index = new Uint32Array(n * 6)
+  const corners: Point2[] = [[-1, 0], [1, 0], [-1, 1], [1, 1]]
+  for (let s = 0; s < n; s++) {
+    const r = R * Math.sqrt(rand())
+    const a = rand() * Math.PI * 2
+    const when = rand()
+    corners.forEach(([across, up], c) => {
+      const v = s * 4 + c
+      positions.set([r * Math.sin(a), -F / 2 + (up - 0.5) * L, r * Math.cos(a)], v * 3)
+      normals.set([0, 0, 1], v * 3)
+      corner.set([across, up], v * 2)
+      phase[v] = when
+    })
+    index.set([0, 1, 2, 2, 1, 3].map((i) => s * 4 + i), s * 6)
+  }
+  return { positions, normals, bevel: new Float32Array(n * 4), index, corner, phase }
+}
+
+/** The puffs of a rain cloud, in a unit box (x and z from -0.5 to 0.5, y from 0 to 1): where each sits, and its three radii. */
+const PUFFS: Array<[Vec3, Vec3]> = [
+  [[-0.3, 0.3, 0.02], [0.2, 0.3, 0.4]],
+  [[-0.1, 0.32, -0.06], [0.22, 0.32, 0.42]],
+  [[0.12, 0.3, 0.04], [0.22, 0.3, 0.42]],
+  [[0.3, 0.28, -0.02], [0.2, 0.28, 0.4]],
+  [[-0.12, 0.6, 0], [0.22, 0.38, 0.42]],
+  [[0.13, 0.55, 0.05], [0.2, 0.35, 0.38]],
+]
+
+/**
+ * A rain cloud's puffs as one mesh, filling a box `width` x `height` x
+ * `depth` whose base is the origin: overlapping balls, flat along the base as
+ * a cumulus is, each normal pointing out of its own puff. No size, no cloud.
+ */
+export function puffCloudMesh(width: number, height: number, depth: number): MeshData {
+  const [w, h, d] = [width, height, depth].map(nonNegative)
+  if (!(w > 1e-6 && h > 1e-6 && d > 1e-6)) return emptyMesh()
+  // A step at every quarter turn round and at the equator, so no triangle crosses from one octant of a puff to the
+  // next: a flattened puff's normals turn sharply at its rim, and a triangle across it would hold normals facing apart.
+  const across = 16
+  const down = 10
+  const meshes = PUFFS.map(([[cx, cy, cz], [ra, rb, rc]]) => {
+    const [a, b, c] = [ra * w, rb * h, rc * d]
+    // The lowest puffs rest exactly on the base, so the cloud is flat along it.
+    const point = (u: number, v: number) => new Vector3(cx * w + a * Math.cos(u) * Math.sin(v), cy * h + b * Math.sin(u), cz * d + c * Math.cos(u) * Math.cos(v))
+    const normal = (u: number, v: number) => {
+      const n = new Vector3((Math.cos(u) * Math.sin(v)) / a, Math.sin(u) / b, (Math.cos(u) * Math.cos(v)) / c)
+      return n.length() > 1e-12 ? n.normalize() : new Vector3(0, 1, 0)
+    }
+    // Built round the puff's own middle, so its triangles face out of it, then moved to where it sits.
+    const middle = new Vector3(cx * w, cy * h, cz * d)
+    const surface = closedSurface(across, down, (u, v) => point(u, v).sub(middle), normal)
+    const positions = surface.positions.map((x, i) => x + middle.getComponent(i % 3))
+    return { positions: new Float32Array(positions), normals: new Float32Array(surface.normals), bevel: new Float32Array(positions.length / 3), index: new Uint32Array(surface.index) }
+  })
+  return joinMeshes(meshes)
 }
 
 /**

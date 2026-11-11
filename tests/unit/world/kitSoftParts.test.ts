@@ -1,6 +1,20 @@
 import { describe, it, expect } from 'vitest'
 import { Euler, Vector3 } from 'three'
-import { MIN_ROUND, pointing, roundedMesh, softSegments, type MeshData, type Vec3 } from '@/lib/world/kit'
+import {
+  MIN_ROUND,
+  RAIN,
+  brickCourses,
+  pointing,
+  puffCloudMesh,
+  rainMesh,
+  rainTravel,
+  roundedMesh,
+  softSegments,
+  tuftSegments,
+  tuftedMesh,
+  type MeshData,
+  type Vec3,
+} from '@/lib/world/kit'
 
 /** The kit parts added for the first characters: soft shapes. */
 
@@ -136,5 +150,197 @@ describe('a rounded box', () => {
 
   it('draws nothing with no size on some axis', () => {
     for (const size of [[0, 0.2, 0.2], [0.2, -1, 0.2], [0.2, 0.2, NaN]] as Array<[number, number, number]>) expect(count(roundedMesh(size, 0.4, 24, 12))).toBe(0)
+  })
+})
+
+describe('a tufted ball', () => {
+  /** How far each vertex stands from the middle, as a share of the ball's own radius on its way out. */
+  function reach(mesh: MeshData, axes: Vec3): number[] {
+    return Array.from({ length: count(mesh) }, (_, i) => {
+      const p = at(mesh.positions, i)
+      return Math.hypot(p.x / axes[0], p.y / axes[1], p.z / axes[2])
+    })
+  }
+
+  it('is a ball with tufts standing out of it, never in, at most its depth proud, continuous all round', () => {
+    const { across, down } = tuftSegments(0.2, 40)
+    const mesh = tuftedMesh(0.2, [1, 0.9, 1.1], 40, 0.12, across, down)
+    const r = reach(mesh, [0.2, 0.18, 0.22])
+    expect(Math.min(...r)).toBeGreaterThanOrEqual(1 - 1e-6)
+    expect(Math.max(...r)).toBeLessThanOrEqual(1 + 0.12 * 1.6)
+    // Tufts and the hollows between them: the surface really is lumpy.
+    expect(Math.max(...r) - Math.min(...r)).toBeGreaterThan(0.06)
+    expect(unitNormals(mesh)).toBe(true)
+    expect(windsOutward(mesh)).toBe(true)
+    expect(noSeam(mesh)).toBe(true)
+    // The tufts' crests catch the edge light; nothing passes a full bevel's.
+    expect(Math.max(...mesh.bevel)).toBeGreaterThan(0.3)
+    expect(Math.max(...mesh.bevel)).toBeLessThanOrEqual(1)
+  })
+
+  it('is a plain ellipsoid with no depth to its tufts', () => {
+    const mesh = tuftedMesh(0.2, [1, 1, 1], 30, 0, 24, 12)
+    for (const d of reach(mesh, [0.2, 0.2, 0.2])) expect(d).toBeCloseTo(1, 6)
+  })
+
+  it('takes enough steps round to draw its tufts, more for more of them, within the kit’s limits', () => {
+    expect(tuftSegments(0.2, 60).across).toBeGreaterThan(tuftSegments(0.2, 12).across)
+    for (const n of [0, 12, 40, 500, NaN]) {
+      const { across, down } = tuftSegments(0.2, n)
+      expect(across % 4).toBe(0)
+      expect(across).toBeLessThanOrEqual(64)
+      expect(down).toBe(across / 2)
+    }
+  })
+})
+
+describe('brick courses', () => {
+  const W = 0.8
+  const H = 0.5
+  const brick: [number, number] = [0.11, 0.045]
+  const joint = 0.012
+  const courses = brickCourses(W, H, brick, joint, 0.012, 3)
+  /** Each brick's box, from its vertices: a brick is 10 triangles' worth of vertices in a row. */
+  const boxes = courses.flatMap((mesh) =>
+    Array.from({ length: count(mesh) / BRICK_VERTICES }, (_, b) => {
+      const min = new Vector3(Infinity, Infinity, Infinity)
+      const max = new Vector3(-Infinity, -Infinity, -Infinity)
+      for (let i = b * BRICK_VERTICES; i < (b + 1) * BRICK_VERTICES; i++) {
+        min.min(at(mesh.positions, i))
+        max.max(at(mesh.positions, i))
+      }
+      return { min, max }
+    }),
+  )
+
+  it('lays courses across the wall in a running bond, each brick inside it and standing proud of its face', () => {
+    expect(courses).toHaveLength(3)
+    const rows = Math.round(H / (brick[1] + joint))
+    expect(new Set(boxes.map((b) => b.min.y.toFixed(4))).size).toBe(rows)
+    for (const { min, max } of boxes) {
+      // Within a float's rounding.
+      expect(min.x).toBeGreaterThanOrEqual(-W / 2 - 1e-6)
+      expect(max.x).toBeLessThanOrEqual(W / 2 + 1e-6)
+      expect(min.y).toBeGreaterThanOrEqual(-H / 2 - 1e-6)
+      expect(max.y).toBeLessThanOrEqual(H / 2 + 1e-6)
+      expect(min.z).toBeCloseTo(0, 9)
+      expect(max.z).toBeCloseTo(0.012, 9)
+    }
+    // Running bond: a course's joints fall at the middle of the bricks of the course below it.
+    const starts = (y: string) => boxes.filter((b) => b.min.y.toFixed(4) === y).map((b) => b.min.x).sort((a, b) => a - b)
+    const ys = [...new Set(boxes.map((b) => b.min.y.toFixed(4)))].sort((a, b) => +a - +b)
+    const inner = (xs: number[]) => xs.filter((x) => x > -W / 2 + 1e-6)
+    expect(Math.abs(inner(starts(ys[0]))[0] - inner(starts(ys[1]))[0])).toBeCloseTo((brick[0] + joint) / 2, 6)
+  })
+
+  it('leaves the joints open: no two bricks overlap, and the bricks cover most of the wall', () => {
+    for (let i = 0; i < boxes.length; i++) {
+      for (let j = i + 1; j < boxes.length; j++) {
+        const [a, b] = [boxes[i], boxes[j]]
+        const overlap = Math.min(a.max.x, b.max.x) - Math.max(a.min.x, b.min.x) > 1e-6 && Math.min(a.max.y, b.max.y) - Math.max(a.min.y, b.min.y) > 1e-6
+        expect(overlap).toBe(false)
+      }
+    }
+    const area = boxes.reduce((s, b) => s + (b.max.x - b.min.x) * (b.max.y - b.min.y), 0)
+    expect(area / (W * H)).toBeGreaterThan(0.65)
+    expect(area / (W * H)).toBeLessThan(0.95)
+  })
+
+  it('gives each brick a flat face and a bevelled rim catching the edge light, all facing out of the wall', () => {
+    for (const mesh of courses) {
+      expect(unitNormals(mesh)).toBe(true)
+      for (let i = 0; i < count(mesh); i++) {
+        const n = at(mesh.normals, i)
+        expect(n.z).toBeGreaterThan(0.5)
+        expect(mesh.bevel[i]).toBe(n.z > 0.999 ? 0 : 1)
+      }
+      const ids = Array.from(mesh.index!)
+      for (let t = 0; t < ids.length; t += 3) {
+        const [a, b, c] = [ids[t], ids[t + 1], ids[t + 2]].map((i) => at(mesh.positions, i))
+        const face = b.clone().sub(a).cross(c.clone().sub(a))
+        if (face.length() > 1e-12) expect(face.dot(at(mesh.normals, ids[t]))).toBeGreaterThan(0)
+      }
+    }
+  })
+
+  it('is the same wall every time, its bricks shared out between the shades', () => {
+    const again = brickCourses(W, H, brick, joint, 0.012, 3)
+    expect(again.map((m) => Array.from(m.positions))).toEqual(courses.map((m) => Array.from(m.positions)))
+    for (const mesh of courses) expect(count(mesh)).toBeGreaterThan(0)
+  })
+
+  it('lays no brick wholly behind an opening, and keeps those it only partly covers', () => {
+    const opening: [number, number, number, number] = [0.1, 0.05, 0.3, 0.2]
+    const open = brickCourses(W, H, brick, joint, 0.012, 3, [opening, [NaN, NaN, NaN, NaN], [0, 0, -1, 1]])
+    const laid = (meshes: MeshData[]) => meshes.reduce((s, m) => s + count(m), 0) / BRICK_VERTICES
+    const inside = boxes.filter((b) => b.min.x >= -0.05 && b.max.x <= 0.25 && b.min.y >= -0.05 && b.max.y <= 0.15)
+    expect(inside.length).toBeGreaterThan(0)
+    expect(laid(open)).toBe(boxes.length - inside.length)
+  })
+
+  it('lays no bricks on a wall with no size, and never more than its limit', () => {
+    for (const [w, h] of [[0, 0.5], [0.5, 0], [NaN, 0.5], [-1, 1]]) expect(brickCourses(w, h, brick, joint, 0.01, 2).every((m) => count(m) === 0)).toBe(true)
+    const huge = brickCourses(100, 100, [0.001, 0.001], 0, 0.01, 2)
+    expect(huge.reduce((s, m) => s + count(m), 0) / BRICK_VERTICES).toBeLessThanOrEqual(4000)
+  })
+})
+
+/** The vertices of one brick: its face and four bevelled sides, each with its own. */
+const BRICK_VERTICES = 20
+
+describe('rain', () => {
+  const mesh = rainMesh(80, 0.5, 1.2, 0.14, 7)
+
+  it('is a column of streaks inside its radius, each one resting at the middle of its fall', () => {
+    expect(count(mesh)).toBe(80 * 4)
+    for (let i = 0; i < count(mesh); i++) {
+      const p = at(mesh.positions, i)
+      expect(Math.hypot(p.x, p.z)).toBeLessThanOrEqual(0.5 + 1e-6)
+      expect(p.y).toBeGreaterThanOrEqual(-0.6 - 0.07 - 1e-6)
+      expect(p.y).toBeLessThanOrEqual(-0.6 + 0.07 + 1e-6)
+    }
+    // Falling, a streak moves at most this far either way from where it rests: it never leaves the column.
+    expect(rainTravel(1.2, 0.14) / 2 + 0.07).toBeCloseTo(0.6, 9)
+  })
+
+  it('gives every corner of a streak its place across and along it, and every streak its own moment in the fall', () => {
+    expect(mesh.corner.length).toBe(count(mesh) * 2)
+    expect(mesh.phase.length).toBe(count(mesh))
+    for (let s = 0; s < 80; s++) {
+      const phases = new Set(Array.from(mesh.phase.slice(s * 4, s * 4 + 4)))
+      expect(phases.size).toBe(1)
+      const [phase] = phases
+      expect(phase).toBeGreaterThanOrEqual(0)
+      expect(phase).toBeLessThan(1)
+      const corners = Array.from(mesh.corner.slice(s * 8, s * 8 + 8))
+      expect(corners.sort()).toEqual([-1, -1, 0, 0, 1, 1, 1, 1].sort())
+    }
+    expect(new Set(Array.from(mesh.phase)).size).toBeGreaterThan(40)
+  })
+
+  it('is the same rain for the same seed, and none with no column to fall in', () => {
+    expect(Array.from(rainMesh(80, 0.5, 1.2, 0.14, 7).positions)).toEqual(Array.from(mesh.positions))
+    for (const [n, r, fall] of [[0, 0.5, 1], [10, 0, 1], [10, 0.5, 0], [NaN, 0.5, 1], [10, 0.5, 0.1]]) expect(count(rainMesh(n, r, fall, 0.14, 1))).toBe(0)
+    expect(count(rainMesh(1e9, 0.5, 1, 0.1, 1)) / 4).toBe(RAIN.most)
+  })
+})
+
+describe('a cloud of puffs', () => {
+  it('fits its box, flat along its base, with every normal pointing out of its puff', () => {
+    const mesh = puffCloudMesh(0.9, 0.35, 0.5)
+    const { min, max } = bounds(mesh.positions)
+    expect(min.x).toBeGreaterThanOrEqual(-0.45 - 1e-6)
+    expect(max.x).toBeLessThanOrEqual(0.45 + 1e-6)
+    expect(min.y).toBeGreaterThanOrEqual(-1e-6)
+    expect(max.y).toBeLessThanOrEqual(0.35 + 1e-6)
+    expect(min.z).toBeGreaterThanOrEqual(-0.25 - 1e-6)
+    expect(max.z).toBeLessThanOrEqual(0.25 + 1e-6)
+    expect(max.x - min.x).toBeGreaterThan(0.8)
+    expect(max.y - min.y).toBeGreaterThan(0.3)
+    expect(unitNormals(mesh)).toBe(true)
+  })
+
+  it('draws nothing with no size', () => {
+    for (const s of [[0, 0.3, 0.3], [0.9, NaN, 0.3], [0.9, 0.3, -1]]) expect(count(puffCloudMesh(s[0], s[1], s[2]))).toBe(0)
   })
 })

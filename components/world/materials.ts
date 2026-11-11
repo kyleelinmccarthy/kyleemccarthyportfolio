@@ -8,6 +8,7 @@ import {
   MeshToonMaterial,
   NearestFilter,
   RedFormat,
+  ShaderMaterial,
   SrcColorFactor,
   ZeroFactor,
 } from 'three'
@@ -424,6 +425,134 @@ export function waterMaterial(tint?: string): MeshBasicMaterial {
 }
 
 /*
+ * Rain: soft streaks falling through a column, as `rainMesh` in
+ * lib/world/kit.ts lays them out. Each streak's four corners sit on its axis;
+ * here they are carried down the column from the streak's own moment
+ * (`aPhase`) on the shared clock (so the rain stands still under reduced
+ * motion), wrapping from the foot back to the top, and spread across, square
+ * to the way it falls and to the line of sight, so a streak always faces the
+ * camera. It fades in at the top and out at the foot (so the wrap never pops),
+ * and is soft across and along, in the look's lit cloud colour, never past
+ * white. Every division and normalisation is guarded.
+ */
+const RAIN_VERTEX = /* glsl */ `
+  attribute vec2 aCorner;
+  attribute float aPhase;
+  uniform float uTime, uSpeed, uTravel, uWidth;
+  varying vec2 vCorner;
+  varying float vFall;
+  void main() {
+    float fallen = fract(aPhase + uTime * uSpeed / max(uTravel, 0.0001));
+    vec4 centre = modelViewMatrix * vec4(position + vec3(0.0, (0.5 - fallen) * uTravel, 0.0), 1.0);
+    vec3 up = (modelViewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
+    float scale = length(up);
+    vec3 upward = up / max(scale, 0.0001);
+    vec3 side = cross(upward, centre.xyz);
+    float sideLength = length(side);
+    side = sideLength > 0.0001 ? side / sideLength : vec3(1.0, 0.0, 0.0);
+    vec3 p = centre.xyz + side * aCorner.x * 0.5 * uWidth * scale;
+    vCorner = aCorner;
+    vFall = fallen;
+    gl_Position = projectionMatrix * vec4(p, 1.0);
+  }`
+const RAIN_FRAGMENT = /* glsl */ `
+  uniform vec3 uColor;
+  uniform float uOpacity;
+  varying vec2 vCorner;
+  varying float vFall;
+  void main() {
+    float across = 1.0 - smoothstep(0.0, 1.0, abs(vCorner.x));
+    float along = smoothstep(0.0, 0.3, vCorner.y) * (1.0 - smoothstep(0.7, 1.0, vCorner.y));
+    float life = smoothstep(0.0, 0.12, vFall) * (1.0 - smoothstep(0.85, 1.0, vFall));
+    gl_FragColor = vec4(min(uColor, vec3(1.0)), clamp(uOpacity * across * along * life, 0.0, 1.0));
+    #include <colorspace_fragment>
+  }`
+
+const rainCache = new Map<string, ShaderMaterial>()
+
+/** How solid a streak of rain is at its middle. */
+const RAIN_OPACITY = 0.5
+
+/**
+ * The material for rain (see above): streaks `width` across travelling
+ * `travel` down their column at `speed` model units a second. One per set of
+ * numbers, shared like `celMaterial`.
+ */
+export function rainMaterial(travel: number, width: number, speed: number): ShaderMaterial {
+  const [t, w, s] = [travel, width, speed].map((n) => (Number.isFinite(n) ? Math.max(0, n) : 0))
+  const key = `${t}|${w}|${s}`
+  const cached = rainCache.get(key)
+  if (cached) return cached
+  const material = new ShaderMaterial({
+    uniforms: {
+      uTime: lookUniforms.time,
+      uColor: lookUniforms.colors.cloudLit,
+      uSpeed: { value: s },
+      uTravel: { value: t },
+      uWidth: { value: w },
+      uOpacity: { value: RAIN_OPACITY },
+    },
+    vertexShader: RAIN_VERTEX,
+    fragmentShader: RAIN_FRAGMENT,
+    transparent: true,
+    depthWrite: false,
+    side: DoubleSide,
+  })
+  rainCache.set(key, material)
+  return material
+}
+
+/*
+ * A rain cloud: the sky's own cloud painting (two tones from the look's cloud
+ * colours, split softly by the view-space light, a lit cap and a paler edge
+ * where the surface turns away), greyed toward `tint`, so it is the same kind
+ * of cloud as those drifting over the planet, heavier. Never past white; the
+ * pow base is held above zero and the normal's length is guarded.
+ */
+const STORM_VERTEX = /* glsl */ `
+  varying vec3 vN;
+  void main() {
+    #include <beginnormal_vertex>
+    #include <defaultnormal_vertex>
+    #include <begin_vertex>
+    #include <project_vertex>
+    vN = transformedNormal;
+  }`
+const STORM_FRAGMENT = /* glsl */ `
+  uniform vec3 uLit, uShade, uLight, uTint;
+  varying vec3 vN;
+  void main() {
+    vec3 n = vN / max(length(vN), 0.0001);
+    float l = dot(n, uLight);
+    vec3 c = mix(uShade, uLit, smoothstep(-0.2, 0.3, l));
+    c = mix(c, uLit * 1.05, smoothstep(0.62, 0.8, l));
+    c += uLit * pow(max(1.0 - abs(n.z), 0.0001), 2.5) * 0.15;
+    c *= mix(vec3(1.0), uTint, 0.75);
+    gl_FragColor = vec4(min(c, vec3(1.0)), 1.0);
+    #include <colorspace_fragment>
+  }`
+
+const stormCache = new Map<string, ShaderMaterial>()
+
+/** The material for a rain cloud greyed toward `tint` (a palette colour). One per tint, shared like `celMaterial`. */
+export function stormCloudMaterial(tint: string): ShaderMaterial {
+  const cached = stormCache.get(tint)
+  if (cached) return cached
+  const material = new ShaderMaterial({
+    uniforms: {
+      uLit: lookUniforms.colors.cloudLit,
+      uShade: lookUniforms.colors.cloudShade,
+      uLight: lookUniforms.lightView,
+      uTint: { value: new Color(tint) },
+    },
+    vertexShader: STORM_VERTEX,
+    fragmentShader: STORM_FRAGMENT,
+  })
+  stormCache.set(tint, material)
+  return material
+}
+
+/*
  * The contact shadow under a landmark: it multiplies the ground by a tint
  * that takes it from lit to shaded (the look's `shade` over its `lit`, so blue
  * by day and violet at sunset), most in the middle and fading to nothing at the
@@ -481,7 +610,19 @@ export function contactShadowMaterial(): MeshBasicMaterial {
  * uploaded again on their next use.
  */
 export function disposeMaterials(): void {
-  const all: Material[] = [...celCache.values(), ...glowCache.values(), ...shellCache.values(), ...glassCache.values(), ...beamCache.values(), ...waterCache.values(), ...clothCache.values(), ...clothOutlineCache.values(), outlineMaterial]
+  const all: Material[] = [
+    ...celCache.values(),
+    ...glowCache.values(),
+    ...shellCache.values(),
+    ...glassCache.values(),
+    ...beamCache.values(),
+    ...waterCache.values(),
+    ...clothCache.values(),
+    ...clothOutlineCache.values(),
+    ...rainCache.values(),
+    ...stormCache.values(),
+    outlineMaterial,
+  ]
   if (shadow) all.push(shadow)
   for (const material of all) material.dispose()
   celCache.clear()
@@ -492,6 +633,8 @@ export function disposeMaterials(): void {
   waterCache.clear()
   clothCache.clear()
   clothOutlineCache.clear()
+  rainCache.clear()
+  stormCache.clear()
   shadow = null
   gradient.dispose()
 }

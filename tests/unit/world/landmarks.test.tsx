@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { BackSide, DoubleSide, Matrix3, Raycaster, Vector3, type Material, type Mesh, type Object3D } from 'three'
 import { FOCUS, MODEL_SCALE } from '@/lib/world/camera'
 import { GenericModel } from '@/components/world/models/GenericModel'
-import { Batched, Block, Bob, Flag } from '@/components/world/models/kit'
+import { Batched, Block, Bob, Flag, Rain } from '@/components/world/models/kit'
 import { landmark } from '@/content/sky'
 import { MODELS } from '@/components/world/models/registry'
 import type { ModelKey } from '@/content/types'
@@ -230,7 +230,7 @@ async function survey(place: PlaceOf, look = true) {
  * can take it (light aside) against the footprint, across the ground and under
  * 2.6. A turn about the upright (a `Spin`, a `Sway` about y) sweeps a circle
  * round its pivot and keeps every height; a `Bob` moves every vertex up and
- * down by its amount; a `Flag`'s cloth moves each vertex out of its plane by
+ * down by its amount, and `Rain` its streaks by half their travel; a `Flag`'s cloth moves each vertex out of its plane by
  * its ripple's depth; any other turn is held to the whole sphere of its reach
  * round its pivot. Returns what leaves.
  */
@@ -245,8 +245,9 @@ function sweptOut(root: Object3D, radius: number): string[] {
     const motion = group.userData.motion as string
     const pivot = group.parent.getWorldPosition(new Vector3())
     const reachOf = Number(group.userData.reach) || 0
-    // The direction a bob or a ripple moves things: the bob's parent's up, the cloth's own +Z.
-    if (motion === 'bob') along.set(0, 1, 0).transformDirection(group.parent.matrixWorld)
+    // The direction a bob, falling rain or a ripple moves things: the bob's or the rain's parent's up, the cloth's own +Z.
+    const lifts = motion === 'bob' || motion === 'fall' || motion === 'cloth'
+    if (motion === 'bob' || motion === 'fall') along.set(0, 1, 0).transformDirection(group.parent.matrixWorld)
     if (motion === 'cloth') along.set(0, 0, 1).transformDirection(group.matrixWorld)
     let reach = 0
     let top = -Infinity
@@ -257,7 +258,7 @@ function sweptOut(root: Object3D, radius: number): string[] {
       const position = mesh.geometry.getAttribute('position')
       for (let i = 0; i < position.count && !fault; i++) {
         v.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld)
-        if (motion === 'bob' || motion === 'cloth') {
+        if (lifts) {
           for (const s of [-1, 1]) if (leaves(v.clone().addScaledVector(along, s * reachOf))) fault = `${motion} at ${v.toArray().map((x) => x.toFixed(2))} moving ${reachOf.toFixed(3)}`
           continue
         }
@@ -269,7 +270,7 @@ function sweptOut(root: Object3D, radius: number): string[] {
       out.push(fault)
       return
     }
-    if (motion === 'bob' || motion === 'cloth') return
+    if (lifts) return
     const across = Math.hypot(pivot.x, pivot.z) + reach
     const highest = motion === 'y' ? top : pivot.y + reach
     if (across > radius + OUTLINE.max || highest > FOOTPRINT.height + OUTLINE.max) out.push(`pivot ${pivot.toArray().map((x) => x.toFixed(2))} reach ${reach.toFixed(3)}`)
@@ -336,6 +337,15 @@ describe('the check of where moving parts reach', () => {
     // Its block's top at rest is 2.5, under 2.6; bobbing 0.2 takes it to 2.7.
     expect(await leaves(<Bob at={[0, 2.45, 0]} amount={0.2}><Block size={[0.1, 0.1, 0.1]} color={RED} /></Bob>)).not.toEqual([])
     expect(await leaves(<Bob at={[0, 2.3, 0]} amount={0.2}><Block size={[0.1, 0.1, 0.1]} color={RED} /></Bob>)).toEqual([])
+  })
+
+  it('counts how far rain carries its streaks down its column, and only that far', async () => {
+    // A column 1.2 tall from 2.5 rests its streaks round 1.9; falling, they reach from 2.5 down to 1.3. Lifted 0.2, its top is 2.7.
+    expect(await leaves(<Rain at={[0, 2.7, 0]} radius={0.3} fall={1.2} />)).not.toEqual([])
+    expect(await leaves(<Rain at={[0, 2.5, 0]} radius={0.3} fall={1.2} />)).toEqual([])
+    // Its streaks' feet reach the ground and no further.
+    expect(await leaves(<Rain at={[0, 1.2, 0]} radius={0.3} fall={1.2} />)).toEqual([])
+    expect(await leaves(<Rain at={[0, 1.0, 0]} radius={0.3} fall={1.2} />)).not.toEqual([])
   })
 
   it('counts how far a flag’s ripple carries its cloth out of its plane, from the same limit the shader uses', async () => {

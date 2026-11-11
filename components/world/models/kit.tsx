@@ -52,6 +52,14 @@ import {
   roundedMesh,
   shadowDisc,
   softSegments,
+  RAIN,
+  blend,
+  brickCourses,
+  puffCloudMesh,
+  rainMesh,
+  rainTravel,
+  tuftSegments,
+  tuftedMesh,
   spinAngle,
   triangleCount,
   tubeMesh,
@@ -59,6 +67,7 @@ import {
   wave,
   withinFootprint,
   type MeshData,
+  type Opening,
   type Point2,
   type RoofStyle,
   type Vec3,
@@ -75,8 +84,11 @@ import {
   outlineMaterial,
   outlineShellMaterial,
   pictureMaterial,
+  rainMaterial,
+  stormCloudMaterial,
   waterMaterial,
 } from '../materials'
+import type { Place } from '@/content/types'
 
 /**
  * The modelling kit: the parts every landmark is built from. All sizes and
@@ -108,7 +120,7 @@ export {
   roundedRectOutline,
   starOutline,
 } from '@/lib/world/kit'
-export type { Point2, RoofStyle, Vec3 } from '@/lib/world/kit'
+export type { Opening, Point2, RoofStyle, Vec3 } from '@/lib/world/kit'
 
 /** A window pane's or lamp's small bevel. */
 const LIT_BEVEL = 0.012
@@ -517,6 +529,153 @@ export function Water({ shape, rings = 4, tint, at, rot }: Placed & { shape: Poi
     return g
   })
   return <mesh geometry={geometry} material={waterMaterial(tint)} position={at} rotation={rot} dispose={null} />
+}
+
+/**
+ * A ball of fur or fluff centred on `at`: `radius` round, stretched by
+ * `squash`, with `tufts` soft tufts standing out of it up to `depth` of its thinnest
+ * radius. One smooth lumpy surface, so its outline runs unbroken round the
+ * tufts and the cel shading picks out each one; their crests catch the edge
+ * light. A round furry animal's body or head, a chick, a pompom.
+ */
+export function Tufted({ radius, squash = [1, 1, 1], tufts = 40, depth = 0.12, ...rest }: Solid & { radius: number; squash?: Vec3; tufts?: number; depth?: number }) {
+  const widest = Math.max(0, ...squash.map((s) => (Number.isFinite(s) ? s : 0))) * (Number.isFinite(radius) ? Math.max(0, radius) : 0)
+  const { across, down } = tuftSegments(widest, tufts)
+  const geometry = useShared(geometryKey('tufted', radius, squash, tufts, depth, across, down), () => fromMeshData(tuftedMesh(radius, squash, tufts, depth, across, down)))
+  return <Inked geometry={geometry} {...rest} />
+}
+
+/** One shade's bricks of a `Brickwork` wall, `index` of `shades`. */
+function BrickShade({
+  wall,
+  brick,
+  joint,
+  depth,
+  shades,
+  index,
+  openings,
+  color,
+}: {
+  wall: [number, number]
+  brick: [number, number]
+  joint: number
+  depth: number
+  shades: number
+  index: number
+  openings: Opening[]
+  color: string
+}) {
+  const geometry = useShared(geometryKey('bricks', wall, brick, joint, depth, shades, index, openings.flat()), () => {
+    const course = brickCourses(wall[0], wall[1], brick, joint, depth, shades, openings)[index]
+    return fromMeshData(course ?? { positions: new Float32Array(0), normals: new Float32Array(0), bevel: new Float32Array(0) })
+  })
+  return <Inked geometry={geometry} color={color} outline={false} />
+}
+
+/** The shades a brick wall is laid in, from its colour: as it is, a little deeper, a little paler. */
+const brickShades = (color: string) => [color, blend(color, landmark.indigo, 0.12), blend(color, landmark.cream, 0.12)]
+
+/**
+ * A brick wall centred on `at`: `size` [width, height, thickness] of `mortar`,
+ * with courses of bricks of `color` laid on its front face (and its back, with
+ * `back`) in a running bond, each brick standing a little proud with a
+ * bevelled edge that catches the light, in three shades of its colour
+ * (`brickCourses`). `brick` is a brick's [length, height], `joint` the mortar
+ * between them. `openings` are rectangles on its front face, [x, y, width,
+ * height] round the wall's middle, that something stands over (a window, a
+ * door, a poster): no brick is laid wholly inside one. The slab carries the
+ * outline; the bricks draw none.
+ */
+export function Brickwork({
+  size: [w, h, t],
+  brick = [0.11, 0.045],
+  joint = 0.012,
+  depth = 0.01,
+  openings = [],
+  color,
+  mortar,
+  back = false,
+  at,
+  rot,
+  outline = true,
+}: Placed & { size: Vec3; brick?: [number, number]; joint?: number; depth?: number; openings?: Opening[]; color: string; mortar: string; back?: boolean; outline?: boolean }) {
+  useRebatch(`brickwork|${at}|${rot}`)
+  const shades = brickShades(color)
+  const faces = back ? [1, -1] : [1]
+  const thick = Number.isFinite(t) ? Math.max(0, t) : 0
+  return (
+    <group position={at} rotation={rot}>
+      <Block size={[w, h, t]} color={mortar} bevel={Math.min(0.012, thick / 3)} outline={outline} />
+      {faces.map((side) => (
+        <group key={side} position={[0, 0, (side * thick) / 2]} rotation={[0, side > 0 ? 0 : Math.PI, 0]}>
+          {shades.map((shade, i) => (
+            <BrickShade key={i} wall={[w, h]} brick={brick} joint={joint} depth={depth} shades={shades.length} index={i} openings={side > 0 ? openings : []} color={shade} />
+          ))}
+        </group>
+      ))}
+    </group>
+  )
+}
+
+/**
+ * Rain falling from `at` (the top of its column): `count` soft streaks
+ * `length` long through a column `radius` round and `fall` tall, at `speed`
+ * model units a second (`rainMesh`, `rainMaterial`). Each streak turns to face
+ * the camera and fades in at the top and out at the foot, so the rain never
+ * flickers; it falls on the shared clock, so it holds still under reduced
+ * motion. Never batched; it says how far it carries its streaks, for the check
+ * of where moving parts can reach.
+ */
+export function Rain({ radius, fall, count = 120, length = 0.14, speed = 1.6, seed = 1, at }: Placed & { radius: number; fall: number; count?: number; length?: number; speed?: number; seed?: number }) {
+  const streak = Math.min(Number.isFinite(length) ? Math.max(0, length) : 0, Number.isFinite(fall) ? Math.max(0, fall) : 0)
+  const travel = rainTravel(fall, streak)
+  const geometry = useShared(geometryKey('rain', count, radius, fall, streak, seed), () => {
+    const data = rainMesh(count, radius, fall, streak, seed)
+    const g = fromMeshData(data)
+    g.setAttribute('aCorner', new BufferAttribute(data.corner, 2))
+    g.setAttribute('aPhase', new BufferAttribute(data.phase, 1))
+    return g
+  })
+  // Frozen, as every motion marker: it carries each streak at most half its travel either way.
+  const marker = useMemo(() => Object.freeze({ moving: true, motion: 'fall', reach: travel / 2 }), [travel])
+  return (
+    <group position={at}>
+      <group userData={marker}>
+        <mesh geometry={geometry} material={rainMaterial(travel, RAIN.width, speed)} frustumCulled={false} renderOrder={2} dispose={null} />
+      </group>
+    </group>
+  )
+}
+
+/**
+ * A grey rain cloud that never leaves, its base on `at`: puffs filling `size`
+ * [width, height, depth], painted as the sky's own clouds are but heavier
+ * (`stormCloudMaterial`), bobbing a little, with `Rain` falling `fall` from
+ * just inside its base. Not batched and drawn with no outline, like the
+ * clouds over the planet.
+ */
+export function RainCloud({ size: [w, h, d], fall, count = 120, at }: Placed & { size: Vec3; fall: number; count?: number }) {
+  const geometry = useShared(geometryKey('cloud', w, h, d), () => fromMeshData(puffCloudMesh(w, h, d)))
+  const inside = Math.max(0, Number.isFinite(h) ? h : 0) * 0.2
+  const reach = Math.max(0, Math.min(Number.isFinite(w) ? w : 0, Number.isFinite(d) ? d : 0)) * 0.42
+  return (
+    <group position={at}>
+      <Bob amount={0.015} speed={0.5}>
+        <mesh geometry={geometry} material={stormCloudMaterial(landmark.slate)} dispose={null} />
+      </Bob>
+      <Rain at={[0, inside, 0]} radius={reach} fall={fall + inside} count={count} />
+    </group>
+  )
+}
+
+/**
+ * A place's weather (`place.weather`), its cloud's base on `at`, `size` and
+ * `fall` as `RainCloud`'s: rain for `'rain'`, nothing for no weather. Weather
+ * is content: a landmark passes its place's field here, and a place that asks
+ * for rain gets it.
+ */
+export function Weather({ kind, ...rest }: Placed & { kind: Place['weather']; size: Vec3; fall: number; count?: number }) {
+  return kind === 'rain' ? <RainCloud {...rest} /> : null
 }
 
 /** The planet's radius in model units, which the contact shadow bends to follow. */

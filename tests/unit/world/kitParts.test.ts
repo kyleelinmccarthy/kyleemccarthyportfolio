@@ -16,6 +16,11 @@ import {
   roofCourses,
   roofParts,
   roundedMesh,
+  brickCourses,
+  puffCloudMesh,
+  rainMesh,
+  rainTravel,
+  tuftedMesh,
   starOutline,
   waterMesh,
   type MeshData,
@@ -247,6 +252,60 @@ describe('a soft shape survives every prop', () => {
         }
       }
     }
+  })
+})
+
+describe('fur, bricks, rain and a cloud survive every prop', () => {
+  const values = [0.3, 0, -1, NaN, Infinity, 1e-9, 5]
+  const counts = [40, 0, -3, NaN, Infinity, 2.5, 1e9]
+
+  it('a tufted ball draws a sound lumpy shape or nothing, for any radius, squash, tufts, depth and steps', () => {
+    for (const radius of values) {
+      for (const squash of [[1, 1, 1], [1, 0, 1], [NaN, 1, 1], [-1, 1, 1], [2, 0.5, 1]] as Vec3[]) {
+        for (const tufts of counts) {
+          for (const depth of [0.12, 0, -1, NaN, Infinity, 3]) {
+            const label = `${radius} ${squash} ${tufts} ${depth}`
+            let mesh: MeshData | null = null
+            expect(() => (mesh = tuftedMesh(radius, squash, tufts, depth, 16, 8)), label).not.toThrow()
+            expect(soundMesh(mesh!), label).toBeNull()
+            expect(finite(Array.from(mesh!.bevel)), label).toBe(true)
+          }
+        }
+      }
+    }
+  })
+
+  it('brick courses are sound bricks or none, for any wall, brick, joint, depth and shades', () => {
+    for (const w of values) {
+      for (const brick of [[0.11, 0.045], [0, 0.045], [NaN, 1], [-1, 0.04], [5, 5], [1e-9, 1e-9]] as Array<[number, number]>) {
+        for (const joint of [0.012, 0, -1, NaN, 5]) {
+          for (const shades of [3, 0, NaN, 1e9]) {
+            const label = `${w} ${brick} ${joint} ${shades}`
+            let meshes: MeshData[] = []
+            expect(() => (meshes = brickCourses(w, 0.4, brick, joint, 0.01, shades)), label).not.toThrow()
+            expect(meshes.length, label).toBeGreaterThan(0)
+            for (const mesh of meshes) expect(soundMesh(mesh), label).toBeNull()
+          }
+        }
+      }
+    }
+  })
+
+  it('rain is sound streaks or none, and a cloud sound puffs or none, for any size', () => {
+    for (const n of counts) {
+      for (const r of values) {
+        for (const fall of values) {
+          for (const length of [0.14, 0, NaN, -1, 9]) {
+            const label = `${n} ${r} ${fall} ${length}`
+            let mesh: ReturnType<typeof rainMesh> | null = null
+            expect(() => (mesh = rainMesh(n, r, fall, length, NaN)), label).not.toThrow()
+            expect(finite([...mesh!.positions, ...mesh!.corner, ...mesh!.phase]), label).toBe(true)
+            expect(finite([rainTravel(fall, length)]), label).toBe(true)
+          }
+        }
+      }
+    }
+    for (const a of values) for (const b of values) expect(soundMesh(puffCloudMesh(a, b, 0.4)), `${a} ${b}`).toBeNull()
   })
 })
 
