@@ -54,6 +54,8 @@ export interface Project {
   /** Public site to link to. What the card *shows* is driven by `media`:
    *  no media => ProjectVisual falls back to an abstract palette panel. */
   liveUrl?: string
+  /** The words on the link to `liveUrl`. Defaults to "Visit". */
+  liveLabel?: string
   /** For projects with no standalone site (e.g. embedded widgets): a short note,
    *  surfaced as an info tooltip, explaining where the work can be seen live. */
   embedNote?: string

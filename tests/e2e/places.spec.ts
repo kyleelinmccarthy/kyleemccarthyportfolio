@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 // Relative imports: Playwright does not know the `@/` alias.
-import { hero } from '../../content/hero'
+import { hero } from '../../content/about'
 import { placeById } from '../../content/world'
 import { formatCoord } from '../../lib/world/geo'
 

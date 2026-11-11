@@ -341,6 +341,7 @@ export const projects: Project[] = [
       'A budgeting app organised by pay period instead, covering accounts, expenses, debts and school funds.',
     outcome: 'The public demo runs on made-up data and resets every Monday.',
     liveUrl: 'https://the-budget-demo.kyleelinmccarthy.workers.dev/login',
+    liveLabel: 'Try the demo',
     autoCapture: true,
     captureClick: 'Explore as Person 1',
     media: {

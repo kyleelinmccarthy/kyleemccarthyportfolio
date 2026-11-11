@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation'
 import { Header } from '@/components/hud/Header'
 import { PanelShell } from '@/components/hud/PanelShell'
 import { TourBar } from '@/components/hud/TourBar'
+import { PlacePanelBody } from '@/components/panels/registry'
 import { projects } from '@/content/projects'
 import type { Place } from '@/content/types'
 import { districts, placeById, places } from '@/content/world'
@@ -60,8 +61,7 @@ export default async function PlacePage({ params }: Props) {
       <Header home={false} />
       <main id="main">
         <PanelShell place={place} district={district}>
-          {/* Task 10 fills the panel with the place's content. */}
-          <p className="m-0 font-mono text-[10.5px] uppercase tracking-[0.13em] text-muted">{place.descriptor}</p>
+          <PlacePanelBody place={place} />
         </PanelShell>
       </main>
       <TourBar placeId={place.id} />

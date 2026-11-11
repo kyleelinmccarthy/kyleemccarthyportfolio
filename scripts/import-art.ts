@@ -10,7 +10,7 @@ import { readdirSync, mkdirSync, existsSync } from 'node:fs'
 import { resolve, join } from 'node:path'
 import sharp from 'sharp'
 import { slugFor } from './lib/artSlug'
-import { artAlt, tattooAlt } from '../content/room'
+import { artAlt, tattooAlt } from '../content/art'
 import { generateWithFallback, LadderReport } from './lib/imageLadder'
 
 const SOURCES = [

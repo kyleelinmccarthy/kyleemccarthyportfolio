@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { hero } from '@/content/hero'
+import { hero } from '@/content/about'
 import { site } from '@/content/site'
 import { tourOrder } from '@/content/world'
 import { placeHref } from '@/lib/world/route'

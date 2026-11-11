@@ -14,6 +14,15 @@ export interface Placard {
   builtFor: string
 }
 
+/** The visible words on a placard, shared by every component that shows one. */
+export const placardCopy = {
+  hint: 'More about this one',
+  hard: 'The hard part',
+  threwAway: 'Thrown away',
+  differently: 'Next time',
+  builtFor: 'Built for',
+} as const
+
 export interface CaseStudy {
   slug: string
   whatItIs: string

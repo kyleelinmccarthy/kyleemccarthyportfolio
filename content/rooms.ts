@@ -1,3 +1,7 @@
+import { contact } from './contact'
+import { placardCopy } from './caseStudies'
+import { principles } from './principles'
+
 /**
  * What each room says. The building's copy lives here so it can be read as
  * prose in one place and reviewed without opening a component.
@@ -64,24 +68,11 @@ export const rooms = {
       label: 'Upstairs',
       description: 'go up to the work',
     },
-    eyebrow: 'My process',
-    heading: 'Three things',
+    eyebrow: principles.eyebrow,
+    heading: principles.heading,
     // No lede. There was one, and it was a summary of the three principles
     // sitting directly beneath it — saying the same thing twice, badly.
-    principles: [
-      {
-        title: 'Keep moving',
-        body: 'When I’m stuck I write — stream of consciousness, real pencil and real paper — or I go talk to someone about it. Getting something out is what breaks the block. An object in motion stays in motion.',
-      },
-      {
-        title: 'Nothing is sacred',
-        body: '“If it isn’t broke, don’t fix it” is the enemy of progress. There is always a better way — it’s a matter of prioritising time and resources on what’s most urgent and important right now. Nothing is sacred. Anything can be scrapped for something else if it’s the top priority at that time.',
-      },
-      {
-        title: 'AI is a tool, not the problem',
-        body: 'I don’t think AI is the problem — I think greedy people misusing it are. It has real potential as a tool, just like the early days of technology did with computers, the internet, Google. It doesn’t have to replace anyone. It’s another tool on the belt for people who use it well and with integrity.',
-      },
-    ],
+    principles: principles.items,
   },
   floor: {
     /**
@@ -94,7 +85,7 @@ export const rooms = {
      * is worse than one with a plain one.
      */
     label: 'The work',
-    placardHint: 'More about this one',
+    placardHint: placardCopy.hint,
     /**
      * The personal builds came off this wall — they were being shown here and
      * again on their own shelf. This is the pointer that replaces them, so
@@ -124,10 +115,6 @@ export const rooms = {
       label: 'Step into the library',
       description: 'the personal side of the site',
     },
-    mailbox: {
-      label: 'Send me a letter',
-      hint: 'It goes straight to my inbox and I reply myself.',
-      sent: 'In the post. I’ll write back.',
-    },
+    mailbox: contact.mailbox,
   },
 } as const

@@ -16,6 +16,13 @@ export const contact = {
     // address that went nowhere while the link itself worked.
     linkedinLabel: site.linkedin.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, ''),
   },
+  // The mailbox in the library, and the contact panel's form: its label, the
+  // line above the form, and what it says once the letter is away.
+  mailbox: {
+    label: 'Send me a letter',
+    hint: 'It goes straight to my inbox and I reply myself.',
+    sent: 'In the post. I’ll write back.',
+  },
 } as const
 
 export const footer = {

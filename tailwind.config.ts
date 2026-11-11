@@ -94,6 +94,12 @@ const config: Config = {
       ringColor: {
         focus: accent,
       },
+      keyframes: {
+        'grow-bar': { from: { transform: 'scaleY(0)' }, to: { transform: 'scaleY(1)' } },
+      },
+      animation: {
+        'grow-bar': 'grow-bar 1.2s cubic-bezier(0.16, 1, 0.3, 1) both',
+      },
       transitionTimingFunction: {
         out: 'cubic-bezier(0.16, 1, 0.3, 1)',
         'in-out': 'cubic-bezier(0.65, 0, 0.35, 1)',

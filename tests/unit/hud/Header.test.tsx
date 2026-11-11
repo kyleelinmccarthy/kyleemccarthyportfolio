@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { Header } from '@/components/hud/Header'
 import { IndexDrawerProvider, useIndexDrawer } from '@/components/hud/IndexDrawer'
 import { ThemeProvider } from '@/components/hud/ThemeProvider'
-import { hero } from '@/content/hero'
+import { hero } from '@/content/about'
 import { site } from '@/content/site'
 
 function OpenState() {
