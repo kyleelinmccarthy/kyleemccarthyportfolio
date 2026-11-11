@@ -1,0 +1,391 @@
+'use client'
+
+import { landmark } from '@/content/sky'
+import {
+  Blob,
+  Block,
+  Brickwork,
+  Door,
+  Extruded,
+  Lit,
+  Peak,
+  Picture,
+  Rounded,
+  Sway,
+  Tube,
+  Tufted,
+  Water,
+  Weather,
+  Window,
+  blend,
+  ellipseOutline,
+  heightWithin,
+  pointing,
+  starOutline,
+  type Point2,
+  type Vec3,
+} from './kit'
+import type { ModelProps } from './registry'
+
+/** The paved alley floor, and the kerb along its front. */
+const FLOOR = { width: 2.0, depth: 1.3, height: 0.04, kerb: 0.07 }
+/** The brick wall along the back: where its face stands, how wide and thick it is, and its coping. */
+const WALL = { z: -0.42, width: 1.9, thick: 0.16, coping: 0.06 }
+/** The poster on the wall (the capsule art is 920 by 430), in its frame. */
+const POSTER = { x: -0.44, width: 0.66, frame: 0.03 }
+const POSTER_ASPECT = 430 / 920
+/** The shop window under its striped awning, and the door beside it. */
+const SHOP = { x: 0.46, window: [0.5, 0.34] as [number, number], awning: { width: 0.66, reach: 0.3, drop: 0.13, stripes: 8 } }
+const DOOR_X = -0.02
+/** The rain cloud: its base stands this far under the place's height, and its size. */
+const CLOUD = { under: 0.6, size: [1.4, 0.58, 0.8] as Vec3, at: [0.05, 0, 0.0] as Vec3 }
+
+type Colours = Record<
+  | 'paving'
+  | 'kerb'
+  | 'brick'
+  | 'mortar'
+  | 'stone'
+  | 'frame'
+  | 'awning'
+  | 'stripe'
+  | 'iron'
+  | 'bin'
+  | 'binLid'
+  | 'disc'
+  | 'star'
+  | 'puddle'
+  | 'fur'
+  | 'furPale'
+  | 'belly'
+  | 'mask'
+  | 'eye'
+  | 'nose'
+  | 'ring'
+  | 'pigeon'
+  | 'pigeonDark'
+  | 'neck'
+  | 'beak'
+  | 'feet'
+  | 'bag'
+  | 'door',
+  string
+>
+
+/** A scalloped edge `width` across, `count` scallops hanging `drop` below a band `band` tall: an awning's valance. */
+function valance(width: number, band: number, drop: number, count: number): Point2[] {
+  const step = width / count
+  const scallops = Array.from({ length: count }, (_, i) =>
+    Array.from({ length: 3 }, (_, k) => {
+      const t = (k + 0.5) / 3
+      const x = width / 2 - (i + t) * step
+      return [x, -band - drop * Math.sin(Math.PI * t)] as Point2
+    }),
+  ).flat()
+  return [[-width / 2, 0], [width / 2, 0], [width / 2, -band], ...scallops, [-width / 2, -band]]
+}
+
+/**
+ * The green-and-white striped awning over the shop window, on a frame: a
+ * sloping canopy of alternating stripes, a scalloped valance along its front,
+ * and two iron arms from the wall. `at` is the middle of its top edge on the
+ * wall; it reaches out toward +Z.
+ */
+function Awning({ at, colour }: { at: Vec3; colour: Colours }) {
+  const { width, reach, drop, stripes } = SHOP.awning
+  const slope = Math.atan2(drop, reach)
+  const length = Math.hypot(drop, reach)
+  const stripe = width / stripes
+  return (
+    <group position={at}>
+      {/* The canopy, tilted down from the wall: one slab per stripe, so the stripes run from the wall to the edge. */}
+      <group rotation={[slope, 0, 0]}>
+        {Array.from({ length: stripes }, (_, i) => (
+          <Block
+            key={i}
+            size={[stripe + 0.002, 0.018, length]}
+            at={[-width / 2 + stripe * (i + 0.5), 0, length / 2]}
+            color={i % 2 ? colour.stripe : colour.awning}
+            bevel={0.006}
+            outline={i === 0 || i === stripes - 1}
+          />
+        ))}
+      </group>
+      {/* The valance: the stripes carried on down over a scalloped edge. */}
+      <group position={[0, -drop, reach + 0.006]}>
+        <Extruded shape={valance(width, 0.04, 0.035, stripes)} depth={0.012} color={colour.awning} bevel={0.004} outline={false} />
+        {Array.from({ length: stripes / 2 }, (_, i) => (
+          <Block key={i} size={[stripe, 0.04, 0.004]} at={[-width / 2 + stripe * (2 * i + 1.5), -0.02, 0.008]} color={colour.stripe} bevel={0.0015} outline={false} />
+        ))}
+      </group>
+      {/* The frame: an iron arm at each end, from the wall out under the canopy's edge, with a rod across. */}
+      {[-1, 1].map((s) => {
+        const arm = pointing([s * (width / 2 - 0.02), -0.24, 0.0], [s * (width / 2 - 0.02), -drop - 0.012, reach - 0.01])
+        return <Tube key={s} at={arm.at} rot={arm.rot} height={arm.length} bottom={0.009} top={0.009} sides={9} bevel={0.004} color={colour.iron} />
+      })}
+      <Tube at={[-width / 2 + 0.02, -drop - 0.012, reach - 0.01]} rot={[0, 0, -Math.PI / 2]} height={width - 0.04} bottom={0.008} top={0.008} sides={9} bevel={0.004} color={colour.iron} outline={false} />
+    </group>
+  )
+}
+
+/**
+ * The green dumpster: a tapering bin on small wheels with a rim round its top,
+ * two lids, side handles, and on its front a red disc carrying a white star.
+ * Built on its foot, facing +Z.
+ */
+function Dumpster({ at, turn, colour }: { at: Vec3; turn: number; colour: Colours }) {
+  const w = 0.52
+  const h = 0.36
+  const d = 0.32
+  const wheel = 0.035
+  const base = wheel * 1.6
+  return (
+    <group position={at} rotation={[0, turn, 0]}>
+      {/* Its front wheels (the back ones are hidden under it). */}
+      {[-1, 1].map((sx) => (
+        <Tube key={sx} at={[sx * (w / 2 - 0.035), wheel, d / 2 - 0.05]} rot={[0, 0, Math.PI / 2]} bottom={wheel} top={wheel} height={0.025} sides={10} bevel={0.006} color={colour.iron} outline={false} />
+      ))}
+      {/* The bin, with a rim round its top. */}
+      <Block size={[w, h, d]} at={[0, base + h / 2, 0]} color={colour.bin} bevel={0.02} />
+      <Block size={[w + 0.06, 0.035, d + 0.07]} at={[0, base + h - 0.012, 0]} color={colour.bin} bevel={0.01} />
+      {/* Two lids, one shut and one a little open. */}
+      <Block size={[w / 2 + 0.02, 0.025, d + 0.08]} at={[-w / 4, base + h + 0.015, 0]} rot={[0, 0, 0.03]} color={colour.binLid} bevel={0.008} />
+      <Block size={[w / 2 + 0.02, 0.025, d + 0.08]} at={[w / 4, base + h + 0.035, -0.01]} rot={[-0.2, 0, 0]} color={colour.binLid} bevel={0.008} />
+      {[-1, 1].map((s) => (
+        <Block key={s} size={[0.02, 0.025, 0.12]} at={[s * (w / 2 + 0.035), base + h * 0.7, 0]} color={colour.iron} bevel={0.006} />
+      ))}
+      {/* The disc and its star on the front. */}
+      <Extruded shape={ellipseOutline(0.105, 0.105, 20)} depth={0.012} at={[0, base + h * 0.47, d / 2 + 0.035]} rot={[-0.07, 0, 0]} color={colour.disc} bevel={0.004} />
+      <Extruded shape={starOutline(5, 0.068, 0.029)} depth={0.008} at={[0, base + h * 0.47, d / 2 + 0.046]} rot={[-0.07, 0, 0]} color={colour.star} bevel={0.003} outline={false} />
+    </group>
+  )
+}
+
+/**
+ * Jimothy: a round, fluffy grey raccoon standing on four stubby legs, a paler
+ * belly and muzzle, a dark mask across his eyes, a black nose, round ears, and
+ * a bushy ringed tail curling up behind him that wags gently. Pidge stands on
+ * his head. Built on his feet, facing +Z.
+ */
+function Jimothy({ at, turn, colour }: { at: Vec3; turn: number; colour: Colours }) {
+  const body = { r: 0.215, y: 0.26 }
+  const head = { r: 0.145, y: 0.52, z: 0.045 }
+  const face = head.z + head.r * 0.92
+  return (
+    <group position={at} rotation={[0, turn, 0]}>
+      {[
+        [-0.1, 0.09],
+        [0.1, 0.09],
+        [-0.11, -0.1],
+        [0.11, -0.1],
+      ].map(([x, z]) => (
+        // The hind feet are mostly under him: no line of their own.
+        <Blob key={`${x}${z}`} radius={0.05} squash={[1.1, 1.2, 1.25]} at={[x, 0.058, z]} color={colour.fur} outline={z > 0} />
+      ))}
+      <Tufted radius={body.r} squash={[1.06, 1, 0.98]} tufts={24} depth={0.12} at={[0, body.y, 0]} color={colour.fur} />
+      <Blob radius={0.12} squash={[0.95, 1.15, 0.45]} at={[0, body.y - 0.02, body.r * 0.86]} color={colour.belly} outline={false} />
+      <Tufted radius={head.r} squash={[1.08, 0.95, 0.96]} tufts={20} depth={0.12} at={[0, head.y, head.z]} color={colour.fur} />
+      {/* Round ears, pale inside. */}
+      {[-1, 1].map((s) => (
+        <group key={s}>
+          <Blob radius={0.05} squash={[1, 1, 0.55]} at={[s * 0.1, head.y + 0.115, head.z - 0.02]} rot={[0, 0, -s * 0.35]} color={colour.fur} />
+          <Blob radius={0.03} squash={[1, 1, 0.4]} at={[s * 0.1, head.y + 0.115, head.z]} rot={[0, 0, -s * 0.35]} color={colour.furPale} outline={false} />
+        </group>
+      ))}
+      {/* The mask across his eyes, his eyes with a glint, his pale muzzle and his nose. */}
+      <Rounded size={[0.25, 0.08, 0.11]} round={0.8} at={[0, head.y + 0.025, face - 0.035]} color={colour.mask} />
+      {[-1, 1].map((s) => (
+        <group key={s}>
+          <Blob radius={0.019} squash={[1, 1.05, 0.6]} at={[s * 0.052, head.y + 0.03, face + 0.012]} color={colour.eye} outline={false} />
+          <Blob radius={0.006} at={[s * 0.052 - 0.006, head.y + 0.037, face + 0.022]} color={colour.furPale} outline={false} />
+        </group>
+      ))}
+      <Blob radius={0.068} squash={[1.05, 0.72, 0.85]} at={[0, head.y - 0.04, face - 0.01]} color={colour.furPale} />
+      <Blob radius={0.024} squash={[1.2, 0.85, 0.9]} at={[0, head.y - 0.02, face + 0.045]} color={colour.nose} />
+      <Tail colour={colour} />
+      <Pidge at={[0.0, head.y + head.r * 0.93, head.z - 0.005]} colour={colour} />
+    </group>
+  )
+}
+
+/** The tail's line, from its root low on his back, out behind him and curling up past his right side: its joints, and how thick it is at each. */
+const TAIL: Array<[Vec3, number]> = [
+  [[0.04, 0.12, -0.17], 0.042],
+  [[0.12, 0.13, -0.27], 0.052],
+  [[0.22, 0.2, -0.29], 0.055],
+  [[0.28, 0.31, -0.24], 0.05],
+  [[0.3, 0.42, -0.17], 0.036],
+]
+
+/**
+ * Jimothy's bushy tail, ringed light and dark: a ring of tube from each joint
+ * to the next, its rounded ends overlapping so it reads as one tail, wagging
+ * gently from side to side about its root.
+ */
+function Tail({ colour }: { colour: Colours }) {
+  const [root] = TAIL[0]
+  const local = ([x, y, z]: Vec3): Vec3 => [x - root[0], y - root[1], z - root[2]]
+  return (
+    <Sway at={root} axis="y" amount={0.3} speed={2.2}>
+      {TAIL.slice(1).map(([to, r], i) => {
+        const [from, r0] = TAIL[i]
+        const ring = pointing(local(from), local(to))
+        return <Tube key={i} at={ring.at} rot={ring.rot} height={ring.length + 0.02} bottom={r0} top={r} sides={10} bevel={Math.min(r0, r) * 0.7} color={i % 2 ? colour.ring : colour.fur} />
+      })}
+      <Blob radius={0.034} squash={[1, 1.2, 1]} at={local([0.3, 0.44, -0.165])} color={colour.ring} />
+    </Sway>
+  )
+}
+
+/**
+ * Pidge: a grey pigeon with an iridescent green neck, a darker wing and tail,
+ * a small dark beak, an orange eye and pink feet, standing on Jimothy's head.
+ * Built on her feet, facing +Z.
+ */
+function Pidge({ at, colour }: { at: Vec3; colour: Colours }) {
+  return (
+    <group position={at} rotation={[0, -0.5, 0]}>
+      {[-1, 1].map((s) => (
+        <Block key={s} size={[0.008, 0.03, 0.008]} at={[s * 0.017, 0.012, 0.004]} color={colour.feet} bevel={0.002} outline={false} />
+      ))}
+      <Blob radius={0.052} squash={[0.82, 0.78, 1.25]} at={[0, 0.058, -0.012]} rot={[-0.35, 0, 0]} color={colour.pigeon} />
+      <Blob radius={0.04} squash={[0.5, 0.55, 1.3]} at={[0, 0.07, -0.025]} rot={[-0.3, 0, 0]} color={colour.pigeonDark} outline={false} />
+      <Block size={[0.04, 0.012, 0.05]} at={[0, 0.06, -0.085]} rot={[0.35, 0, 0]} color={colour.pigeonDark} bevel={0.004} />
+      <Blob radius={0.034} squash={[0.9, 1, 0.9]} at={[0, 0.098, 0.03]} color={colour.neck} />
+      <Blob radius={0.029} at={[0, 0.128, 0.04]} color={colour.pigeon} />
+      <Peak radius={0.008} height={0.022} sides={9} bevel={0.002} at={[0, 0.124, 0.066]} rot={[Math.PI / 2, 0, 0]} color={colour.beak} />
+      {[-1, 1].map((s) => (
+        <Blob key={s} radius={0.006} at={[s * 0.021, 0.134, 0.052]} color={colour.beak} outline={false} />
+      ))}
+    </group>
+  )
+}
+
+/** A street lamp on a slim green post: a lit lantern under a small cap. Built on its foot. */
+function Lamp({ at, height, colour }: { at: Vec3; height: number; colour: Colours }) {
+  return (
+    <group position={at}>
+      <Block size={[0.08, 0.08, 0.08]} at={[0, 0.04, 0]} color={colour.iron} bevel={0.012} />
+      <Tube bottom={0.018} top={0.014} height={height} sides={10} bevel={0.006} color={colour.iron} />
+      <Tube at={[0, height, 0]} bottom={0.028} top={0.04} height={0.025} sides={8} bevel={0.006} color={colour.iron} />
+      <Lit size={[0.07, 0.09, 0.07]} at={[0, height + 0.07, 0]} color={landmark.lit} />
+      <Peak at={[0, height + 0.115, 0]} radius={0.065} height={0.07} sides={4} bevel={0.006} rot={[0, Math.PI / 4, 0]} color={colour.iron} />
+    </group>
+  )
+}
+
+/**
+ * Jimothy & Pidge: Shenanigans in Seattle, a collect-a-thon platformer. Its
+ * landmark is the alley from the capsule art, where it always rains: a red
+ * brick wall with a stone coping, carrying the game's poster in a frame; a
+ * shop window under a green-and-white striped awning on iron arms, and a door
+ * beside it; a street lamp; the green dumpster with a white star on a red
+ * disc; bin bags; a puddle on the paving; Jimothy, round and fluffy, his
+ * ringed tail wagging, with Pidge standing on his head; and over it all the
+ * place's weather, a grey cloud raining softly (`Weather`, from
+ * `place.weather`).
+ *
+ * Three levels of detail. The main mass: the wall, the cloud. The secondary
+ * forms: the brick courses and coping, the poster's frame, the window, door
+ * and awning, the lamp, the dumpster. The props: Jimothy and Pidge, the bin
+ * bags, the puddle, the star on its disc.
+ *
+ * The cloud's top stands at the place's height, from 2.2 to 2.6
+ * (`Alley.heights`), and the wall rises with it, keeping clear of the cloud.
+ */
+export function Alley({ place, district }: ModelProps) {
+  const colour: Colours = {
+    paving: blend(landmark.slate, landmark.indigo, 0.35),
+    kerb: blend(landmark.stone, landmark.slate, 0.35),
+    brick: landmark.brick,
+    mortar: blend(landmark.stone, landmark.slate, 0.3),
+    stone: blend(landmark.stone, landmark.cream, 0.3),
+    frame: blend(landmark.wood, landmark.indigo, 0.5),
+    awning: blend(landmark.green, landmark.indigo, 0.15),
+    stripe: landmark.offWhite,
+    iron: blend(blend(landmark.green, landmark.indigo, 0.55), landmark.slate, 0.2),
+    bin: blend(landmark.green, landmark.indigo, 0.3),
+    binLid: blend(landmark.green, landmark.indigo, 0.45),
+    disc: landmark.red,
+    star: landmark.offWhite,
+    puddle: blend(landmark.slate, landmark.indigo, 0.3),
+    fur: blend(landmark.slate, landmark.stone, 0.45),
+    furPale: blend(landmark.stone, landmark.offWhite, 0.5),
+    belly: blend(blend(landmark.slate, landmark.stone, 0.45), landmark.offWhite, 0.45),
+    mask: blend(landmark.indigo, landmark.slate, 0.25),
+    eye: blend(landmark.wood, landmark.indigo, 0.55),
+    nose: landmark.indigo,
+    ring: blend(landmark.slate, landmark.indigo, 0.45),
+    pigeon: blend(landmark.slate, landmark.stone, 0.25),
+    pigeonDark: blend(landmark.slate, landmark.indigo, 0.3),
+    neck: blend(landmark.teal, landmark.green, 0.5),
+    beak: blend(landmark.indigo, landmark.slate, 0.2),
+    feet: blend(landmark.pink, landmark.coral, 0.3),
+    bag: blend(landmark.indigo, landmark.slate, 0.15),
+    door: blend(district.color, landmark.indigo, 0.5),
+  }
+  const height = heightWithin(place.height, Alley.heights)
+  const cloudBase = height - CLOUD.under
+  // The wall rises with the place, keeping a gap under the cloud.
+  const wallTop = Math.min(1.56, cloudBase - 0.3)
+  const floor = FLOOR.height
+  const wallHigh = wallTop - floor - WALL.coping
+  const front = WALL.z + WALL.thick / 2
+  const posterH = POSTER.width * POSTER_ASPECT
+  const posterY = wallTop - WALL.coping - 0.36
+  const windowY = floor + 0.46
+  const awningY = windowY + SHOP.window[1] / 2 + 0.17
+  const bricksY = floor + 0.08 + (wallHigh - 0.08) / 2
+
+  return (
+    <group>
+      {/* The paving, a kerb along its front, and a puddle. */}
+      <Block size={[FLOOR.width, floor, FLOOR.depth]} at={[0, floor / 2, -0.03]} color={colour.paving} bevel={0.015} />
+      <Block size={[FLOOR.width, FLOOR.kerb, 0.08]} at={[0, FLOOR.kerb / 2, FLOOR.depth / 2 - 0.03]} color={colour.kerb} bevel={0.015} />
+      <Water shape={ellipseOutline(0.26, 0.13, 24)} at={[-0.18, floor + 0.002, 0.36]} tint={colour.puddle} rings={2} />
+
+      {/* The wall: brick courses on a stone plinth, under a stone coping. */}
+      <Block size={[WALL.width + 0.04, 0.08, WALL.thick + 0.04]} at={[0, floor + 0.04, WALL.z]} color={colour.stone} bevel={0.015} />
+      <Brickwork
+        size={[WALL.width, wallHigh - 0.08, WALL.thick]}
+        at={[0, bricksY, WALL.z]}
+        openings={[
+          [POSTER.x, posterY - bricksY, POSTER.width + 2 * POSTER.frame, posterH + 2 * POSTER.frame],
+          [SHOP.x, windowY - bricksY, SHOP.window[0] + 0.064, SHOP.window[1] + 0.064],
+          [DOOR_X, floor + 0.22 - bricksY, 0.25, 0.44],
+        ]}
+        brick={[0.12, 0.05]}
+        color={colour.brick}
+        mortar={colour.mortar}
+      />
+      <Block size={[WALL.width + 0.08, WALL.coping, WALL.thick + 0.08]} at={[0, wallTop - WALL.coping / 2, WALL.z]} color={colour.stone} bevel={0.015} />
+
+      {/* The game's poster, in a dark frame. */}
+      <Block size={[POSTER.width + 2 * POSTER.frame, posterH + 2 * POSTER.frame, 0.03]} at={[POSTER.x, posterY, front + 0.025]} color={colour.frame} bevel={0.008} />
+      {place.poster ? <Picture src={place.poster} size={[POSTER.width, posterH]} at={[POSTER.x, posterY, front + 0.042]} /> : null}
+
+      {/* The shop: a window under the striped awning, and a door beside it. */}
+      <Window size={SHOP.window} at={[SHOP.x, windowY, front + 0.01]} frame={colour.stone} glass={landmark.lit} />
+      <Awning at={[SHOP.x, awningY, front + 0.012]} colour={colour} />
+      <Door size={[0.2, 0.42]} at={[DOOR_X, floor, front + 0.01]} color={colour.door} frame={colour.stone} border={0.025} />
+
+      <Lamp at={[0.86, floor, -0.05]} height={1.1} colour={colour} />
+      <Dumpster at={[-0.56, floor, -0.13]} turn={0.12} colour={colour} />
+      {/* Bin bags piled by the dumpster. */}
+      {[
+        [-0.86, 0.09, -0.12, 0.095],
+      ].map(([x, y, z, r]) => (
+        <Blob key={x} radius={r} squash={[1, 0.85, 0.95]} at={[x, floor + y, z]} color={colour.bag} />
+      ))}
+
+      <Jimothy at={[0.2, floor, 0.22]} turn={-0.3} colour={colour} />
+
+      <Weather kind={place.weather} at={[CLOUD.at[0], cloudBase, CLOUD.at[2]]} size={CLOUD.size} fall={cloudBase} />
+    </group>
+  )
+}
+
+/** Its shadow covers the paving. */
+Alley.shadow = 1.1
+/** The heights it follows: the cloud's top stands at the place's height, the wall rising with it. */
+Alley.heights = [2.2, 2.6] as const
