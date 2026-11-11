@@ -683,7 +683,7 @@ export function Flag({
   size,
   color,
   segments = 3,
-  amount = 0.14,
+  amount = 0.1,
   speed = 1.6,
   at,
   rot,
@@ -693,7 +693,8 @@ export function Flag({
   const cloth = strips.reduceRight<ReactNode>(
     (rest, strip, k) => (
       <Sway at={strip.joint} axis="y" amount={amount} speed={speed} phase={-k * FLAG_LAG}>
-        <Block size={strip.size} at={strip.at} color={color} bevel={0.004} />
+        {/* No line: the strips overlap, and a line round each would stripe the cloth. */}
+        <Block size={strip.size} at={strip.at} color={color} bevel={0.004} outline={false} />
         {rest}
       </Sway>
     ),
@@ -707,7 +708,7 @@ export function Flag({
 }
 
 /** How far each strip of a flag runs behind the one before it, in radians of its sway. */
-const FLAG_LAG = 0.9
+const FLAG_LAG = 0.6
 
 /* ───────────── the footprint check ───────────── */
 
