@@ -29,7 +29,6 @@ import {
   openBand,
   placeAnchor,
   spreadEdgePins,
-  type LabelForm,
   type ScreenPoint,
   type TagItem,
   type TagSize,
@@ -38,7 +37,8 @@ import { PHONE_WIDTH, type Quality } from '@/lib/world/quality'
 import { CLOUD_SEEDS, FAR_DRIFT, SKY_RADIUS, constellationAnchor, constellationPoints, farCloudSpheres } from '@/lib/world/starfield'
 import { groundOf } from '@/lib/world/terrain'
 import type { RigReport } from './CameraRig'
-import { HUD_AWAY, useLabelMeasures, useLabelTaps, useLabelsCleanup, useReadout } from './labelHooks'
+import { HUD_AWAY, useLabelMeasures, useLabelTaps, useLabelsCleanup, useReadout, type ProjectorState } from './labelHooks'
+import { freshWritten, writeLabel, type Written } from './labelWrite'
 import { lookUniforms } from './lookUniforms'
 
 /** The readout changes at most this often, in seconds: it is read, not watched. */
@@ -49,24 +49,6 @@ const ON_SCREEN = 1
 const TAG_GUESS: TagSize = { width: 170, height: 38 }
 /** A constellation's name hides once at least this share of its stars is behind a far cloud. */
 const CLOUDED = 0.5
-
-/**
- * What was last written to a label's link, so only what changes is written
- * again. Starts unknown (`null`): the link may carry marks from before this
- * projector mounted, so the first write sets everything.
- */
-interface Written {
-  /** Nothing written to this link yet (or it is a new link): write everything. */
-  fresh: boolean
-  on: boolean
-  form: LabelForm | ''
-  transform: string
-  shift: number
-  rise: number
-  flipX: boolean
-  flipY: boolean
-  tagless: boolean
-}
 
 /** One label, kept from frame to frame: its link (found once), where it is pinned in the world, its layout and what was written. */
 interface LabelRecord {
@@ -89,7 +71,7 @@ function record(kind: LabelRecord['kind'], id: string, anchor: Vector3, extra: P
     anchor,
     el: null,
     item: { id, form: kind, on: false, at: { x: 0, y: 0 }, held: false, size: TAG_GUESS, shift: 0, rise: 0, flipX: false, flipY: false, tagless: false },
-    written: { fresh: true, on: false, form: '', transform: '', shift: 0, rise: 0, flipX: false, flipY: false, tagless: false },
+    written: freshWritten(),
     ...extra,
   }
 }
@@ -125,9 +107,9 @@ function project(at: Vector3, camera: Camera, size: TagSize, out: ScreenPoint & 
  * camera's distance calls for, in front of the planet, on screen, not under
  * anything that covers the map), lays out the tags (`layoutTags` in
  * lib/world/labels.ts holds every rule) and writes only what changed to each
- * link: its `transform`, `data-on` (visibility: a hidden label leaves the tab
- * order and the accessibility tree), `data-tier`, the tag's flips and slide,
- * and `data-tagless`. It never sets React state and never reads the page's
+ * link (`writeLabel`): its `transform`, `data-on` (visibility: a hidden label
+ * leaves the tab order and the accessibility tree), `data-tier`, the tag's
+ * flips, slide and leader line, and `data-tagless`. It never sets React state and never reads the page's
  * layout: what covers the map and the tags' sizes are measured when they
  * change (`useLabelMeasures`).
  *
@@ -167,8 +149,8 @@ export function LabelProjector({ places, districts, placeId, rig, quality }: Lab
   const measured = useLabelMeasures()
   const readout = useReadout(places.length, districts.length, placeId !== null)
   useLabelTaps()
-  useLabelsCleanup()
-  const state = useRef({ away: false, landmark: false, layer: null as HTMLElement | null })
+  const state = useRef<ProjectorState>({ away: false, landmark: false, layer: null })
+  useLabelsCleanup(state)
 
   useFrame((frame, delta) => {
     const { camera, size } = frame
@@ -235,7 +217,7 @@ export function LabelProjector({ places, districts, placeId, rig, quality }: Lab
     const landmarks = tier === 'district' ? landmarkBoxes(placeRecords as Array<{ top: Vector3; ground: Vector3 }>, camera.position, (v) => project(v, camera, view, { x: 0, y: 0 })) : []
     const { links } = layoutTags(items, { view, covers, landmarks, focus })
 
-    for (const r of records) if (r.el) write(r.el, r.item, r.written)
+    for (const r of records) if (r.el) writeLabel(r.el, r.item, r.written)
     const landmark = labelsLandmark(links)
     if (s.layer && (landmark !== null) !== s.landmark) {
       s.landmark = landmark !== null
@@ -279,47 +261,4 @@ function spreadNearby(placeRecords: LabelRecord[], band: { left: number; top: nu
     r.item.at.x = spread[i]!.x
     r.item.at.y = spread[i]!.y
   })
-}
-
-/** Writes one label's lot to its link: only what changed since the last frame. A hidden label keeps its marks until it shows again. */
-function write(el: HTMLElement, it: TagItem, last: Written) {
-  const all = last.fresh
-  // A hidden label's marks are not written, so it stays fresh until it shows and they are.
-  last.fresh = all && !it.on
-  if (all || it.on !== last.on) {
-    el.toggleAttribute('data-on', it.on)
-    last.on = it.on
-  }
-  if (all || it.form !== last.form) {
-    el.dataset.tier = it.form
-    // A tag opened by a tap closes when its pin stops being a neighbour's.
-    if (it.form !== 'nearby') el.removeAttribute('data-open')
-    last.form = it.form
-  }
-  if (!it.on) return
-  const transform = `translate3d(${it.at.x.toFixed(1)}px,${it.at.y.toFixed(1)}px,0)`
-  if (all || transform !== last.transform) {
-    el.style.transform = transform
-    last.transform = transform
-  }
-  if (all || it.shift !== last.shift) {
-    el.style.setProperty('--tag-shift', `${it.shift.toFixed(1)}px`)
-    last.shift = it.shift
-  }
-  if (all || it.rise !== last.rise) {
-    el.style.setProperty('--tag-rise', `${it.rise}px`)
-    last.rise = it.rise
-  }
-  if (all || it.flipX !== last.flipX) {
-    el.toggleAttribute('data-flip-x', it.flipX)
-    last.flipX = it.flipX
-  }
-  if (all || it.flipY !== last.flipY) {
-    el.toggleAttribute('data-flip-y', it.flipY)
-    last.flipY = it.flipY
-  }
-  if (all || it.tagless !== last.tagless) {
-    el.toggleAttribute('data-tagless', it.tagless)
-    last.tagless = it.tagless
-  }
 }

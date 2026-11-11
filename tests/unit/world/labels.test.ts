@@ -271,6 +271,14 @@ describe('landmarks on the screen', () => {
   })
 })
 
+/** Where a laid-out item's tag stands on the screen, as the stylesheet draws it. */
+function tagRect(i: TagItem): ScreenRect {
+  const left = (i.flipX ? i.at.x + TAG_GEOMETRY.side - i.size.width : i.at.x - TAG_GEOMETRY.side) + i.shift
+  const top = i.flipY ? i.at.y + i.rise : i.at.y - i.rise - i.size.height
+  return { left, top, right: left + i.size.width, bottom: top + i.size.height }
+}
+const overlapsRect = (a: ScreenRect, b: ScreenRect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+
 /** A label as `layoutTags` takes it, with the placement it fills in left at rest. */
 function item(id: string, form: LabelForm, x: number, y: number, extra: Partial<TagItem> = {}): TagItem {
   return { id, form, on: true, at: { x, y }, held: false, size: { width: 160, height: 40 }, shift: 0, rise: 30, flipX: false, flipY: false, tagless: false, ...extra }
@@ -354,20 +362,52 @@ describe('laying out the tags', () => {
     expect(d.flipX || d.flipY).toBe(true)
   })
 
-  it('lets a district’s tag rise further from its pin to clear the island, rather than collapse', () => {
-    // A landmark right above the pin and to either side of it, within the first reach.
-    const ring = { left: 560, top: 400, right: 860, bottom: 470 }
-    const d = item('d', 'district', 700, 500, { size: { width: 160, height: 40 } })
-    layoutTags([d], context({ landmarks: [ring], focus: { x: 700, y: 880 } }))
+  it('lets a district’s tag rise further from its pin, past landmarks to either side, where its leader line runs clear', () => {
+    // Landmarks just above the pin to the left and to the right, with a gap over the pin itself for the line; below is off the screen.
+    const left = { left: 520, top: 420, right: 690, bottom: 475 }
+    const right = { left: 710, top: 420, right: 880, bottom: 475 }
+    const d = item('d', 'district', 700, 880, { size: { width: 160, height: 40 } })
+    layoutTags([d], context({ landmarks: [{ ...left, top: 800, bottom: 855 }, { ...right, top: 800, bottom: 855 }], focus: { x: 700, y: 100 } }))
     expect(d.tagless).toBe(false)
+    expect(d.rise).toBeGreaterThan(DISTRICT_RISES[0])
     expect(DISTRICT_RISES[0]).toBe(TAG_GEOMETRY.rise.district)
-    // Below would do as well as further up; either way it is not on the landmark.
-    const rect = d.flipY ? { top: 500 + d.rise, bottom: 540 + d.rise } : { top: 500 - d.rise - 40, bottom: 500 - d.rise }
-    expect(rect.bottom <= ring.top + LANDMARK_TOLERANCE || rect.top >= ring.bottom - LANDMARK_TOLERANCE).toBe(true)
     // A place's tag keeps its usual leader line.
     const p = item('p', 'place', 300, 300)
     layoutTags([p], context())
     expect(p.rise).toBe(TAG_GEOMETRY.rise.place)
+  })
+
+  it('counts a long leader line as part of the tag: one that would cross a landmark or a pin is not taken', () => {
+    // Above the pin, a landmark across the whole width the short tag would use; below, the screen's foot.
+    const across = { left: 400, top: 815, right: 1000, bottom: 860 }
+    const d = item('d', 'district', 700, 880, { size: { width: 160, height: 40 } })
+    layoutTags([d], context({ landmarks: [across], focus: { x: 700, y: 100 } }))
+    // Rising past the landmark would leave the tag clear but its line through the landmark: it collapses instead.
+    expect(d.tagless).toBe(true)
+    // So does one whose line would run through another place's pin.
+    const d2 = item('d2', 'district', 700, 880, { size: { width: 160, height: 40 } })
+    const wide = { left: 400, top: 825, right: 1000, bottom: 860 }
+    const pin = item('pin', 'dot', 700, 812)
+    layoutTags([d2, pin], context({ landmarks: [wide], focus: { x: 700, y: 100 } }))
+    expect(d2.tagless).toBe(true)
+  })
+
+  it('lets the usual stretch of line stand where its pin stands: a landmark beside the pin does not collapse a tag that clears it', () => {
+    // A landmark box hugging the pin, across the first 38px of the line; the tag above-right clears it.
+    const beside = { left: 640, top: 468, right: 712, bottom: 496 }
+    const d = item('d', 'district', 700, 500)
+    layoutTags([d], context({ landmarks: [beside], focus: { x: 700, y: 100 } }))
+    expect(d.tagless).toBe(false)
+    expect(d.rise).toBe(TAG_GEOMETRY.rise.district)
+  })
+
+  it('keeps a district’s tag off another district’s pin', () => {
+    // B is nearer the focus, so it is placed first; A's usual tag would stand on B's pin.
+    const a = item('a', 'district', 700, 500)
+    const b = item('b', 'district', 760, 455)
+    layoutTags([a, b], context({ focus: { x: 760, y: 455 } }))
+    const pinB = { left: 751, top: 446, right: 769, bottom: 464 }
+    expect(a.tagless || !overlapsRect(tagRect(a), pinB)).toBe(true)
   })
 
   it('collapses a district tag that cannot keep off a landmark or a place pin to its pin, unless it is held (R33)', () => {

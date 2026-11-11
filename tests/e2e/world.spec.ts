@@ -723,3 +723,17 @@ test.describe('on a phone, at a place', () => {
     await expect(page).toHaveURL(href)
   })
 })
+
+test.describe('in the narrowest window', () => {
+  test.use({ viewport: { width: 320, height: 900 } })
+
+  test('the legend’s plate stays inside the frame', async ({ page }) => {
+    await page.goto('/')
+    await expect(page.locator('canvas')).toBeVisible({ timeout: 15000 })
+    const plate = (await page.locator('ul.hud-plate').boundingBox())!
+    // The frame is the thin line inset round the view.
+    const frame = (await page.locator('div[aria-hidden].pointer-events-none.fixed.border-ink').first().boundingBox())!
+    expect(plate.x).toBeGreaterThanOrEqual(frame.x)
+    expect(plate.x + plate.width).toBeLessThanOrEqual(frame.x + frame.width)
+  })
+})

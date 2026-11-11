@@ -157,12 +157,13 @@
     transition-delay: 0s;
   }
   /*
-   * The headline, the greeting and the legend give way while the camera is in
-   * close (the canvas sets data-hud-away on <html>, see `hudGivesWay`): they
-   * fade out and let the pointer through to the planet. Focus brings one
-   * back to full strength for as long as it is inside it, so nothing that can
-   * be focused is ever invisible. The name, the role line and the controls
-   * never fade. Under reduced motion the change is immediate.
+   * The role line, the headline, the greeting and the legend give way while
+   * the camera is in close (the canvas sets data-hud-away on <html>, see
+   * `hudGivesWay`): they fade out and let the pointer through to the planet.
+   * Focus brings one back to full strength for as long as it is inside it, so
+   * nothing that can be focused is ever invisible, and it covers the map again
+   * meanwhile. The name (on its plate) and the controls never fade (R31).
+   * Under reduced motion the change is immediate.
    */
   [data-gives-way] {
     transition: opacity 300ms;
@@ -347,7 +348,7 @@
   }
   /*
    * A tag that would overlap one nearer the focus, or a district's that would
-   * stand over a landmark or a place's pin (R33), collapses to its pin
+   * stand, or run a raised leader line, over a landmark or another pin (R33), collapses to its pin
    * (data-tagless) until it is hovered, focused or opened by a tap. Its tag is
    * faded, not hidden, so the link keeps its name for a screen reader, and it
    * takes no pointer while faded, so nothing that cannot be seen catches a

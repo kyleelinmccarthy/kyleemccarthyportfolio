@@ -134,16 +134,30 @@ export function useLabelTaps(): void {
   }, [])
 }
 
-/** When the canvas goes, nothing is left faded and the labels' layer is no longer a landmark. */
-export function useLabelsCleanup(): void {
+/** What the projector last set on the page: the HUD faded, the layer a landmark, and the layer itself. */
+export interface ProjectorState {
+  away: boolean
+  landmark: boolean
+  layer: HTMLElement | null
+}
+
+/**
+ * When the canvas goes, nothing is left faded and the labels' layer is no
+ * longer a landmark; and the projector's `state` forgets it set either, so a
+ * remount (Fast Refresh keeps the ref) sets them again as the camera needs.
+ */
+export function useLabelsCleanup(state: RefObject<ProjectorState>): void {
   useEffect(
     () => () => {
       document.documentElement.removeAttribute(HUD_AWAY)
       const layer = document.getElementById(LABELS_ID)
       layer?.removeAttribute('role')
       layer?.removeAttribute('aria-label')
+      state.current.away = false
+      state.current.landmark = false
+      state.current.layer = null
     },
-    [],
+    [state],
   )
 }
 

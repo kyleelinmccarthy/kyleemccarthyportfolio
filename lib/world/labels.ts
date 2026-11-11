@@ -124,16 +124,19 @@ export type TagKind = 'place' | 'district'
  * Where the stylesheet draws a tag from its pin (see `.lm` in globals.css), in
  * CSS pixels: its near edge `side` past the pin's centre (to the right, or to
  * the left when flipped), and its near edge `rise` above the pin (or below it
- * when flipped), which is how long the leader line is: a place's 26px stem, a
- * district's 34px.
+ * when flipped). The leader line runs that far from the pin's centre: 30px
+ * for a place, 38px (or a longer `DISTRICT_RISES`) for a district (globals.css
+ * `--tag-rise`).
  */
 export const TAG_GEOMETRY = { side: 1, rise: { place: 30, district: 38 } } as const
 /**
  * The leader-line lengths a district's tag may take, shortest first: it rises
- * further from its pin when that keeps it off the landmarks and the places'
- * pins round the island's middle, before it would collapse to its pin.
+ * further from its pin when that keeps the tag and its whole line off the
+ * landmarks, the pins and the other tags, before it would collapse to its pin.
  */
 export const DISTRICT_RISES = [38, 86, 134] as const
+/** Half the width the layout keeps clear along a leader line, in pixels: the 1px line and a little room either side. */
+const STEM_HALF = 3
 /** A tag keeps at least this far inside the screen's edges. */
 const SCREEN_MARGIN = 6
 
@@ -148,6 +151,22 @@ export interface TagPlacement {
   rise: number
   /** Where the tag then is on the screen. */
   rect: ScreenRect
+  /** Where its leader line runs beyond its usual length, as a slim box (empty for a line of the usual length; `stemBox`). */
+  stem: ScreenRect
+}
+
+/**
+ * The slim box the part of a leader line beyond its usual length takes: from
+ * `base` (the kind's usual rise) out to `rise` from the pin's centre, up (or
+ * down when flipped). The usual stretch belongs with the pin (where the pin
+ * may stand, so may it), so a line of the usual length claims nothing; what
+ * a longer one claims is checked like the tag.
+ */
+function stemBox(pin: ScreenPoint, rise: number, flipY: boolean, base: number): ScreenRect {
+  const from = Math.min(base, rise)
+  return flipY
+    ? { left: pin.x - STEM_HALF, right: pin.x + STEM_HALF, top: pin.y + from, bottom: pin.y + rise }
+    : { left: pin.x - STEM_HALF, right: pin.x + STEM_HALF, top: pin.y - rise, bottom: pin.y - from }
 }
 
 const area = (r: ScreenRect) => Math.max(0, r.right - r.left) * Math.max(0, r.bottom - r.top)
@@ -190,7 +209,14 @@ export function placeTag(
   const { width: w, height: h } = size
   const side = TAG_GEOMETRY.side
   const first = rises[0] ?? TAG_GEOMETRY.rise[kind]
-  const plain: TagPlacement = { flipX: false, flipY: false, shift: 0, rise: first, rect: { left: x - side, right: x - side + w, top: y - first - h, bottom: y - first } }
+  const plain: TagPlacement = {
+    flipX: false,
+    flipY: false,
+    shift: 0,
+    rise: first,
+    rect: { left: x - side, right: x - side + w, top: y - first - h, bottom: y - first },
+    stem: stemBox(pin, first, false, TAG_GEOMETRY.rise[kind]),
+  }
   if (![x, y, w, h, view.width, view.height].every(Number.isFinite)) return plain
   const screen = { left: SCREEN_MARGIN, top: SCREEN_MARGIN, right: view.width - SCREEN_MARGIN, bottom: view.height - SCREEN_MARGIN }
 
@@ -211,13 +237,15 @@ export function placeTag(
     else if (left + w > screen.right) shift = screen.right - (left + w)
     shift = Math.min(Math.max(shift, x - (left + w)), x - left)
     const rect = { left: left + shift, right: left + shift + w, top, bottom: top + h }
+    const stem = stemBox(pin, rise, flipY, TAG_GEOMETRY.rise[kind])
+    // The tag and its leader line both: a line run through a landmark or a pin hides it as surely as the tag would.
     const hidden =
       OFF_SCREEN_WEIGHT * (area(rect) - overlapArea(rect, screen)) +
-      keepOut.reduce((sum, k) => sum + overlapArea(rect, k), 0) +
-      avoid.reduce((sum, k) => sum + AVOID_WEIGHT * overlapArea(rect, k), 0)
+      keepOut.reduce((sum, k) => sum + overlapArea(rect, k) + overlapArea(stem, k), 0) +
+      avoid.reduce((sum, k) => sum + AVOID_WEIGHT * (overlapArea(rect, k) + overlapArea(stem, k)), 0)
     // What it hides first; then a longer leader line is worse than a slide, a slide worse than a flip; then the order above.
     const cost = hidden * 1e3 + reach * 100 + (shift !== 0 ? 10 : 0) + order
-    if (cost < best.cost) best = { placement: { flipX, flipY, shift, rise, rect }, cost }
+    if (cost < best.cost) best = { placement: { flipX, flipY, shift, rise, rect, stem }, cost }
   }
   return best.placement
 }
@@ -328,14 +356,17 @@ const isPlaced = (i: TagItem) => i.on && (i.form === 'place' || i.form === 'dist
  * - Held tags go first, then the rest by their pin's distance from the middle
  *   of the view, so the one nearer the focus wins (ties by id, so the order
  *   the labels come in does not matter).
+ * - A tag is its box together with any leader line longer than usual (a
+ *   district's raised tag), in every rule below.
  * - Every tag keeps out of what covers the map (`placeTag`); a district's also
- *   keeps off the landmarks and every place's pin.
+ *   keeps off the landmarks and every other pin that shows (places' and other
+ *   districts').
  * - Places' and districts' tags claim room: each keeps clear of those placed
  *   before it, and one that still lands on a kept one gives way to its pin.
  *   A tag that gave way claims no room. Dots' and neighbours' tags show on
  *   demand and claim none.
- * - A district's tag that still stands over a landmark or a place's pin
- *   collapses to its pin (R33), unless it is held.
+ * - A district's tag that still stands (or runs its line) over a landmark or
+ *   another pin collapses to its pin (R33), unless it is held.
  *
  * Returns how many links show (places, districts, neighbours, a dot while
  * held; never a constellation name), for the labels' landmark role.
@@ -343,7 +374,8 @@ const isPlaced = (i: TagItem) => i.on && (i.form === 'place' || i.form === 'dist
 export function layoutTags(items: TagItem[], ctx: TagContext): { links: number } {
   let links = 0
   const placed: TagItem[] = []
-  const pins: ScreenRect[] = []
+  // Every pin that shows, districts' too: a tag over one would leave it out of the pointer's reach.
+  const pins: Array<{ item: TagItem; box: ScreenRect }> = []
   for (const i of items) {
     i.shift = 0
     i.rise = TAG_GEOMETRY.rise[i.form === 'district' ? 'district' : 'place']
@@ -351,7 +383,7 @@ export function layoutTags(items: TagItem[], ctx: TagContext): { links: number }
     i.flipY = false
     i.tagless = false
     if (!i.on) continue
-    if (i.form === 'place' || i.form === 'dot' || i.form === 'nearby') pins.push(pinBox(i.at))
+    if (i.form !== 'constellation') pins.push({ item: i, box: pinBox(i.at) })
     if (isPlaced(i)) placed.push(i)
     if (i.form === 'place' || i.form === 'district' || i.form === 'nearby' || (i.form === 'dot' && i.held)) links++
   }
@@ -361,17 +393,20 @@ export function layoutTags(items: TagItem[], ctx: TagContext): { links: number }
   const kept: ScreenRect[] = []
   for (const i of placed) {
     const district = i.form === 'district'
-    const keepOut = district ? [...ctx.covers, ...ctx.landmarks, ...pins] : ctx.covers
+    const others = pins.filter((p) => p.item !== i).map((p) => p.box)
+    const keepOut = district ? [...ctx.covers, ...ctx.landmarks, ...others] : ctx.covers
     const p = placeTag(i.at, i.size, district ? 'district' : 'place', ctx.view, keepOut, kept, district ? DISTRICT_RISES : undefined)
     i.shift = p.shift
     i.rise = p.rise
     i.flipX = p.flipX
     i.flipY = p.flipY
     if (i.form === 'dot' || i.form === 'nearby') continue
-    const crowded = !i.held && kept.some((r) => overlaps(r, p.rect))
-    const overLandmark = district && !i.held && (tagOverLandmark(p.rect, ctx.landmarks) || pins.some((r) => overlaps(r, p.rect)))
+    // The tag and its leader line together.
+    const claim = [p.rect, p.stem]
+    const crowded = !i.held && kept.some((r) => claim.some((c) => overlaps(r, c)))
+    const overLandmark = district && !i.held && claim.some((c) => tagOverLandmark(c, ctx.landmarks) || others.some((r) => overlaps(r, c)))
     i.tagless = crowded || overLandmark
-    if (!i.tagless) kept.push(p.rect)
+    if (!i.tagless) kept.push(...claim)
   }
   return { links }
 }
