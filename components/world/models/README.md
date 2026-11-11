@@ -113,7 +113,9 @@ radians), a `color`, and `outline={false}` to drop the line. The cost is
 about how many triangles a typical one draws, its outline included (roughly
 halve it with `outline={false}`); it is what the budget below counts. Every
 figure is measured from the part it names (`kitCosts.test.tsx`), so a figure
-that drifts fails a test; change the figure there and here together.
+that drifts fails a test; change the figure there and here together. A figure
+written here with no measurement there fails too, so a new part's row comes
+with its entry in that test.
 
 | Part | For | Origin (`at`) | Cost |
 | --- | --- | --- | --- |

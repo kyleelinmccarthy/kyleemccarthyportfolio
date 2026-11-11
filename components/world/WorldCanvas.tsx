@@ -114,7 +114,7 @@ export function WorldCanvas({ districts, places, quality: initialQuality, reduce
   // At a place, what its visitor sees the landmark across: the low clouds, the routes and their travellers keep out of it.
   const focusedView = useMemo(() => {
     const place = placeId === null ? undefined : places.find((p) => p.id === placeId)
-    return place ? placeView(place, districts) : null
+    return place ? placeView(place, districts, places) : null
   }, [placeId, places, districts])
   const [quality, setQuality] = useState(initialQuality)
   const effects = postProcessing(initialQuality, quality)
@@ -208,7 +208,7 @@ export function WorldCanvas({ districts, places, quality: initialQuality, reduce
           <Lights />
           <SkyDome night={look === 'night'} reducedMotion={reducedMotion} />
           <NightSky quality={quality} />
-          <Clouds quality={quality} view={focusedView} />
+          <Clouds quality={quality} still={reducedMotion} view={focusedView} />
           <Planet districts={districts} quality={quality} />
           <Scatter districts={districts} places={places} quality={quality} />
           <Ambient districts={districts} places={places} quality={quality} still={reducedMotion} view={focusedView} />

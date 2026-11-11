@@ -3,6 +3,7 @@ import { night, type LinearRgb } from '@/content/sky'
 import type { Constellation, District, Place } from '@/content/types'
 import { FOCUS, MODEL_SCALE } from './camera'
 import { dirOf, surfaceFrame } from './geo'
+import { footprintRadius } from './kit'
 import { groundOf } from './terrain'
 import type { Quality } from './quality'
 import { WORLD_SEED, mulberry32 } from './rng'
@@ -255,28 +256,47 @@ export function lowClouds(seed: number): DriftingCloud[] {
  * Keeping the low clouds out of a place's view. The landmark's foot and top lie
  * on the place's own up axis, and its camera circles that axis at a fixed
  * distance and height (`FOCUS`). So everything a visitor at the place can see
- * the landmark across, from any side, is a solid of revolution about the axis:
- * in any half-plane through it, the triangle from the eye to the landmark's
- * foot and top. A point's distance from the view is its distance from that
- * triangle in its own half-plane, exactly, with no sampling of azimuths.
+ * the landmark's axis across, from any side, is a solid of revolution about the
+ * axis: in any half-plane through it, the triangle from the eye to the
+ * landmark's foot and top. A point's distance from that is its distance from
+ * the triangle in its own half-plane, exactly, with no sampling of azimuths.
+ *
+ * The landmark is not a line up its axis: it fills its allowed footprint. A
+ * point on the sight line from the eye to any part of it, `t` of the way
+ * there, is within `t` of the footprint's radius of the sight line to the axis
+ * at the same height. So the view is padded by the footprint's radius (`pad`):
+ * a point that far clear of the triangle is clear of every sight line to the
+ * landmark.
  */
 
 /** How clear of the view a low cloud keeps: a margin past its reach, a wider berth round the camera itself, and the gap over which it fades. */
 export const CLOUD_CLEAR = { margin: 0.015, near: 0.12, fade: 0.1 } as const
 
-/** What a visitor at a place sees the landmark across: the place's ground and up, and the eye's distance out and height, and the landmark's height. */
+/**
+ * What a visitor at a place sees the landmark across: the place's ground and
+ * up, the eye's distance out and height, the landmark's height, and how far
+ * its footprint reaches from its axis (`pad`), all in world units.
+ */
 export interface PlaceView {
   ground: Vector3
   up: Vector3
   back: number
   rise: number
   top: number
+  pad: number
 }
 
-/** The view from a place's camera (`focusPose`), for keeping clouds out of it. */
-export function placeView(place: Place, districts: District[]): PlaceView {
+/** The view from a place's camera (`focusPose`), for keeping clouds out of it: padded by the place's allowed footprint (`footprintRadius`). */
+export function placeView(place: Place, districts: District[], places: Place[]): PlaceView {
   const h = place.height * MODEL_SCALE
-  return { ground: groundOf(place.at, districts), up: dirOf(place.at), back: FOCUS.back + FOCUS.backPerHeight * h, rise: FOCUS.up + FOCUS.upPerHeight * h, top: h }
+  return {
+    ground: groundOf(place.at, districts),
+    up: dirOf(place.at),
+    back: FOCUS.back + FOCUS.backPerHeight * h,
+    rise: FOCUS.up + FOCUS.upPerHeight * h,
+    top: h,
+    pad: footprintRadius(place.id, places) * MODEL_SCALE,
+  }
 }
 
 /** Distance in a plane from (x, y) to the segment (ax, ay)–(bx, by). */
@@ -290,9 +310,10 @@ function toSegment2(x: number, y: number, ax: number, ay: number, bx: number, by
 
 /**
  * How far `p` is from what a visitor at the place can see the landmark across
- * (0 inside it), less the berth kept round the camera where that is nearer: a
- * cloud this far from the view, at its reach, neither cuts it nor crowds the
- * camera.
+ * (0 inside it): its distance from the view's triangle less the footprint's
+ * radius (`pad`), or from the berth kept round the camera where that is
+ * nearer. A cloud this far from the view, at its reach, neither cuts the sight
+ * line to any part of the landmark nor crowds the camera.
  */
 export function viewClearance(p: Vector3, view: PlaceView): number {
   const offset = p.clone().sub(view.ground)
@@ -304,8 +325,21 @@ export function viewClearance(p: Vector3, view: PlaceView): number {
   const above = ((u - h) * r - b * (z - h)) / Math.hypot(b, u - h) // which side of the eye–top edge
   const inside = r >= 0 && below >= 0 && above >= 0 && r <= b
   const toTriangle = inside ? 0 : Math.min(toSegment2(r, z, b, u, 0, 0), toSegment2(r, z, b, u, 0, h), toSegment2(r, z, 0, 0, 0, h))
+  const pad = Number.isFinite(view.pad) ? Math.max(0, view.pad) : 0
   const toEye = Math.hypot(r - b, z - u) - CLOUD_CLEAR.near
-  return Math.max(0, Math.min(toTriangle, toEye))
+  return Math.max(0, Math.min(toTriangle - pad, toEye))
+}
+
+/**
+ * The share of the way something easing into or out of a place's view (a
+ * cloud shrinking, a route's dashes fading) moves in a frame `delta` seconds
+ * long, at `rate` of the way a second: all of it at once under reduced motion
+ * (`still`), so nothing animates then; none for a frame of no time or a bad one.
+ */
+export function easeShare(delta: number, rate: number, still: boolean): number {
+  if (still) return 1
+  const k = delta * rate
+  return Number.isNaN(k) || !(delta > 0) || !(rate > 0) ? 0 : Math.min(1, k)
 }
 
 /** Over how much of a gap from a place's view a route's dash or a traveller fades back in. */

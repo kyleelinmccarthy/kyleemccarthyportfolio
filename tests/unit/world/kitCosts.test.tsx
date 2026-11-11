@@ -15,6 +15,7 @@ import {
   Glass,
   Lit,
   Peak,
+  Picture,
   Ring,
   Roof,
   Tube,
@@ -71,6 +72,7 @@ const COSTS: Array<{ part: string; figure: string; element: ReactElement }> = [
   { part: 'Lit(', figure: '88', element: <Lit size={[0.05, 0.07, 0.05]} color={C} /> },
   { part: 'Window(', figure: '350', element: <Window size={[0.15, 0.2]} /> },
   { part: 'Door(', figure: '664', element: <Door size={[0.24, 0.34]} color={C} /> },
+  { part: 'Picture(', figure: '2', element: <Picture src="/media/missing.jpg" size={[0.6, 0.4]} /> },
   { part: 'ContactShadow', figure: '288', element: <ContactShadow /> },
 ]
 
@@ -102,7 +104,31 @@ describe('a door’s frame', () => {
   })
 })
 
+/** The part table's rows (each part's own row, from `| \`Part` to the end of the table), and each one's cost cell, the last. */
+function partRows(): Array<{ row: string; cost: string }> {
+  const lines = readme.split('\n')
+  const start = lines.findIndex((line) => line.startsWith('| Part | For |'))
+  const rows: Array<{ row: string; cost: string }> = []
+  for (const line of lines.slice(start + 2)) {
+    if (!line.startsWith('|')) break
+    const cells = line.split('|').map((c) => c.trim())
+    rows.push({ row: line, cost: cells[cells.length - 2] })
+  }
+  return rows
+}
+
 describe('the modelling README’s costs', () => {
+  it('measures every figure the part table states: none goes unchecked', () => {
+    const rows = partRows()
+    expect(rows.length).toBeGreaterThan(10)
+    const unmeasured = rows.flatMap(({ row, cost }) => {
+      // What is left of the cost once every figure measured below for this row is taken out: it should hold no number.
+      const left = COSTS.filter(({ part }) => rowOf(part) === row).reduce((rest, { figure }) => rest.replace(figure, ''), cost)
+      return /\d/.test(left) ? [`${row.split('|')[1].trim()}: "${left.trim()}"`] : []
+    })
+    expect(unmeasured).toEqual([])
+  })
+
   it.each(COSTS)('$part says $figure', async ({ part, figure, element }) => {
     const row = rowOf(part)
     expect(row, `a row for ${part}`).toBeDefined()

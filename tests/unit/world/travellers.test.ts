@@ -73,7 +73,7 @@ describe('the route travellers', () => {
 
   it('fade their routes’ dashes out where they would cross a place’s view of its landmark or crowd its camera (item 10)', () => {
     for (const place of places) {
-      const view = placeView(place, districts)
+      const view = placeView(place, districts, places)
       for (const arc of arcs) {
         for (let k = 0; k <= 200; k++) {
           const p = arc.at(k / 200)
@@ -91,7 +91,7 @@ describe('the route travellers', () => {
   })
 
   it('found the streaks over Home: dashes of a route ran through its view before', () => {
-    const view = placeView(places.find((p) => p.id === 'home')!, districts)
+    const view = placeView(places.find((p) => p.id === 'home')!, districts, places)
     const through = arcs.some((arc) => Array.from({ length: 201 }, (_, k) => arc.at(k / 200)).some((p) => viewClearance(p, view) === 0))
     expect(through).toBe(true)
   })

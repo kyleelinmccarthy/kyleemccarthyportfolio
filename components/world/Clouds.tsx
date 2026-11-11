@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { InstancedMesh, Matrix4, ShaderMaterial, SphereGeometry, type BufferGeometry } from 'three'
 import type { Quality } from '@/lib/world/quality'
-import { CLOUD_SEEDS, FAR_DRIFT, cloudAt, farClouds, lowClouds, puffMatrix, type CloudLayout, type PlaceView } from '@/lib/world/starfield'
+import { CLOUD_SEEDS, FAR_DRIFT, cloudAt, easeShare, farClouds, lowClouds, puffMatrix, type CloudLayout, type PlaceView } from '@/lib/world/starfield'
 import { lookUniforms } from './lookUniforms'
 
 /**
@@ -62,9 +62,10 @@ function puffMesh(geometry: BufferGeometry, material: ShaderMaterial, clouds: Cl
  * Both drift on the shared clock, which stands still under reduced motion.
  * At a place (`view`), a low cloud that would come between the camera and the
  * landmark, or crowd the camera, shrinks away until it has drifted past
- * (`cloudAt`), easing as it goes.
+ * (`cloudAt`), easing as it goes; under reduced motion (`still`) it is gone
+ * at once rather than shrinking.
  */
-export function Clouds({ quality, view = null }: { quality: Quality; view?: PlaceView | null }) {
+export function Clouds({ quality, still = false, view = null }: { quality: Quality; still?: boolean; view?: PlaceView | null }) {
   const geometry = useMemo(() => new SphereGeometry(1, PUFF_SEGMENTS.around, PUFF_SEGMENTS.down), [])
   const material = useMemo(
     () =>
@@ -108,7 +109,7 @@ export function Clouds({ quality, view = null }: { quality: Quality; view?: Plac
   useFrame((_, delta) => {
     const t = lookUniforms.time.value
     far.rotation.y = t * FAR_DRIFT
-    const ease = Math.min(1, Math.max(0, delta) * CLOUD_EASE)
+    const ease = easeShare(delta, CLOUD_EASE, still)
     let easing = false
     for (const [c, cloud] of low.clouds.entries()) {
       const target = cloudAt(cloud, t, view).scale

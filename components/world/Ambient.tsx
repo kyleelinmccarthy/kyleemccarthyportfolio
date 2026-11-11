@@ -19,7 +19,7 @@ import {
 import { scatter } from '@/content/sky'
 import type { District, Place } from '@/content/types'
 import { MODEL_SCALE } from '@/lib/world/camera'
-import { viewFade, type PlaceView } from '@/lib/world/starfield'
+import { easeShare, viewFade, type PlaceView } from '@/lib/world/starfield'
 import type { Quality } from '@/lib/world/quality'
 import { paddlePath, routes } from '@/lib/world/scatter'
 import { restFraction, travellerFraction } from '@/lib/world/travellers'
@@ -30,6 +30,8 @@ import { lookUniforms } from './lookUniforms'
 const ROUTE_POINTS = 72
 /** The route lines: dash and gap lengths in world units, and how solid they are. */
 const DASH = { size: 0.02, gap: 0.022, opacity: 0.6 }
+/** How fast a route's dashes fade into or out of a place's view, as a share of the way a second: settled in about 0.3 s. */
+const DASH_EASE = 10
 /** A traveller is a small ball; its thin outline stands this far proud of it. */
 const TRAVELLER = { radius: 0.013, outline: 0.005, segments: [10, 8] as const }
 
@@ -41,7 +43,8 @@ const TRAVELLER = { radius: 0.013, outline: 0.005, segments: [10, 8] as const }
  * view of its landmark (`restFraction`). At a place (`view`), a route's dashes
  * and a traveller fade out where they would cross the view of the landmark or
  * crowd the camera (`viewFade`): close to a place camera, a few dashes showed
- * as long white streaks across the landmark.
+ * as long white streaks across the landmark. The dashes ease out on arrival
+ * and back in on leaving, over about 0.3 s (at once under reduced motion).
  */
 function Routes({ districts, places, quality, still, view }: { districts: District[]; places: Place[]; quality: Quality; still: boolean; view: PlaceView | null }) {
   const arcs = useMemo(() => routes(districts), [districts])
@@ -68,16 +71,38 @@ function Routes({ districts, places, quality, still, view }: { districts: Distri
     },
     [lines],
   )
-  // Each point's alpha: faded where it would cross the view of the place the visitor is at.
+  // Each point's alpha: where it is now, and where it is going (faded where it would cross the view of the place the visitor is at).
+  const alphas = useMemo(
+    () => lines.geometries.map((g) => ({ now: new Float32Array(g.getAttribute('position').count).fill(1), target: new Float32Array(g.getAttribute('position').count).fill(1) })),
+    [lines],
+  )
+  const easing = useRef(false)
   useEffect(() => {
     const p = new Vector3()
-    for (const g of lines.geometries) {
+    lines.geometries.forEach((g, i) => {
       const position = g.getAttribute('position')
+      for (let k = 0; k < position.count; k++) alphas[i].target[k] = viewFade(p.fromBufferAttribute(position, k), view)
+    })
+    easing.current = true
+  }, [lines, alphas, view])
+  // The dashes ease to their new alpha, so arriving at or leaving a place pops nothing; under reduced motion, at once.
+  useFrame((_, delta) => {
+    if (!easing.current) return
+    const share = easeShare(delta, DASH_EASE, still)
+    let moving = false
+    lines.geometries.forEach((g, i) => {
+      const { now, target } = alphas[i]
       const color = g.getAttribute('color') as BufferAttribute
-      for (let k = 0; k < position.count; k++) color.setW(k, viewFade(p.fromBufferAttribute(position, k), view))
+      for (let k = 0; k < now.length; k++) {
+        const next = now[k] + (target[k] - now[k]) * share
+        now[k] = Math.abs(target[k] - next) < 1e-3 ? target[k] : next
+        if (now[k] !== target[k]) moving = true
+        color.setW(k, now[k])
+      }
       color.needsUpdate = true
-    }
-  }, [lines, view])
+    })
+    easing.current = moving
+  })
 
   const ball = useMemo(() => new SphereGeometry(TRAVELLER.radius, ...TRAVELLER.segments), [])
   useEffect(() => () => ball.dispose(), [ball])
