@@ -372,6 +372,22 @@ describe('laying out the tags', () => {
     expect(free).toMatchObject({ tagless: false, flipX: false, flipY: false })
   })
 
+  it('keeps a neighbour’s tag off the focused landmark on a phone too, where neighbours show as pins', () => {
+    const focused = { left: 760, top: 380, right: 1000, bottom: 640 }
+    const neighbour = item('nb', 'nearby', 700, 520)
+    layoutTags([neighbour], context({ focused }))
+    expect(neighbour.tagless).toBe(false)
+    expect(overlapsRect(tagRect(neighbour), focused)).toBe(false)
+    // Hemmed in, it shows only its pin; held (tapped), it shows its tag.
+    const around = { left: 400, top: 300, right: 1000, bottom: 700 }
+    const hemmed = item('hemmed', 'nearby', 700, 520)
+    layoutTags([hemmed], context({ focused: around }))
+    expect(hemmed.tagless).toBe(true)
+    const held = item('held', 'nearby', 700, 520, { held: true })
+    layoutTags([held], context({ focused: around }))
+    expect(held.tagless).toBe(false)
+  })
+
   it('keeps every tag out of what covers the map, and a district’s also off the landmarks and the place pins', () => {
     const header = { left: 0, top: 0, right: 1440, bottom: 200 }
     const p = item('p', 'place', 700, 240)
