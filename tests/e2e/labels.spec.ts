@@ -79,7 +79,14 @@ test.describe('label measuring', () => {
       const before = (await counters(page)).measures
       await change()
       await expect.poll(async () => (await counters(page)).measures, { message: `a measure after ${what}` }).toBeGreaterThan(before)
-      await framesPass(page, 6)
+      // Settled: no new measure over a few frames (a panel or drawer that slides in is measured again when it stops).
+      for (let last = -1; ; ) {
+        const now = (await counters(page)).measures
+        if (now === last) break
+        last = now
+        await framesPass(page, 6)
+        await page.waitForTimeout(300)
+      }
       const { width, height } = page.viewportSize()!
       const found = await page.evaluate(() => {
         const box = (el: Element) => {
@@ -93,8 +100,12 @@ test.describe('label measuring', () => {
           }
           return true
         }
-        const tags = Array.from(document.querySelectorAll('#labels a[data-on] .lm-tag')).filter(shown).map(box)
-        const covers = Array.from(document.querySelectorAll('[data-covers-labels]')).filter(shown).map(box)
+        const tags = Array.from(document.querySelectorAll('#labels a[data-on] .lm-tag'))
+          .filter(shown)
+          .map((t) => ({ ...box(t), id: t.closest('.lm')!.id, tier: t.closest('.lm')!.getAttribute('data-tier') }))
+        const covers = Array.from(document.querySelectorAll('[data-covers-labels]'))
+          .filter(shown)
+          .map((c) => ({ ...box(c), id: c.tagName + '.' + (c.getAttribute('aria-label') ?? c.className.toString().slice(0, 40)) }))
         return { tags, covers }
       })
       const meets = (a: (typeof found.tags)[number], b: (typeof found.tags)[number]) =>
@@ -104,7 +115,7 @@ test.describe('label measuring', () => {
         expect(t.top, what).toBeGreaterThanOrEqual(0)
         expect(t.right, what).toBeLessThanOrEqual(width)
         expect(t.bottom, what).toBeLessThanOrEqual(height)
-        for (const c of found.covers) expect(meets(t, c), `${what}: a tag under the page`).toBe(false)
+        for (const c of found.covers) expect(meets(t, c), `${what}: ${JSON.stringify(t)} under ${JSON.stringify(c)}`).toBe(false)
       }
       for (const [i, a] of found.tags.entries()) for (const b of found.tags.slice(i + 1)) expect(meets(a, b), `${what}: two tags overlap`).toBe(false)
     }

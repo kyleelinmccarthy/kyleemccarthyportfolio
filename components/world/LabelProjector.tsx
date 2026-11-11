@@ -50,8 +50,14 @@ const TAG_GUESS: TagSize = { width: 170, height: 38 }
 /** A constellation's name hides once at least this share of its stars is behind a far cloud. */
 const CLOUDED = 0.5
 
-/** What was last written to a label's link, so only what changes is written again. */
+/**
+ * What was last written to a label's link, so only what changes is written
+ * again. Starts unknown (`null`): the link may carry marks from before this
+ * projector mounted, so the first write sets everything.
+ */
 interface Written {
+  /** Nothing written to this link yet (or it is a new link): write everything. */
+  fresh: boolean
   on: boolean
   form: LabelForm | ''
   transform: string
@@ -83,7 +89,7 @@ function record(kind: LabelRecord['kind'], id: string, anchor: Vector3, extra: P
     anchor,
     el: null,
     item: { id, form: kind, on: false, at: { x: 0, y: 0 }, held: false, size: TAG_GUESS, shift: 0, rise: 0, flipX: false, flipY: false, tagless: false },
-    written: { on: false, form: '', transform: '', shift: 0, rise: 0, flipX: false, flipY: false, tagless: false },
+    written: { fresh: true, on: false, form: '', transform: '', shift: 0, rise: 0, flipX: false, flipY: false, tagless: false },
     ...extra,
   }
 }
@@ -193,7 +199,10 @@ export function LabelProjector({ places, districts, placeId, rig, quality }: Lab
     const drift = lookUniforms.time.value * FAR_DRIFT
 
     for (const r of records) {
-      if (!r.el?.isConnected) r.el = document.getElementById(r.item.id)
+      if (!r.el?.isConnected) {
+        r.el = document.getElementById(r.item.id)
+        r.written.fresh = true
+      }
       const it = r.item
       const el = r.el
       it.held = el !== null && (el.hasAttribute('data-hot') || el.hasAttribute('data-open') || el === active || el.matches(':hover'))
@@ -274,11 +283,14 @@ function spreadNearby(placeRecords: LabelRecord[], band: { left: number; top: nu
 
 /** Writes one label's lot to its link: only what changed since the last frame. A hidden label keeps its marks until it shows again. */
 function write(el: HTMLElement, it: TagItem, last: Written) {
-  if (it.on !== last.on) {
+  const all = last.fresh
+  // A hidden label's marks are not written, so it stays fresh until it shows and they are.
+  last.fresh = all && !it.on
+  if (all || it.on !== last.on) {
     el.toggleAttribute('data-on', it.on)
     last.on = it.on
   }
-  if (it.form !== last.form) {
+  if (all || it.form !== last.form) {
     el.dataset.tier = it.form
     // A tag opened by a tap closes when its pin stops being a neighbour's.
     if (it.form !== 'nearby') el.removeAttribute('data-open')
@@ -286,27 +298,27 @@ function write(el: HTMLElement, it: TagItem, last: Written) {
   }
   if (!it.on) return
   const transform = `translate3d(${it.at.x.toFixed(1)}px,${it.at.y.toFixed(1)}px,0)`
-  if (transform !== last.transform) {
+  if (all || transform !== last.transform) {
     el.style.transform = transform
     last.transform = transform
   }
-  if (it.shift !== last.shift) {
+  if (all || it.shift !== last.shift) {
     el.style.setProperty('--tag-shift', `${it.shift.toFixed(1)}px`)
     last.shift = it.shift
   }
-  if (it.rise !== last.rise) {
+  if (all || it.rise !== last.rise) {
     el.style.setProperty('--tag-rise', `${it.rise}px`)
     last.rise = it.rise
   }
-  if (it.flipX !== last.flipX) {
+  if (all || it.flipX !== last.flipX) {
     el.toggleAttribute('data-flip-x', it.flipX)
     last.flipX = it.flipX
   }
-  if (it.flipY !== last.flipY) {
+  if (all || it.flipY !== last.flipY) {
     el.toggleAttribute('data-flip-y', it.flipY)
     last.flipY = it.flipY
   }
-  if (it.tagless !== last.tagless) {
+  if (all || it.tagless !== last.tagless) {
     el.toggleAttribute('data-tagless', it.tagless)
     last.tagless = it.tagless
   }
