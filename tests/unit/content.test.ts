@@ -4,8 +4,8 @@ import { resolve } from 'node:path'
 import { readdirSync } from 'node:fs'
 import { projects } from '@/content/projects'
 import { caseStudies } from '@/content/caseStudies'
-import { journey } from '@/content/journey'
-import { artAlt, tattooAlt } from '@/content/room'
+import { build, lead } from '@/content/about'
+import { artAlt, tattooAlt } from '@/content/art'
 
 describe('projects content', () => {
   it('has 7 professional and 7 personal projects', () => {
@@ -114,10 +114,10 @@ describe('projects content', () => {
 })
 
 /**
- * RoomSections builds its gallery srcs from these alt maps, so a slug with no
- * matching .jpg is a 404 on /room that no other test would catch.
+ * The gallery panel builds its srcs from these alt maps, so a slug with no
+ * matching .jpg is a 404 on the art and tattoo places that no other test would catch.
  */
-describe('room gallery media', () => {
+describe('gallery media', () => {
   const cases: Array<[string, Record<string, string>]> = [
     ['art', artAlt],
     ['tattoo', tattooAlt],
@@ -164,26 +164,26 @@ describe('committed media stays within the 250KB per-file budget', () => {
   })
 })
 
-describe('journey figures', () => {
+describe('about figures', () => {
   it('states build figures as literals, not as a count of cards on the page', () => {
     // The old BuildScene overwrote this with String(projects.length), which made
     // the headline number mean "cards on this page" — 17 after the rewrite,
     // presented as production apps for one year.
-    for (const f of journey.build.figures) {
+    for (const f of build.figures) {
       expect(f.value).not.toBe(String(projects.length))
       expect(f.value.length).toBeGreaterThan(0)
     }
   })
 
   it('splits lead vs build figures, all with non-empty labels', () => {
-    const all = [...journey.lead.figures, ...journey.build.figures]
+    const all = [...lead.figures, ...build.figures]
     expect(all.length).toBeGreaterThanOrEqual(4)
     for (const f of all) expect(f.label.length).toBeGreaterThan(0)
   })
 })
 
-describe('journey scenes', () => {
+describe('leadership context', () => {
   it('credits the team in the leadership context (not just Kylee)', () => {
-    expect(journey.lead.context.toLowerCase()).toContain('team')
+    expect(lead.context.toLowerCase()).toContain('team')
   })
 })

@@ -73,7 +73,7 @@ async function main() {
   report.print()
 
   if (missingAlt.length) {
-    console.warn(`\n${missingAlt.length} image(s) have no alt text in content/room.ts:`)
+    console.warn(`\n${missingAlt.length} image(s) have no alt text in content/art.ts:`)
     for (const m of missingAlt) console.warn(`  - ${m}`)
     console.warn('Add an entry to artAlt/tattooAlt for each, then re-run.')
   }

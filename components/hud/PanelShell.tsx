@@ -35,7 +35,8 @@ export function PanelShell({
           <span aria-hidden>✕</span>
         </Link>
       </div>
-      <div className="min-h-0 flex-1 overflow-auto px-[22px] pb-[22px] pt-5">
+      {/* Focusable so the keyboard can scroll it when nothing inside it takes focus. */}
+      <div tabIndex={0} className="min-h-0 flex-1 overflow-auto px-[22px] pb-[22px] pt-5">
         <h1
           id="place-name"
           className="mb-[9px] font-display text-[32px] font-extrabold leading-[1.03] tracking-[-0.015em]"

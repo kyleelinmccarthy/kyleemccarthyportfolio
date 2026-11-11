@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 // Relative imports: Playwright does not know the `@/` alias.
 import { hero } from '../../content/about'
-import { placeById } from '../../content/world'
+import { placeById, places } from '../../content/world'
 import { formatCoord } from '../../lib/world/geo'
 
 /**
@@ -103,3 +103,41 @@ test('on a phone the panel leaves the tour controls reachable', async ({ page })
   await next.click()
   await expect(page).toHaveURL('/places/eliminated-site')
 })
+
+test('a place with a project hero and a place without one both have a share image', async ({ page }) => {
+  for (const path of ['/places/three-things', '/places/eliminated']) {
+    await page.goto(path)
+    await expect(page.locator('meta[property="og:image"]').first()).toHaveAttribute('content', /\S/)
+  }
+})
+
+test('every place has a share image, and a project place shows its own hero', async ({ request }) => {
+  for (const place of places) {
+    const html = await (await request.get(`/places/${place.id}`)).text()
+    expect(html, place.id).toMatch(/<meta property="og:image" content="[^"]+"/)
+    expect(html, place.id).toMatch(/<meta name="twitter:image" content="[^"]+"/)
+  }
+  const hero = (await (await request.get('/places/eliminated')).text()).match(/property="og:image" content="([^"]+)"/)
+  expect(hero?.[1]).toContain('/media/eliminated/')
+  const fallback = (await (await request.get('/places/three-things')).text()).match(/property="og:image" content="([^"]+)"/)
+  expect(fallback?.[1]).toContain('/opengraph-image')
+})
+
+test('without JavaScript on a phone, the first index link clears the name and the headline', async ({ browser }) => {
+  const ctx = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 390, height: 844 } })
+  const page = await ctx.newPage()
+  await page.goto('/')
+  const link = page.locator('#index a').first()
+  await expect(link).toBeVisible()
+  const linkBox = await link.boundingBox()
+  const nameBox = await page.locator('h1').boundingBox()
+  const headlineBox = await page.getByText(hero.headline).boundingBox()
+  expect(linkBox && nameBox && headlineBox).toBeTruthy()
+  const overlaps = (a: Box, b: Box) =>
+    a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+  expect(overlaps(linkBox!, nameBox!), 'index link over the name').toBe(false)
+  expect(overlaps(linkBox!, headlineBox!), 'index link over the headline').toBe(false)
+  await ctx.close()
+})
+
+type Box = { x: number; y: number; width: number; height: number }

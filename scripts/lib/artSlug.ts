@@ -21,7 +21,7 @@ export function artSlug(filename: string): string {
 const SLUG_OVERRIDE: Record<string, string> = {
   // TattooIdeaBrandi.jpg -> published a tattoo client's first name in the
   // URL. Renamed to describe the design itself (see tattooAlt in
-  // content/room.ts): a wrench entwined with daisies.
+  // content/art.ts): a wrench entwined with daisies.
   'TattooIdeaBrandi.jpg': 'wrench-and-daisies',
 }
 

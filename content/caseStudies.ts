@@ -1,5 +1,5 @@
 /**
- * The seven pieces on the gallery wall, written from Kylee's own interview
+ * Case studies for the project places, written from Kylee's own interview
  * answers (see the spec's Source material section). Where she has a phrase,
  * it is kept. Nothing here is inferred.
  */
@@ -35,22 +35,6 @@ export interface CaseStudy {
    */
   placard?: Placard
 }
-
-/**
- * Wall order — the professional work only.
- *
- * The three personal pieces used to hang here too, which meant Kingdoms &
- * Crowns and the other personal projects were shown twice: once on the wall
- * and again on their own shelf in the library. The gallery points at the
- * library instead (see rooms.floor.libraryNote).
- */
-export const FEATURED = [
-  'beacon',
-  '403hq',
-  'aura',
-  'ruckus',
-  'nbs-website',
-] as const
 
 export const caseStudies: CaseStudy[] = [
   {

@@ -28,84 +28,12 @@
   --shadow: 0 14px 44px rgba(0, 0, 0, 0.5);
 }
 
-/*
- * LEGACY tokens, used only by the retired "house" site (deleted in Task 10).
- * Day takes the old light palette, night the old dark one. The colour names
- * are kept in tailwind.config.ts so those components keep building.
- */
-:root,
+/* Native controls and scrollbars follow the theme. */
+:root {
+  color-scheme: light;
+}
 [data-theme='night'] {
   color-scheme: dark;
-  --surface: 27 33 28; /* green-black, derived from #2f3b31 */
-  --surface-raised: 47 59 49; /* the green itself — cards and raised panels */
-  --fg: 233 213 189; /* cream — 11.49:1 on surface */
-  --fg-muted: 194 178 154; /* muted cream — 7.91:1 on surface */
-  --accent-strong: 233 213 189;
-  --rule: 63 77 65; /* green rule, visible against both greens */
-  --fill: 204 194 184; /* warm taupe — buttons; ink text for contrast, 10.61:1 */
-  --fill-fg: 27 33 28;
-  --decor: 204 194 184; /* warm taupe — background line-work (dark) */
-  /* How much of the library backdrop shows through. Dark mode can carry
-     more of it: the photo is dark-based, so it reads as depth rather than as
-     a picture competing with the copy. */
-  --photo-veil: 0.34;
-  /* Sticky notes are a real object being depicted, so they get real Post-it
-     colours rather than tints of the site palette — which cannot produce a
-     pack of them. Slightly deepened here so they sit in a dark room without
-     glaring. Note text is always --note-ink. */
-  --note-1: 214 186 78;  /* yellow */
-  --note-2: 214 122 148; /* pink */
-  --note-3: 116 168 200; /* blue */
-  --note-4: 132 182 124; /* green */
-  --note-5: 216 148 92;  /* orange */
-  --note-6: 168 142 206; /* violet */
-  --note-ink: 27 33 28;
-  /* Cloth book bindings for the library's shelf. Deliberately the same in both
-     themes — a book is the same colour whichever room's lights are on — and
-     all dark enough to carry --book-foil at 8:1 or better. */
-  --book-1: 90 42 46;   /* oxblood */
-  --book-2: 46 70 50;   /* forest */
-  --book-3: 43 58 85;   /* navy */
-  --book-4: 107 82 32;  /* ochre */
-  --book-5: 74 47 82;   /* plum */
-  --book-6: 31 74 74;   /* teal */
-  --book-foil: 233 213 189; /* cream, stamped into the spine */
-  /* Index cards, for the library's card-catalogue drawer. Also the same in
-     both themes, and for the same reason as the books: a card is an object
-     being depicted, not a surface. The site's own greens sat too close to the
-     veiled backdrop and the cards read as translucent panels rather than as
-     things lying on a table. --card-ink on --card is 14:1. */
-  --card: 238 231 216;      /* warm off-white stock */
-  --card-ink: 43 43 40;     /* pencil */
-  --card-rule: 150 168 196; /* the printed blue rule */
-  --card-margin: 186 118 118; /* the red margin line */
-  --card-error: 152 40 40;    /* corrections, in red pen — 6.9:1 on --card */
-}
-
-:root:not([data-theme='night']) {
-  color-scheme: light;
-  --surface: 245 245 244; /* neutral off-white */
-  --surface-raised: 255 255 255;
-  --fg: 18 18 28; /* ink — 13.04:1 */
-  --fg-muted: 74 70 64; /* muted ink — ~6.6:1 on surface */
-  --accent-strong: 47 59 49;
-  --rule: 226 226 224;
-  --fill: 47 59 49; /* deep green — all buttons. Was gold, which read as a
-                       different brand from the dark theme's; the green is the
-                       colour the whole site is built on. */
-  --fill-fg: 233 213 189; /* cream on green — 10.75:1 */
-  --decor: 47 59 49; /* green — background line-work (light) */
-  /* Lighter than dark mode, but not so light the room disappears — at 0.14 the
-     photographs were invisible and every light-mode room was a flat panel. */
-  --photo-veil: 0.30;
-  /* Brighter in a lit room — closer to the packet. */
-  --note-1: 253 230 138;
-  --note-2: 250 172 194;
-  --note-3: 158 206 236;
-  --note-4: 176 220 168;
-  --note-5: 250 190 138;
-  --note-6: 206 186 240;
-  --note-ink: 27 33 28;
 }
 
 @layer base {
@@ -115,8 +43,8 @@
   }
 
   body {
-    background-color: rgb(var(--surface));
-    color: rgb(var(--fg));
+    background-color: var(--on-ink);
+    color: var(--ink);
     font-feature-settings: 'kern';
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
@@ -125,7 +53,7 @@
       color 320ms cubic-bezier(0.65, 0, 0.35, 1);
   }
 
-  /* Visible terracotta focus ring on every interactive element. */
+  /* Visible accent focus ring on every interactive element. */
   :focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 3px;
@@ -134,7 +62,7 @@
 
   ::selection {
     background-color: var(--accent);
-    color: rgb(var(--surface));
+    color: var(--on-ink);
   }
 }
 
@@ -222,69 +150,6 @@
       top: 14px;
       bottom: 14px;
     }
-  }
-
-  /*
-   * Always-dark context (hero + stats bar are blackberry in BOTH themes).
-   * Re-declares the dark token values locally so child utilities like
-   * text-fg / text-accent stay AA-correct on blackberry regardless of theme.
-   */
-  .section-dark {
-    --surface: 27 33 28;
-    --surface-raised: 47 59 49;
-    --fg: 233 213 189;
-    --fg-muted: 194 178 154;
-    --accent-strong: 233 213 189;
-    --rule: 63 77 65;
-    --fill: 204 194 184;
-    --fill-fg: 27 33 28;
-    --decor: 204 194 184;
-    background-color: rgb(var(--surface));
-    color: rgb(var(--fg));
-  }
-
-  /*
-   * Reduced-motion safety net for the signature.
-   *
-   * NameLogo animates each letter in from the "hidden" variant (opacity 0).
-   * framer-motion's useReducedMotion cannot resolve during SSR, so the server
-   * always emits the animated branch; if the hook then fails to settle on the
-   * client, the letters stay hidden and the name is simply gone. That happened
-   * for real — the hero signature measured opacity 0 while the nav and footer
-   * copies were fine.
-   *
-   * The rule below cannot be defeated by a hook that never resolved, which is
-   * the point: someone who asked for less motion must not be the one person
-   * who cannot see whose site this is.
-   */
-  @media (prefers-reduced-motion: reduce) {
-    [data-signature],
-    [data-signature] > * {
-      opacity: 1 !important;
-      transform: none !important;
-      /* filter too: an earlier version reset only opacity and transform, and
-         the variant's blur survived — the name rendered fully opaque and
-         permanently smeared. Reset everything the hidden state can set. */
-      filter: none !important;
-    }
-  }
-
-  /* Skip-to-content link — visible only when focused. */
-  .skip-link {
-    position: fixed;
-    top: 0.75rem;
-    left: 0.75rem;
-    z-index: 100;
-    transform: translateY(-150%);
-    padding: 0.625rem 1rem;
-    background-color: rgb(var(--fill));
-    color: rgb(var(--fill-fg));
-    border-radius: 0.375rem;
-    font-weight: 600;
-    transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
-  }
-  .skip-link:focus {
-    transform: translateY(0);
   }
 }
 

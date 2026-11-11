@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { bandOf, greetingFor, lookFor, themeForHour } from '@/lib/world/time'
 import { greetings, welcome } from '@/content/sky'
-import { rooms } from '@/content/rooms'
 import type { Band, Theme } from '@/content/types'
 
 describe('bandOf', () => {
@@ -97,7 +96,6 @@ describe('greetingFor', () => {
     // The plain welcome is the no-JS and pre-hydration text. If a band matched
     // it, the client swap would be a no-op and nobody would notice.
     for (let hour = 0; hour < 24; hour++) {
-      expect(greetingFor(hour)).not.toBe(rooms.steps.welcome)
       expect(greetingFor(hour)).not.toBe(welcome)
     }
   })

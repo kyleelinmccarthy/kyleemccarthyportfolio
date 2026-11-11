@@ -7,6 +7,7 @@ import { PlacePanelBody } from '@/components/panels/registry'
 import { projects } from '@/content/projects'
 import type { Place } from '@/content/types'
 import { districts, placeById, places } from '@/content/world'
+import { shareImage } from '@/lib/shareImage'
 import { placeHref } from '@/lib/world/route'
 
 export const dynamicParams = false
@@ -28,7 +29,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!place) return {}
   const project = projectOf(place)
   const description = project?.headline ?? place.descriptor
+  // A project place shows its hero; every other place falls back to the site's share image.
   const hero = project?.media?.hero
+  const image = hero ? { url: hero.src, alt: hero.alt } : shareImage
   const url = placeHref(place.id)
   return {
     title: place.name,
@@ -39,13 +42,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       url,
       title: place.name,
       description,
-      images: hero ? [{ url: hero.src, alt: hero.alt }] : undefined,
+      images: [image],
     },
     twitter: {
       card: 'summary_large_image',
       title: place.name,
       description,
-      images: hero ? [hero.src] : undefined,
+      images: [image.url],
     },
   }
 }
