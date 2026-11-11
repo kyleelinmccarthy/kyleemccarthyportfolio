@@ -3,6 +3,7 @@ import {
   Color,
   CustomBlending,
   DataTexture,
+  DoubleSide,
   MeshBasicMaterial,
   MeshToonMaterial,
   NearestFilter,
@@ -12,7 +13,7 @@ import {
 } from 'three'
 import type { Material, Texture, WebGLProgramParametersWithUniforms } from 'three'
 import { terrain } from '@/content/sky'
-import { GLASS, PAINT, SHADOW } from '@/lib/world/kit'
+import { BEAM, GLASS, PAINT, SHADOW, WATER } from '@/lib/world/kit'
 import { lookUniforms } from './lookUniforms'
 
 /**
@@ -97,7 +98,9 @@ const celCache = new Map<string, MeshToonMaterial>()
 const glowCache = new Map<string, MeshBasicMaterial>()
 const shellCache = new Map<number, MeshBasicMaterial>()
 const glassCache = new Map<string, MeshBasicMaterial>()
+const beamCache = new Map<string, MeshBasicMaterial>()
 let shadow: MeshBasicMaterial | null = null
+let water: MeshBasicMaterial | null = null
 
 /** A new cel material, owned by whoever asked for it. */
 function makeCel(opts: { color?: string; vertexColors?: boolean; map?: Texture }, variant: CelVariant): MeshToonMaterial {
@@ -255,6 +258,85 @@ export function glassMaterial(day: string, shine: string, lit: string): MeshBasi
 }
 
 /*
+ * A lighthouse beam: an open cone, drawn from both sides without writing
+ * depth, in its colour. It is most opaque where it is seen face on and fades
+ * to nothing where it is seen edge on, so its sides are soft and it all but
+ * vanishes when it points at the camera (no flash as it sweeps past); it fades
+ * along its length too (`aAlong`). Soft and pale by day, stronger and brighter
+ * than white at night, so it blooms then (`beamStrength`). Both vectors are
+ * normalised only once their length is known to be above zero.
+ */
+const BEAM_VERTEX_PARS = 'attribute float aAlong;\nvarying float vAlong;\nvarying vec3 vBeamNormal;\nvarying vec3 vBeamView;\n#include <common>'
+const BEAM_VERTEX = '#include <project_vertex>\nvAlong = aAlong;\nvBeamNormal = normalMatrix * normal;\nvBeamView = -mvPosition.xyz;'
+const BEAM_FRAGMENT_PARS = 'uniform float uGlow;\nvarying float vAlong;\nvarying vec3 vBeamNormal;\nvarying vec3 vBeamView;\n'
+const BEAM_FRAGMENT = `#include <color_fragment>
+float beamNight = smoothstep(${glsl(GLASS.dayGlow)}, ${glsl(GLASS.nightGlow)}, uGlow);
+vec3 beamN = vBeamNormal / max(length(vBeamNormal), 0.0001);
+vec3 beamV = vBeamView / max(length(vBeamView), 0.0001);
+float beamFacing = abs(dot(beamN, beamV));
+float beamFade = 1.0 - smoothstep(0.0, 1.0, clamp(vAlong, 0.0, 1.0));
+diffuseColor.rgb *= mix(${glsl(BEAM.day.gain)}, ${glsl(BEAM.night.gain)}, beamNight);
+diffuseColor.a *= beamFacing * beamFacing * beamFade * mix(${glsl(BEAM.day.alpha)}, ${glsl(BEAM.night.alpha)}, beamNight);`
+
+/** The material for a lighthouse beam of `color` (see above). One per colour, shared like `celMaterial`. */
+export function beamMaterial(color: string): MeshBasicMaterial {
+  const cached = beamCache.get(color)
+  if (cached) return cached
+
+  const material = new MeshBasicMaterial({ color, transparent: true, depthWrite: false, side: DoubleSide })
+  material.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms) => {
+    shader.uniforms.uGlow = lookUniforms.numbers.glow
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', BEAM_VERTEX_PARS)
+      .replace('#include <project_vertex>', BEAM_VERTEX)
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `${BEAM_FRAGMENT_PARS}#include <common>`)
+      .replace('#include <color_fragment>', BEAM_FRAGMENT)
+  }
+  material.customProgramCacheKey = () => 'beam'
+  beamCache.set(color, material)
+  return material
+}
+
+/*
+ * Still water: the look's own sea colours, so a pond is the sea's blue by
+ * day, warmer at sunset and deep at night. Deeper in the middle and turning
+ * to the shallows toward the bank (`aEdge`: 0 in the middle, 1 at the bank),
+ * with faint rings of light drifting out across it from the shared clock, so
+ * they stand still under reduced motion. Unlit, and never past white.
+ */
+const WATER_VERTEX_PARS = 'attribute float aEdge;\nvarying float vEdge;\n#include <common>'
+const WATER_VERTEX = '#include <begin_vertex>\nvEdge = aEdge;'
+const WATER_FRAGMENT_PARS = 'uniform vec3 uSea, uShallow, uGlint;\nuniform float uTime;\nvarying float vEdge;\n'
+const WATER_FRAGMENT = `#include <color_fragment>
+float waterE = clamp(vEdge, 0.0, 1.0);
+vec3 water = mix(uSea, uShallow, smoothstep(${glsl(WATER.shallows)}, 1.0, waterE));
+float waterR = fract(waterE * ${glsl(WATER.rings)} - uTime * ${glsl(WATER.speed)});
+float waterRing = smoothstep(0.0, 0.06, waterR) * (1.0 - smoothstep(0.06, 0.2, waterR)) * (1.0 - waterE * 0.6);
+diffuseColor.rgb = min(mix(water, uGlint, waterRing * ${glsl(WATER.ripple)}), vec3(1.0));`
+
+/** The material for still water (see above). There is one, shared like `celMaterial`. */
+export function waterMaterial(): MeshBasicMaterial {
+  if (water) return water
+  const material = new MeshBasicMaterial({ color: '#FFFFFF' })
+  material.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms) => {
+    shader.uniforms.uSea = lookUniforms.colors.sea
+    shader.uniforms.uShallow = lookUniforms.colors.shallow
+    shader.uniforms.uGlint = lookUniforms.colors.glint
+    shader.uniforms.uTime = lookUniforms.time
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', WATER_VERTEX_PARS)
+      .replace('#include <begin_vertex>', WATER_VERTEX)
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `${WATER_FRAGMENT_PARS}#include <common>`)
+      .replace('#include <color_fragment>', WATER_FRAGMENT)
+  }
+  material.customProgramCacheKey = () => 'water'
+  water = material
+  return material
+}
+
+/*
  * The contact shadow under a landmark: it multiplies the ground by a tint
  * that takes it from lit to shaded (the look's `shade` over its `lit`, so blue
  * by day and violet at sunset), most in the middle and fading to nothing at the
@@ -312,13 +394,16 @@ export function contactShadowMaterial(): MeshBasicMaterial {
  * uploaded again on their next use.
  */
 export function disposeMaterials(): void {
-  const all: Material[] = [...celCache.values(), ...glowCache.values(), ...shellCache.values(), ...glassCache.values(), outlineMaterial]
+  const all: Material[] = [...celCache.values(), ...glowCache.values(), ...shellCache.values(), ...glassCache.values(), ...beamCache.values(), outlineMaterial]
   if (shadow) all.push(shadow)
+  if (water) all.push(water)
   for (const material of all) material.dispose()
   celCache.clear()
   glowCache.clear()
   shellCache.clear()
   glassCache.clear()
+  beamCache.clear()
   shadow = null
+  water = null
   gradient.dispose()
 }

@@ -112,7 +112,11 @@ halve it with `outline={false}`); it is what the budget below counts.
 | `Blob({ radius, squash? })` | shrubs, heads, knobs, foliage, rounded bodies | centre | 420 for a knob, 600 at 0.075, 1,040 at 0.2, 2,400 at 0.45 |
 | `Turned({ profile, sides? })` | anything round and shaped: vases, pots, bells, domes, finials. `profile` is (distance from the axis, height) pairs from bottom to top, starting and ending on the axis; every corner is softened for you. Always smooth (at least 9 sides); for a faceted shape use `Tube` or `Peak` | axis at y = 0 | 720 for a small pot, 1,700 for a vase |
 | `Roof({ size, style?, overhang?, courses?, ridge? })` | pitched roofs over a rectangle `[width, rise, depth]`: `gable` (ridge left–right, the default), `hip`, `shed` (lean-to rising to the back). Gable and shed roofs get tile courses (`courses={0}` for none) and a gable gets a ridge cap (`ridge={false}` for none); the two are independent | middle of the underside (the wall top) | 450 for the body; 1,600 for a 1-unit gable with its courses and ridge |
-| `Extruded({ shape, depth })` | shaped plates: stars, crowns, signs, awnings' scalloped edges, letters. `shape` is an outline in XY; `starOutline` and `roundedRectOutline` make common ones. (Named `shape`, not `outline`, because `outline` is the line switch on every part.) | centre, facing +Z | 230 for a star |
+| `Extruded({ shape, depth })` | shaped plates: stars, crowns, signs, awnings' scalloped edges, letters. `shape` is an outline in XY; `starOutline`, `roundedRectOutline`, `archOutline` (a round-headed door or gate, standing on y = 0) and `ellipseOutline` (an oval, or with a `notch` a lily pad) make common ones. (Named `shape`, not `outline`, because `outline` is the line switch on every part.) | centre, facing +Z | 230 for a star |
+| `Ring({ radius, thickness, sides?, around? })` | hoops: a gallery's rail, a well's rim, a lifebuoy, a barrel's hoops. `radius` is to the middle of the tube; lies flat round the upright axis (turn it with `rot` to hang it on a wall) | middle of the hoop | 1,000 at 0.3 round; 580 with `sides={6} around={24}`; 380 for a small hoop at 6 by 16 |
+| `Flag({ size: [w, h], color, segments? })` | a flag, pennant or banner that ripples: cut into strips, each swaying a beat behind the one before (it is made of `Sway`s, so it stays live and holds still under reduced motion) | the top of its hoist, on the pole; the cloth runs along +X and hangs down | 88 a strip (3 strips: 264) |
+| `Beam({ length, near, far, color })` | a lighthouse's beam, a searchlight: a soft open cone, a pale shaft by day and blooming at night, fading where seen edge on (so it never flashes when it points at the camera). Sweep it in a `Spin` | the lamp; it runs along +Z | 32 |
+| `Water({ shape, rings? })` | a pond, a basin, a puddle: the look's sea colours, deeper in the middle and turning to the shallows at the bank, with faint rings drifting out. `shape` is its outline seen from above, as (x, z) pairs (`ellipseOutline`); star-shaped about its middle. Set it in a rim of stones or a `Ring` | the middle of its surface | 170 for a 24-point oval |
 | `Glass({ size, day?, lit? })` | a window pane: by day the palette's cool `glass` with the sky in it (darker toward the bottom, one soft diagonal highlight, tinted warm at sunset), warming through dusk into the `lit` glow at night, which blooms | centre | 88 |
 | `Lit({ size, day?, always? })` | a lamp, a lit sign or a screen: switched off by day (pale `day` glass), coming on through dusk into its `color` glow at night, as `Glass` does. `always` keeps it lit at every hour (a neon sign, a screen). Use `landmark.lit` for lamps | centre | 88 |
 | `Window({ size: [w, h], frame?, glass?, bars?, sill? })` | a framed `Glass` pane with glazing bars and a sill; `glass` is its night glow | middle of the opening on the wall's face; stands out toward its +Z | 350 |
@@ -151,10 +155,11 @@ outside the surface. Where two parts meet, the line shows the seam.
 
 | Parts | How the line is made |
 | --- | --- |
-| `Block`, `Tube`, `Peak`, `Turned`, `Roof`, `Lit`, `Glass` | the part's own geometry pushed out along its normals in the vertex shader (`outlineShellMaterial`). Exactly even, for long, thin, flat or hollow parts too, because every edge is bevelled and the normals are continuous (a `Block` is a chamfered box whose chamfers carry its faces' normals, `chamferedBox`) |
+| `Block`, `Tube`, `Peak`, `Turned`, `Roof`, `Ring`, `Lit`, `Glass` | the part's own geometry pushed out along its normals in the vertex shader (`outlineShellMaterial`). Exactly even, for long, thin, flat or hollow parts too, because every edge is bevelled and the normals are continuous (a `Block` is a chamfered box whose chamfers carry its faces' normals, `chamferedBox`) |
 | `Blob` | a scaled copy, `outlineScale(radius, width)` per axis: a sphere's offset is a bigger sphere |
 | `Extruded` | a second extrusion grown by the line's width: its flat-shaded sides would crack a pushed line |
 | `Picture` | none (it sits on a frame you build) |
+| `Beam`, `Water` | none: light has no edge, and water sits in a rim you build |
 
 `outlineScale` is the rule for compact convex parts outside the kit. The
 scatter's trees and background buildings (`lib/world/scatterShapes.ts`) are
@@ -199,7 +204,8 @@ own.
 `Places` wraps every landmark in `Batched`: its still kit parts are merged
 into one mesh per material, so a landmark of a hundred parts and their
 outlines draws in about twenty calls. Anything inside `Bob`, `Spin` or `Sway`
-stays live, and so does a `Picture`. Each kit part tells the batch when it
+(and so a `Flag`) stays live, and so do a `Picture`, a `Beam` and `Water`,
+which carry attributes of their own. Each kit part tells the batch when it
 mounts, changes (its geometry, colour, place or outline) or unmounts, and so
 do the composites (`Roof`, `Window`, `Door`) and the motion helpers when
 their own `at` or `rot` changes; the batch is merged again after that commit

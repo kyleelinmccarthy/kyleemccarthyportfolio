@@ -988,6 +988,217 @@ export function roundedRectOutline(width: number, height: number, radius: number
   )
 }
 
+/**
+ * An arch `width` wide and `height` tall standing on y = 0, centred on x = 0,
+ * anticlockwise: square at its foot, a half circle at its head, in `steps`
+ * steps round the head. Never shorter than its own head (half its width).
+ */
+export function archOutline(width: number, height: number, steps = 8): Point2[] {
+  const r = nonNegative(width) / 2
+  const h = Math.max(nonNegative(height), r)
+  const n = Math.min(64, Math.max(2, Math.round(finiteOr(steps, 8))))
+  const head = Array.from({ length: n + 1 }, (_, k) => {
+    const a = (k / n) * Math.PI
+    return [r * Math.cos(a), h - r + r * Math.sin(a)] as Point2
+  })
+  return [[-r, 0], [r, 0], ...head]
+}
+
+/**
+ * An oval `rx` by `ry` round its middle, anticlockwise from +x, in `steps`
+ * points: a pond seen from above, a plate, a disc. A `notch` (radians) cuts a
+ * wedge out of it, centred on +x and reaching in to the middle: a lily pad.
+ */
+export function ellipseOutline(rx: number, ry: number, steps = 24, notch = 0): Point2[] {
+  const [a, b] = [nonNegative(rx), nonNegative(ry)]
+  const n = Math.min(128, Math.max(3, Math.round(finiteOr(steps, 24))))
+  const gap = Math.min(Math.PI, nonNegative(notch))
+  if (gap === 0) return Array.from({ length: n }, (_, k) => [a * Math.cos((k / n) * Math.PI * 2), b * Math.sin((k / n) * Math.PI * 2)] as Point2)
+  const rim = Array.from({ length: n }, (_, k) => {
+    const t = gap / 2 + (k / (n - 1)) * (Math.PI * 2 - gap)
+    return [a * Math.cos(t), b * Math.sin(t)] as Point2
+  })
+  return [[0, 0], ...rim]
+}
+
+/* ───────────── rings, beams, water and flags ───────────── */
+
+/**
+ * A `Ring`: a hoop `thickness` thick whose tube runs round a circle `radius`
+ * from the upright axis, lying flat with its middle at the origin: a rail, a
+ * rim, a lifebuoy. `sides` steps round the tube, `around` round the hoop. The
+ * tube never reaches the axis. All of it is round, so all of it is marked as
+ * bevel and catches the edge light. A ring with no radius or no thickness
+ * draws nothing.
+ */
+export function ringMesh(radius: number, thickness: number, sides: number, around: number): MeshData {
+  const R = nonNegative(radius)
+  const r = Math.min(nonNegative(thickness) / 2, R * 0.9)
+  if (R < 1e-6 || r < 1e-6) return emptyMesh()
+  // Smooth all round: with fewer steps, neighbouring normals would turn so far apart that the shading between them breaks.
+  const s = Math.max(6, sideCount(sides, 8))
+  const m = Math.max(12, sideCount(around, roundSides(R) + 8))
+  const count = (m + 1) * (s + 1)
+  const positions = new Float32Array(count * 3)
+  const normals = new Float32Array(count * 3)
+  for (let i = 0; i <= m; i++) {
+    const a = (i / m) * Math.PI * 2
+    const [ca, sa] = i === m ? [1, 0] : [Math.cos(a), Math.sin(a)]
+    for (let j = 0; j <= s; j++) {
+      const b = (j / s) * Math.PI * 2
+      const [cb, sb] = j === s ? [1, 0] : [Math.cos(b), Math.sin(b)]
+      const k = i * (s + 1) + j
+      // Out from the hoop's circle: cb across the ground, sb up.
+      normals.set([cb * sa, sb, cb * ca], k * 3)
+      positions.set([(R + r * cb) * sa, r * sb, (R + r * cb) * ca], k * 3)
+    }
+  }
+  const index = new Uint32Array(m * s * 6)
+  let t = 0
+  for (let i = 0; i < m; i++) {
+    for (let j = 0; j < s; j++) {
+      const a = i * (s + 1) + j
+      const b = (i + 1) * (s + 1) + j
+      index.set([a, b, a + 1, a + 1, b, b + 1], t)
+      t += 6
+    }
+  }
+  return { positions, normals, bevel: new Float32Array(count).fill(1), index }
+}
+
+/**
+ * How a lighthouse beam shows: by day a soft, pale shaft (`alpha` its
+ * opacity at its strongest, `gain` its brightness), at night a stronger one
+ * brighter than white, which blooms. Between the two through dusk, as the
+ * look's `glow` rises, the way window glass turns.
+ */
+export const BEAM = { day: { alpha: 0.32, gain: 1 }, night: { alpha: 0.5, gain: 2.4 } } as const
+
+/** The beam's opacity and brightness for the look's `glow`. */
+export function beamStrength(glow: number): { alpha: number; gain: number } {
+  const k = glassNight(glow)
+  return {
+    alpha: BEAM.day.alpha + (BEAM.night.alpha - BEAM.day.alpha) * k,
+    gain: BEAM.day.gain + (BEAM.night.gain - BEAM.day.gain) * k,
+  }
+}
+
+/**
+ * A `Beam` of light: an open cone from its origin (the lamp) along +Z,
+ * `length` long, `near` round at the lamp and `far` at its end, `sides` round,
+ * with its normals square to its sides (the material fades it where it is
+ * seen edge on). `along` is how far down the beam each vertex is, 0 at the
+ * lamp and 1 at the end, for its fade. A beam with no length or no width
+ * draws nothing.
+ */
+export function beamMesh(length: number, near: number, far: number, sides: number): MeshData & { along: Float32Array } {
+  const [L, r0, r1] = [length, near, far].map(nonNegative)
+  if (L < 1e-6 || Math.max(r0, r1) < 1e-6) return { ...emptyMesh(), along: new Float32Array(0) }
+  // Smooth: with fewer sides, neighbouring normals would face apart.
+  const n = Math.max(8, sideCount(sides, 16))
+  const slope = (r1 - r0) / L
+  const lean = 1 / Math.hypot(1, slope)
+  const count = (n + 1) * 2
+  const positions = new Float32Array(count * 3)
+  const normals = new Float32Array(count * 3)
+  const along = new Float32Array(count)
+  for (let i = 0; i <= n; i++) {
+    const a = (i / n) * Math.PI * 2
+    const [c, s] = i === n ? [1, 0] : [Math.cos(a), Math.sin(a)]
+    ;[r0, r1].forEach((r, end) => {
+      const k = i * 2 + end
+      positions.set([r * c, r * s, end * L], k * 3)
+      normals.set([c * lean, s * lean, -slope * lean], k * 3)
+      along[k] = end
+    })
+  }
+  const index = new Uint32Array(n * 6)
+  for (let i = 0; i < n; i++) {
+    const a = i * 2
+    index.set([a, a + 2, a + 1, a + 1, a + 2, a + 3], i * 6)
+  }
+  return { positions, normals, bevel: new Float32Array(count), index, along }
+}
+
+/**
+ * Still water's painting: the sea colour turns to the shallows from
+ * `shallows` of the way to the bank, and `rings` faint rings of glint drift
+ * out across it at `speed` (of the way to the bank a second), as strong as
+ * `ripple`.
+ */
+export const WATER = { shallows: 0.3, rings: 2.5, speed: 0.08, ripple: 0.35 } as const
+
+/**
+ * A `Water` surface: the outline `shape` (seen from above, as x and z pairs)
+ * filled flat at y = 0 and facing up, in `rings` rings from its middle (the
+ * average of its points) out to its edge. The outline must be star-shaped
+ * about its middle, as an oval or any convex outline is. `edge` is how near
+ * the bank each vertex is, 0 in the middle and 1 on the outline, for the
+ * shallows and the ripples. An outline with no area draws nothing.
+ */
+export function waterMesh(shape: Point2[], rings: number): MeshData & { edge: Float32Array } {
+  const plate = cleanPlate(shape, 1, 0)
+  if (!plate) return { ...emptyMesh(), edge: new Float32Array(0) }
+  const outline = plate.shape
+  const n = outline.length
+  const k = Math.min(16, Math.max(1, Math.round(finiteOr(rings, 4))))
+  const cx = outline.reduce((s, [x]) => s + x, 0) / n
+  const cz = outline.reduce((s, [, z]) => s + z, 0) / n
+  const count = 1 + k * n
+  const positions = new Float32Array(count * 3)
+  const normals = new Float32Array(count * 3)
+  const edge = new Float32Array(count)
+  positions.set([cx, 0, cz], 0)
+  for (let ring = 1; ring <= k; ring++) {
+    const f = ring / k
+    outline.forEach(([x, z], i) => {
+      const v = 1 + (ring - 1) * n + i
+      positions.set([cx + (x - cx) * f, 0, cz + (z - cz) * f], v * 3)
+      edge[v] = f
+    })
+  }
+  for (let v = 0; v < count; v++) normals[v * 3 + 1] = 1
+  const index: number[] = []
+  const up = (a: number, b: number, c: number) => {
+    const [ax, az, bx, bz, qx, qz] = [a, a, b, b, c, c].map((v, i) => positions[v * 3 + (i % 2 ? 2 : 0)])
+    // The y of (b - a) × (c - a): positive faces up.
+    const y = (bz - az) * (qx - ax) - (bx - ax) * (qz - az)
+    index.push(...(y >= 0 ? [a, b, c] : [a, c, b]))
+  }
+  const ringAt = (ring: number, i: number) => (ring === 0 ? 0 : 1 + (ring - 1) * n + (i % n))
+  for (let i = 0; i < n; i++) up(0, ringAt(1, i), ringAt(1, i + 1))
+  for (let ring = 1; ring < k; ring++) {
+    for (let i = 0; i < n; i++) {
+      up(ringAt(ring, i), ringAt(ring + 1, i), ringAt(ring + 1, i + 1))
+      up(ringAt(ring, i), ringAt(ring + 1, i + 1), ringAt(ring, i + 1))
+    }
+  }
+  return { positions, normals, bevel: new Float32Array(count), index: new Uint32Array(index), edge }
+}
+
+/** A flag's cloth: how thick it is, and how far each strip reaches back under the one before, so no gap opens as they turn. */
+export const FLAG = { thickness: 0.012, overlap: 0.006, maxStrips: 8 } as const
+
+/**
+ * A `Flag` cut into `segments` strips from the pole outward, `size` [width,
+ * height] in all, its hoist (top corner at the pole) at the origin and the
+ * cloth running along +X and hanging down. Each strip turns about its
+ * `joint`, which is relative to the joint before it (the first is on the
+ * pole); `at` and `size` place the strip as a `Block` from its joint. Every
+ * input is made usable: at least one strip, at most `FLAG.maxStrips`.
+ */
+export function flagStrips(size: [number, number], segments: number): Array<{ joint: Vec3; at: Vec3; size: Vec3 }> {
+  const [w, h] = size.map((v) => (Number.isFinite(v) ? Math.max(0, v) : 0))
+  const n = Math.min(FLAG.maxStrips, Math.max(1, Math.round(finiteOr(segments, 3))))
+  const strip = w / n
+  const overlap = Math.min(FLAG.overlap, strip)
+  return Array.from({ length: n }, (_, k) => ({
+    joint: [k === 0 ? 0 : strip, 0, 0] as Vec3,
+    at: [(strip - overlap) / 2, -h / 2, 0] as Vec3,
+    size: [strip + overlap, h, FLAG.thickness] as Vec3,
+  }))
+}
+
 /* ───────────── colour and motion ───────────── */
 
 /** `a` moved `k` of the way to `b` (both palette or district colours), as a hex string. */

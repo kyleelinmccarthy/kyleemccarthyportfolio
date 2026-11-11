@@ -31,7 +31,11 @@ import {
   SHADOW,
   SharedCache,
   TRIANGLE_BUDGET,
+  beamMesh,
   blockMesh,
+  flagStrips,
+  ringMesh,
+  waterMesh,
   geometryKey,
   outlineScale,
   paneCoords,
@@ -54,6 +58,7 @@ import {
 } from '@/lib/world/kit'
 import { lookUniforms } from '../lookUniforms'
 import {
+  beamMaterial,
   celMaterial,
   contactShadowMaterial,
   glassMaterial,
@@ -61,6 +66,7 @@ import {
   outlineMaterial,
   outlineShellMaterial,
   pictureMaterial,
+  waterMaterial,
 } from '../materials'
 
 /**
@@ -76,7 +82,18 @@ import {
  * freed by the cache when their last user unmounts.
  */
 
-export { BEVEL, FOOTPRINT, OUTLINE, TRIANGLE_BUDGET, blend, outlineScale, roundedRectOutline, starOutline } from '@/lib/world/kit'
+export {
+  BEVEL,
+  FOOTPRINT,
+  OUTLINE,
+  TRIANGLE_BUDGET,
+  archOutline,
+  blend,
+  ellipseOutline,
+  outlineScale,
+  roundedRectOutline,
+  starOutline,
+} from '@/lib/world/kit'
 export type { Point2, RoofStyle, Vec3 } from '@/lib/world/kit'
 
 /** A window pane's or lamp's small bevel. */
@@ -238,6 +255,18 @@ export function Roof({
   )
 }
 
+/**
+ * A hoop lying flat round the upright axis, its middle on `at`: a rail round
+ * a gallery, the rim of a well, a lifebuoy. `radius` is from the axis to the
+ * middle of its tube, `thickness` the tube's width. Round all over, so it
+ * catches the edge light along its top.
+ */
+export function Ring({ radius, thickness, sides = 8, around, ...rest }: Solid & { radius: number; thickness: number; sides?: number; around?: number }) {
+  const steps = around ?? roundSides(radius) + 8
+  const geometry = useShared(geometryKey('ring', radius, thickness, sides, steps), () => fromMeshData(ringMesh(radius, thickness, sides, steps)))
+  return <Inked geometry={geometry} {...rest} />
+}
+
 /** A geometry with nothing in it but the attributes a kit mesh has: what a part with no solid draws. */
 function emptyGeometry(): BufferGeometry {
   return fromMeshData({ positions: new Float32Array(0), normals: new Float32Array(0), bevel: new Float32Array(0) })
@@ -382,6 +411,42 @@ export function Glass({
       {outline && <mesh geometry={geometry} material={outlineShellMaterial(OUTLINE.part)} userData={BATCH} dispose={null} />}
     </mesh>
   )
+}
+
+/**
+ * A beam of light from a lamp at `at`, running along its +Z (turn it with
+ * `rot`): `length` long, `near` round at the lamp and `far` at its end, in
+ * `color`. Soft-edged and fading along its length; a pale shaft by day and
+ * brighter than white at night, so it blooms (`beamMaterial`). It has no
+ * outline and is never batched. To sweep it, put it in a `Spin`.
+ */
+export function Beam({ length, near, far, color, sides = 16, at, rot }: Placed & { length: number; near: number; far: number; color: string; sides?: number }) {
+  const geometry = useShared(geometryKey('beam', length, near, far, sides), () => {
+    const data = beamMesh(length, near, far, sides)
+    const g = fromMeshData(data)
+    g.setAttribute('aAlong', new BufferAttribute(data.along, 1))
+    return g
+  })
+  return <mesh geometry={geometry} material={beamMaterial(color)} position={at} rotation={rot} renderOrder={2} dispose={null} />
+}
+
+/**
+ * Still water filling `shape` (its outline seen from above, as x and z
+ * pairs; an oval from `ellipseOutline`, or any outline star-shaped about its
+ * middle), its surface on `at`: a pond, a fountain's basin, a puddle. It
+ * takes the look's sea colours, deeper in the middle and turning to the
+ * shallows at the bank, with faint rings drifting across it (`waterMaterial`).
+ * Set it in a rim of its own (stones, a `Ring`, a turned basin); it has no
+ * outline and is never batched.
+ */
+export function Water({ shape, rings = 4, at, rot }: Placed & { shape: Point2[]; rings?: number }) {
+  const geometry = useShared(geometryKey('water', shape.flat(), rings), () => {
+    const data = waterMesh(shape, rings)
+    const g = fromMeshData(data)
+    g.setAttribute('aEdge', new BufferAttribute(data.edge, 1))
+    return g
+  })
+  return <mesh geometry={geometry} material={waterMaterial()} position={at} rotation={rot} dispose={null} />
 }
 
 /** The planet's radius in model units, which the contact shadow bends to follow. */
@@ -605,6 +670,44 @@ export function Sway({
     </group>
   )
 }
+
+/**
+ * A flag flying from a pole: `at` is the top of its hoist (where it meets the
+ * pole), and the cloth, `size` [width, height], runs out along its +X and
+ * hangs down. It is cut into `segments` strips, each turning a little about
+ * the end of the one before (`flagStrips`), a beat behind it, so a ripple runs
+ * out along the cloth from the shared clock and stands still under reduced
+ * motion. `amount` is how far each strip turns either way, in radians.
+ */
+export function Flag({
+  size,
+  color,
+  segments = 3,
+  amount = 0.14,
+  speed = 1.6,
+  at,
+  rot,
+}: Placed & { size: [number, number]; color: string; segments?: number; amount?: number; speed?: number }) {
+  useRebatch(`flag|${at}|${rot}`)
+  const strips = flagStrips(size, segments)
+  const cloth = strips.reduceRight<ReactNode>(
+    (rest, strip, k) => (
+      <Sway at={strip.joint} axis="y" amount={amount} speed={speed} phase={-k * FLAG_LAG}>
+        <Block size={strip.size} at={strip.at} color={color} bevel={0.004} />
+        {rest}
+      </Sway>
+    ),
+    null,
+  )
+  return (
+    <group position={at} rotation={rot}>
+      {cloth}
+    </group>
+  )
+}
+
+/** How far each strip of a flag runs behind the one before it, in radians of its sway. */
+const FLAG_LAG = 0.9
 
 /* ───────────── the footprint check ───────────── */
 

@@ -1,7 +1,24 @@
 import { describe, it, expect } from 'vitest'
 import { Vector3, type BufferGeometry } from 'three'
 import { extrudedGeometry } from '@/components/world/models/kit'
-import { blobAxes, blockMesh, cleanPlate, roofCourses, roofParts, starOutline, type MeshData, type Point2, type RoofStyle, type Vec3 } from '@/lib/world/kit'
+import {
+  archOutline,
+  beamMesh,
+  blobAxes,
+  blockMesh,
+  cleanPlate,
+  ellipseOutline,
+  flagStrips,
+  ringMesh,
+  roofCourses,
+  roofParts,
+  starOutline,
+  waterMesh,
+  type MeshData,
+  type Point2,
+  type RoofStyle,
+  type Vec3,
+} from '@/lib/world/kit'
 
 /** Every position finite; every triangle with area has unit normals that do not face apart. */
 function sound(positions: ArrayLike<number>, normals: ArrayLike<number>, index?: ArrayLike<number> | null): string | null {
@@ -100,6 +117,91 @@ describe('a shaped plate survives every prop', () => {
     // The bevel never eats the shape: at most a quarter of its narrowest side, and under half its depth.
     expect(plate.bevel).toBeLessThanOrEqual(0.025)
     expect(plate.bevel).toBeLessThan(0.025 + 1e-9)
+  })
+})
+
+describe('a ring, a beam, water and a flag survive every prop', () => {
+  const values = [0.3, 0, -1, NaN, Infinity, 1e-9, 5]
+  const counts = [8, 0, -3, NaN, Infinity, 2.5, 1e9]
+
+  it('a ring draws a sound hoop or nothing, for any radius, thickness and side counts', () => {
+    for (const radius of values) {
+      for (const thickness of values) {
+        for (const sides of counts) {
+          const label = `radius ${radius} thickness ${thickness} sides ${sides}`
+          let mesh: MeshData | null = null
+          expect(() => (mesh = ringMesh(radius, thickness, sides, sides)), label).not.toThrow()
+          expect(soundMesh(mesh!), label).toBeNull()
+          expect(mesh!.bevel.length * 3, label).toBe(mesh!.positions.length)
+        }
+      }
+    }
+  })
+
+  it('a beam draws a sound cone or nothing, for any length, widths and side count', () => {
+    for (const length of values) {
+      for (const near of values) {
+        for (const far of values) {
+          for (const sides of [16, 0, NaN, 1e9]) {
+            const label = `length ${length} near ${near} far ${far} sides ${sides}`
+            let mesh: ReturnType<typeof beamMesh> | null = null
+            expect(() => (mesh = beamMesh(length, near, far, sides)), label).not.toThrow()
+            expect(soundMesh(mesh!), label).toBeNull()
+            expect(mesh!.along.length * 3, label).toBe(mesh!.positions.length)
+            expect(finite(Array.from(mesh!.along)), label).toBe(true)
+          }
+        }
+      }
+    }
+  })
+
+  it('water draws a sound surface or nothing, for any outline and ring count', () => {
+    const shapes: Point2[][] = [
+      ellipseOutline(0.3, 0.2, 20),
+      ellipseOutline(0, 0.2, 20),
+      ellipseOutline(NaN, NaN, NaN),
+      [],
+      [[0, 0], [1, 0], [2, 0]],
+      [[0, 0], [NaN, 0], [1, 1], [0, 1]],
+      [[0, 0], [0, 0], [0, 0]],
+    ]
+    for (const shape of shapes) {
+      for (const rings of counts) {
+        const label = `${JSON.stringify(shape)} rings ${rings}`
+        let mesh: ReturnType<typeof waterMesh> | null = null
+        expect(() => (mesh = waterMesh(shape, rings)), label).not.toThrow()
+        expect(soundMesh(mesh!), label).toBeNull()
+        expect(mesh!.edge.length * 3, label).toBe(mesh!.positions.length)
+        expect(finite(Array.from(mesh!.edge)), label).toBe(true)
+      }
+    }
+  })
+
+  it('a flag gives finite, non-negative strips for any size and strip count', () => {
+    for (const w of values) {
+      for (const h of values) {
+        for (const n of counts) {
+          for (const strip of flagStrips([w, h], n)) {
+            expect(finite([...strip.joint, ...strip.at, ...strip.size]), `${w} ${h} ${n}`).toBe(true)
+            for (const s of strip.size) expect(s).toBeGreaterThanOrEqual(0)
+            expect(soundMesh(blockMesh(strip.size, 0.004)), `${w} ${h} ${n}`).toBeNull()
+          }
+        }
+      }
+    }
+  })
+
+  it('arches and ovals stay finite, and make plates or nothing, for any size', () => {
+    for (const a of values) {
+      for (const b of values) {
+        for (const steps of counts) {
+          for (const shape of [archOutline(a, b, steps), ellipseOutline(a, b, steps), ellipseOutline(a, b, steps, a)]) {
+            expect(finite(shape.flat()), `${a} ${b} ${steps}`).toBe(true)
+            expect(soundGeometry(extrudedGeometry(shape, 0.03, 0.01, 0)), `${a} ${b} ${steps}`).toBeNull()
+          }
+        }
+      }
+    }
   })
 })
 
