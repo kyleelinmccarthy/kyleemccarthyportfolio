@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { Canvas, useFrame } from '@react-three/fiber'
@@ -8,7 +8,7 @@ import type { District, Place } from '@/content/types'
 import { Hint } from '@/components/hud/Hint'
 import { Labels } from '@/components/hud/Labels'
 import { useTheme } from '@/components/hud/ThemeProvider'
-import { DOWNGRADE_SAMPLES, renderScale, shouldDowngrade, type Quality } from '@/lib/world/quality'
+import { DOWNGRADE_SAMPLES, hookedRenderScale, postProcessing, shouldDowngrade, testHooksOn, type Quality } from '@/lib/world/quality'
 import { districtFromSearch, placeHref, placeIdFromPath } from '@/lib/world/route'
 import { Ambient } from './Ambient'
 import { CameraRig, type RigReport } from './CameraRig'
@@ -20,6 +20,7 @@ import { LookDriver } from './LookDriver'
 import { DrawOnResize } from './DrawOnResize'
 import { disposeMaterials } from './materials'
 import { NightSky } from './NightSky'
+import { PauseWhenHidden } from './PauseWhenHidden'
 import { Places } from './Places'
 import { Planet } from './Planet'
 import { Scatter } from './Scatter'
@@ -41,7 +42,9 @@ interface WorldCanvasProps extends WorldProps {
 
 /** The most pixels drawn per CSS pixel at each quality. */
 const MAX_DPR: Record<Quality, number> = { high: 2, low: 1.25 }
-/** A frame longer than this is a hidden tab or a stall, not a slow device. */
+/** The test hooks (`window.__worldFrames`, `window.__worldRenderScale`) are live only in an e2e build; see `testHooksOn`. */
+const TEST_HOOKS = testHooksOn(process.env.NEXT_PUBLIC_E2E)
+/** A frame longer than this is a stall, not a slow device. (A hidden tab draws nothing, and starts its clock afresh.) */
 const PAUSE_SECONDS = 0.5
 /** How long the hint takes to fade once the planet is touched, in milliseconds. */
 const HINT_FADE_MS = 300
@@ -56,6 +59,17 @@ function FirstFrame({ onFrame }: { onFrame(): void }) {
     if (done.current) return
     done.current = true
     onFrame()
+  })
+  return null
+}
+
+/** A test hook: counts every frame the world draws on `window.__worldFrames`. Only in an e2e build. */
+function FrameCounter() {
+  useLayoutEffect(() => {
+    window.__worldFrames = 0
+  }, [])
+  useFrame(() => {
+    window.__worldFrames = (window.__worldFrames ?? 0) + 1
   })
   return null
 }
@@ -95,9 +109,10 @@ export function WorldCanvas({ districts, places, quality: initialQuality, reduce
   const search = useSearchParams()
   const district = placeId === null ? districtFromSearch(search.toString()) : null
   const [quality, setQuality] = useState(initialQuality)
-  // A test hook, read once: the e2e tests set `window.__worldRenderScale` to draw fewer pixels in software rendering.
-  // Below 1 it scales the capped pixel ratio itself (a range cannot go under a screen's own ratio of 1).
-  const [scale] = useState(() => renderScale(typeof window === 'undefined' ? undefined : window.__worldRenderScale))
+  const effects = postProcessing(initialQuality, quality)
+  // A test hook, read once, and only in an e2e build: the e2e tests set `window.__worldRenderScale` to draw fewer pixels in
+  // software rendering. Below 1 it scales the capped pixel ratio itself (a range cannot go under a screen's own ratio of 1).
+  const [scale] = useState(() => hookedRenderScale(process.env.NEXT_PUBLIC_E2E, typeof window === 'undefined' ? undefined : window.__worldRenderScale))
   const [drawn, setDrawn] = useState(false)
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null)
   const [hint, setHint] = useState<HintState>('shown')
@@ -155,7 +170,8 @@ export function WorldCanvas({ districts, places, quality: initialQuality, reduce
         <Canvas
           dpr={scale === 1 ? [1, MAX_DPR[quality]] : Math.min(window.devicePixelRatio, MAX_DPR[quality]) * scale}
           flat
-          // The sky covers every pixel, so the canvas is opaque. Multisampling is the bloom target's job at high quality.
+          // The sky covers every pixel, so the canvas is opaque. At high quality multisampling is the bloom target's job; the
+          // canvas cannot gain it later, so one that drops to low keeps drawing through that target without the bloom (`Effects`).
           gl={{ alpha: false, antialias: initialQuality === 'low' }}
           camera={{ fov: 35, near: 0.05, far: 300 }}
           onCreated={({ gl }) => setCanvas(gl.domElement)}
@@ -167,6 +183,8 @@ export function WorldCanvas({ districts, places, quality: initialQuality, reduce
             }}
           />
           <DrawOnResize />
+          <PauseWhenHidden />
+          {TEST_HOOKS ? <FrameCounter /> : null}
           {quality === 'high' ? <FrameWatch onSlow={() => setQuality('low')} /> : null}
           <LookDriver look={look} placeOpen={placeId !== null} reducedMotion={reducedMotion} />
           <CameraRig
@@ -187,7 +205,7 @@ export function WorldCanvas({ districts, places, quality: initialQuality, reduce
           <Scatter districts={districts} places={places} quality={quality} />
           <Ambient districts={districts} quality={quality} />
           <Places places={places} districts={districts} onVisit={visit} />
-          {quality === 'high' ? <Effects /> : null}
+          {effects === 'none' ? null : <Effects bloom={effects === 'bloom'} />}
         </Canvas>
       </div>
       {drawn

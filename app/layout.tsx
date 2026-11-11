@@ -7,6 +7,7 @@ import { site } from '@/content/site'
 import { looks } from '@/content/sky'
 import { personJsonLd } from '@/lib/structuredData'
 import { themeInitScript } from '@/lib/theme'
+import { testHooksOn } from '@/lib/world/quality'
 import './globals.css'
 
 // Self-hosted via next/font — no third-party request, size-adjusted to avoid CLS.
@@ -66,6 +67,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html
       lang="en"
       suppressHydrationWarning
+      // Marks a build made for the e2e suite, which the suite checks for (see tests/e2e/global-setup.ts). Absent otherwise.
+      data-e2e={testHooksOn(process.env.NEXT_PUBLIC_E2E) ? '' : undefined}
       className={`${display.variable} ${sans.variable} ${mono.variable}`}
     >
       <head>

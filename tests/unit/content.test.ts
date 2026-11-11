@@ -187,3 +187,24 @@ describe('leadership context', () => {
     expect(lead.context.toLowerCase()).toContain('team')
   })
 })
+
+describe('the planet pictures', () => {
+  const pictures = ['poster-day.webp', 'poster-night.webp']
+
+  it('ships both, within the 250KB budget', () => {
+    for (const f of pictures) {
+      const p = resolve(process.cwd(), 'public/world', f)
+      expect(existsSync(p), f).toBe(true)
+      expect(statSync(p).size, f).toBeLessThan(250_000)
+    }
+  })
+
+  it('are real 1600 by 1000 WebP files, not a renamed other format', async () => {
+    const { default: sharp } = await import('sharp')
+    for (const f of pictures) {
+      const meta = await sharp(resolve(process.cwd(), 'public/world', f)).metadata()
+      expect(meta.format, f).toBe('webp')
+      expect([meta.width, meta.height], f).toEqual([1600, 1000])
+    }
+  })
+})

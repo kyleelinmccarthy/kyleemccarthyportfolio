@@ -26,8 +26,14 @@ const BLOOM = { strength: LOOK_TEST_STRENGTH ** 2, radius: 0.8, threshold: 1.0 }
  * target, a soft bloom over anything brighter than white, then OutputPass for
  * tone mapping and the conversion to sRGB. Taking over the frame at priority 1
  * stops the canvas drawing the scene a second time itself.
+ *
+ * Without `bloom` the same target and output pass remain and the glow goes. A
+ * canvas made for high quality has no multisampling of its own (the browser
+ * fixes that when the context is made, and this target is what smooths the
+ * edges), so when quality drops to low at runtime this is what keeps them
+ * smooth (see `postProcessing`).
  */
-export function Effects() {
+export function Effects({ bloom: glow }: { bloom: boolean }) {
   const gl = useThree((state) => state.gl)
   const scene = useThree((state) => state.scene)
   const camera = useThree((state) => state.camera)
@@ -38,13 +44,13 @@ export function Effects() {
     const target = new WebGLRenderTarget(2, 2, { type: HalfFloatType, samples: 4 })
     const composer = new EffectComposer(gl, target)
     const render = new RenderPass(scene, camera)
-    const bloom = new UnrealBloomPass(new Vector2(2, 2), BLOOM.strength, BLOOM.radius, BLOOM.threshold)
+    const bloom = glow ? new UnrealBloomPass(new Vector2(2, 2), BLOOM.strength, BLOOM.radius, BLOOM.threshold) : null
     const output = new OutputPass()
     composer.addPass(render)
-    composer.addPass(bloom)
+    if (bloom) composer.addPass(bloom)
     composer.addPass(output)
     return { composer, render, bloom, output }
-  }, [gl, scene, camera])
+  }, [gl, scene, camera, glow])
 
   useEffect(() => {
     passes.composer.setPixelRatio(dpr)
@@ -55,7 +61,7 @@ export function Effects() {
     () => () => {
       // The composer frees its two render targets; each pass frees its own targets and materials.
       passes.render.dispose()
-      passes.bloom.dispose()
+      passes.bloom?.dispose()
       passes.output.dispose()
       passes.composer.dispose()
     },

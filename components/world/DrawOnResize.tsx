@@ -5,7 +5,12 @@ import { useStore } from '@react-three/fiber'
 
 /** The part of react-three-fiber's store this needs: the canvas's size and pixel ratio, and a way to draw a frame. */
 export interface ResizeStore {
-  getState(): { size: { width: number; height: number }; viewport: { dpr: number }; advance(timestamp: number): void }
+  getState(): {
+    size: { width: number; height: number }
+    viewport: { dpr: number }
+    frameloop: string
+    advance(timestamp: number): void
+  }
   subscribe(listener: () => void): () => void
 }
 
@@ -25,6 +30,9 @@ export interface ResizeStore {
  * root is created, before any component), and draws a frame in a microtask, so
  * the new canvas has content before the browser next composites. Returns the
  * unsubscribe.
+ *
+ * While the loop is paused (see `PauseWhenHidden`) it draws nothing: a hidden tab
+ * is not drawn to, and the loop draws as it starts again.
  */
 export function drawOnResize(store: ResizeStore): () => void {
   let { width, height } = store.getState().size
@@ -35,8 +43,10 @@ export function drawOnResize(store: ResizeStore): () => void {
     if (state.size.width === width && state.size.height === height && state.viewport.dpr === dpr) return
     ;({ width, height } = state.size)
     dpr = state.viewport.dpr
+    // Paused (the tab is hidden): nothing is drawn, and the loop draws a frame when it starts again.
+    if (state.frameloop === 'never') return
     queueMicrotask(() => {
-      if (live) store.getState().advance(performance.now())
+      if (live && store.getState().frameloop !== 'never') store.getState().advance(performance.now())
     })
   })
   return () => {

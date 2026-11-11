@@ -5,7 +5,7 @@ import { drawOnResize, type ResizeStore } from '@/components/world/DrawOnResize'
 function fakeStore(width = 1440, height = 900, dpr = 2) {
   const listeners = new Set<() => void>()
   const advance = vi.fn()
-  let state = { size: { width, height }, viewport: { dpr }, advance }
+  let state = { size: { width, height }, viewport: { dpr }, advance, frameloop: 'always' as 'always' | 'never' }
   const store: ResizeStore = {
     getState: () => state,
     subscribe: (listener) => {
@@ -13,11 +13,12 @@ function fakeStore(width = 1440, height = 900, dpr = 2) {
       return () => listeners.delete(listener)
     },
   }
-  const set = (next: Partial<{ width: number; height: number; dpr: number }>) => {
+  const set = (next: Partial<{ width: number; height: number; dpr: number; frameloop: 'always' | 'never' }>) => {
     state = {
       ...state,
       size: { width: next.width ?? state.size.width, height: next.height ?? state.size.height },
       viewport: { dpr: next.dpr ?? state.viewport.dpr },
+      frameloop: next.frameloop ?? state.frameloop,
     }
     for (const l of listeners) l()
   }
@@ -51,6 +52,25 @@ describe('drawing straight after a resize', () => {
     const { store, set, advance } = fakeStore()
     drawOnResize(store)
     set({})
+    await flush()
+    expect(advance).not.toHaveBeenCalled()
+  })
+
+  it('draws nothing while the loop is paused, as it is when the tab is hidden', async () => {
+    const { store, set, advance } = fakeStore()
+    drawOnResize(store)
+    set({ frameloop: 'never' })
+    set({ dpr: 1.25 })
+    await flush()
+    expect(advance).not.toHaveBeenCalled()
+  })
+
+  it('does not draw later for a resize it skipped while paused', async () => {
+    const { store, set, advance } = fakeStore()
+    drawOnResize(store)
+    set({ frameloop: 'never' })
+    set({ width: 1000 })
+    set({ frameloop: 'always' })
     await flush()
     expect(advance).not.toHaveBeenCalled()
   })

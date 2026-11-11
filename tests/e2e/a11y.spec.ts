@@ -12,6 +12,15 @@ const ROUTES = [
   '/places/post',
 ]
 
+/**
+ * The page as a visitor sees it once the world has drawn: the map labels are part of it, and are added only after the
+ * canvas's first frame, so a scan before then would leave them unchecked.
+ */
+async function settled(page: Page, theme: 'day' | 'night') {
+  await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+  await expect(page.locator('#labels')).toBeAttached({ timeout: 30_000 })
+}
+
 /** Violations only: where a gradient sits behind text axe reports "incomplete", which is not a failure. */
 async function violationsOn(page: Page): Promise<string | null> {
   const results = await new AxeBuilder({ page })
@@ -35,7 +44,7 @@ test.describe('axe sweep', () => {
       const failures: string[] = []
       for (const route of ROUTES) {
         await page.goto(route)
-        await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+        await settled(page, theme)
         const found = await violationsOn(page)
         if (found) failures.push(`${route}: ${found}`)
       }
@@ -52,9 +61,11 @@ test.describe('axe sweep', () => {
     ['23:00', 'night'],
   ] as const) {
     test(`no axe violations on the home page at ${time}`, async ({ page }) => {
+      // The scan waits for the world's first frame, which software rendering draws slowly.
+      test.slow()
       await page.clock.setFixedTime(new Date(`2026-11-10T${time}:00`))
       await page.goto('/')
-      await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+      await settled(page, theme)
       expect(await violationsOn(page)).toBeNull()
     })
   }

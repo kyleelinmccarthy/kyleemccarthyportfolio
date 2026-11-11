@@ -12,6 +12,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
+    "capture:poster": "tsx scripts/capture-poster.ts",
     "capture:screenshots": "tsx scripts/capture-screenshots.ts",
     "import:art": "tsx scripts/import-art.ts",
     "import:assets": "tsx scripts/import-assets.ts",

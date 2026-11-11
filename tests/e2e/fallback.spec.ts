@@ -99,3 +99,89 @@ test('reduced motion runs clean', async ({ browser }) => {
   expect(errors).toEqual([])
   await ctx.close()
 })
+
+for (const theme of ['day', 'night'] as const) {
+  test(`the stand-in picture matches the ${theme} theme`, async ({ page }) => {
+    await page.addInitScript((t) => {
+      HTMLCanvasElement.prototype.getContext = () => null
+      sessionStorage.setItem('kym-theme', t)
+    }, theme)
+    await page.goto('/')
+    const picture = page.getByTestId('world-poster').locator('img')
+    await expect(picture).toHaveAttribute('src', new RegExp(`poster-${theme}`))
+    // The file is really there and really decodes to a picture, not a broken image.
+    await expect.poll(() => picture.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBe(1600)
+  })
+}
+
+test('the stand-in picture follows the theme toggle', async ({ page }) => {
+  await page.addInitScript(() => {
+    HTMLCanvasElement.prototype.getContext = () => null
+    sessionStorage.setItem('kym-theme', 'day')
+  })
+  await page.goto('/')
+  await hydrated(page)
+  const picture = page.getByTestId('world-poster').locator('img')
+  await expect(picture).toHaveAttribute('src', /poster-day/)
+  await page.getByRole('button', { name: /night/i }).click()
+  await expect(picture).toHaveAttribute('src', /poster-night/)
+})
+
+test.describe('while the tab is hidden', () => {
+  /** Hides or shows the tab the way the browser reports it: the property, then the event. */
+  const setHidden = (page: Page, hidden: boolean) =>
+    page.evaluate((value) => {
+      Object.defineProperty(document, 'hidden', { value, configurable: true })
+      document.dispatchEvent(new Event('visibilitychange'))
+    }, hidden)
+  const frames = (page: Page) => page.evaluate(() => window.__worldFrames ?? -1)
+
+  test('the render loop stops, and carries on again when the tab comes back', async ({ page }) => {
+    test.slow()
+    await page.goto('/')
+    await expect(page.locator('canvas')).toBeVisible({ timeout: 15000 })
+    await expect.poll(() => frames(page)).toBeGreaterThan(2)
+
+    await setHidden(page, true)
+    // A frame already under way when the tab was hidden may finish; none starts after that.
+    await page.waitForTimeout(400)
+    const stopped = await frames(page)
+    await page.waitForTimeout(1500)
+    expect(await frames(page)).toBe(stopped)
+
+    await setHidden(page, false)
+    await expect.poll(() => frames(page), { timeout: 15000 }).toBeGreaterThan(stopped + 2)
+  })
+
+  test('a resize while hidden draws nothing, and the picture is whole again once the tab returns', async ({ page }) => {
+    test.slow()
+    await page.goto('/')
+    await expect(page.locator('canvas')).toBeVisible({ timeout: 15000 })
+    await expect.poll(() => frames(page)).toBeGreaterThan(2)
+
+    await setHidden(page, true)
+    await page.waitForTimeout(400)
+    const stopped = await frames(page)
+    await page.setViewportSize({ width: 900, height: 700 })
+    await page.waitForTimeout(1500)
+    expect(await frames(page)).toBe(stopped)
+
+    await setHidden(page, false)
+    await expect.poll(() => frames(page), { timeout: 15000 }).toBeGreaterThan(stopped + 2)
+    await expect(page.locator('canvas')).toBeVisible()
+  })
+
+  test('a tab opened hidden draws nothing until it is shown', async ({ page }) => {
+    test.slow()
+    await page.addInitScript(() => {
+      Object.defineProperty(document, 'hidden', { value: true, configurable: true })
+    })
+    await page.goto('/')
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await page.waitForTimeout(5000)
+    expect(await page.evaluate(() => window.__worldFrames ?? 0)).toBe(0)
+    await setHidden(page, false)
+    await expect.poll(() => frames(page), { timeout: 20000 }).toBeGreaterThan(2)
+    await expect(page.locator('canvas')).toBeVisible()
+  })
+})

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { pickQuality, renderScale, shouldDowngrade } from '@/lib/world/quality'
+import { hookedRenderScale, pickQuality, postProcessing, renderScale, shouldDowngrade, testHooksOn } from '@/lib/world/quality'
 
 describe('pickQuality', () => {
   it('chooses low quality for data savers, weak devices and phones', () => {
@@ -58,5 +58,34 @@ describe('renderScale', () => {
     expect(renderScale(Number.NEGATIVE_INFINITY)).toBe(0.25)
     expect(renderScale(2)).toBe(1)
     expect(renderScale(Number.POSITIVE_INFINITY)).toBe(1)
+  })
+})
+
+describe('the test hooks', () => {
+  it('are on only in an e2e build', () => {
+    expect(testHooksOn('1')).toBe(true)
+    for (const off of [undefined, '', '0', 'true', ' 1']) expect(testHooksOn(off)).toBe(false)
+  })
+
+  it('scale the canvas only when they are on', () => {
+    expect(hookedRenderScale('1', 0.5)).toBe(0.5)
+    expect(hookedRenderScale('1', undefined)).toBe(1)
+    expect(hookedRenderScale(undefined, 0.5)).toBe(1)
+    expect(hookedRenderScale('0', 0.25)).toBe(1)
+  })
+})
+
+describe('postProcessing', () => {
+  it('uses bloom while a canvas made for high quality is at high quality', () => {
+    expect(postProcessing('high', 'high')).toBe('bloom')
+  })
+
+  it('keeps multisampling, without bloom, when a canvas made for high quality drops to low', () => {
+    // Its context was created without antialiasing (the bloom target is the multisampled one), and cannot be changed after.
+    expect(postProcessing('high', 'low')).toBe('multisample')
+  })
+
+  it('needs none on a canvas made for low quality, which is multisampled itself', () => {
+    expect(postProcessing('low', 'low')).toBe('none')
   })
 })
