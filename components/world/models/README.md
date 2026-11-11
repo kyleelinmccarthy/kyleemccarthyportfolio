@@ -58,6 +58,14 @@ The kit makes the better result the easy one; these rules keep it that way.
   framing (`focusPose`) and the label above the landmark are placed from it,
   so a landmark much shorter or taller than its place says will be framed
   badly. If the design needs another height, change the place's `height`.
+  Every part that depends on the height follows it, not just the top one:
+  state the range the landmark is built for (`MyLandmark.heights = [1.0,
+  1.6]`), take the place's height through `heightWithin`, and derive the rest
+  from it (walls as a share of it, a tower's shaft as what the parts above it
+  leave). The landmark test mounts it at both ends of its range. Build tall
+  things bottom up with `stackUp`, and stand anything on a cone or a turned
+  part on its true top (`peakTop`, `turnedTop`): a rounded tip stands lower
+  than its nominal height, and a pole set on the nominal one floats.
 - A landmark is a component taking `{ place, district }` (`ModelProps`),
   registered under its model key in `registry.ts`.
 

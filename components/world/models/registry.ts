@@ -14,9 +14,12 @@ export interface ModelProps {
 /**
  * A landmark's component. `shadow` sizes the soft contact shadow `Places`
  * draws under it, in model units (the footprint's by default); `false` draws
- * none, for a landmark that floats or casts its own.
+ * none, for a landmark that floats or casts its own. `heights` is the range
+ * of place heights it is built to follow, every dependent part with it (a
+ * height outside it is clamped to it); the landmark test mounts it at both
+ * ends.
  */
-export type LandmarkComponent = ComponentType<ModelProps> & { shadow?: number | false }
+export type LandmarkComponent = ComponentType<ModelProps> & { shadow?: number | false; heights?: readonly [number, number] }
 
 /**
  * Model key → the component that draws that landmark, in model units: standing

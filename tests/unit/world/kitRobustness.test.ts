@@ -187,7 +187,8 @@ describe("each place's footprint", () => {
   })
 
   it('is listed in the modelling README exactly as the helper computes it', () => {
-    const readme = readFileSync(resolve(__dirname, '../../../components/world/models/README.md'), 'utf8')
+    // Whatever line endings the checkout gave it (git turns them to CRLF on Windows).
+    const readme = readFileSync(resolve(__dirname, '../../../components/world/models/README.md'), 'utf8').replace(/\r\n/g, '\n')
     const table = readme.split('<!-- footprints:start -->')[1]?.split('<!-- footprints:end -->')[0]?.trim()
     expect(table).toBe(footprintTable(places).trim())
   })

@@ -97,6 +97,10 @@ export {
   archOutline,
   blend,
   ellipseOutline,
+  heightWithin,
+  peakTop,
+  stackUp,
+  turnedTop,
   outlineScale,
   roundedRectOutline,
   starOutline,
@@ -114,7 +118,17 @@ const LIT_BEVEL = 0.012
  */
 const BATCH = Object.freeze({ batch: true })
 /** Marks a moving group (`Bob`, `Spin`, `Sway`): `Batched` leaves it and all inside it alone. Shared and frozen, as `BATCH`. */
-const MOVING = Object.freeze({ moving: true })
+const MOVING = Object.freeze({ moving: true, motion: 'bob' })
+/**
+ * The same, for a group turning about one axis through its pivot (`Spin` about
+ * y, `Sway` about any): it says which, so a check of where its parts can
+ * reach knows what the motion keeps (a turn about y keeps every height).
+ */
+const TURNING = {
+  x: Object.freeze({ moving: true, motion: 'x' }),
+  y: Object.freeze({ moving: true, motion: 'y' }),
+  z: Object.freeze({ moving: true, motion: 'z' }),
+} as const
 /**
  * Marks a part that is light, not solid (a `Beam`): the footprint holds
  * solid geometry only, so the check leaves it out (its triangles still count).
@@ -685,7 +699,7 @@ export function Spin({ children, at, speed = 0.8 }: Moving) {
   })
   return (
     <group position={at}>
-      <group ref={ref} userData={MOVING}>{children}</group>
+      <group ref={ref} userData={TURNING.y}>{children}</group>
     </group>
   )
 }
@@ -707,7 +721,7 @@ export function Sway({
   })
   return (
     <group position={at}>
-      <group ref={ref} userData={MOVING}>{children}</group>
+      <group ref={ref} userData={TURNING[axis]}>{children}</group>
     </group>
   )
 }
@@ -724,7 +738,7 @@ export function Sway({
 export function Flag({
   size: [width, height],
   color,
-  amount = 0.09,
+  amount = 0.06,
   speed = 1.8,
   at,
   rot,

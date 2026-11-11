@@ -14,6 +14,8 @@ import {
   ellipseOutline,
   gableRoofParts,
   gableSoffit,
+  heightWithin,
+  stackUp,
   peakMesh,
   peakTop,
   ringMesh,
@@ -190,6 +192,15 @@ describe('a flag of cloth', () => {
     expect(shell.max.z - shell.min.z).toBeCloseTo(CLOTH.thickness + 0.01)
   })
 
+  it('has its outline’s columns where the cloth’s are, so as they ripple together the outline never pokes through', () => {
+    const xsOf = (m: { positions: Float32Array }) => new Set(Array.from({ length: m.positions.length / 3 }, (_, i) => m.positions[i * 3].toFixed(5)))
+    const body = xsOf(clothMesh(0.22, 0.13, CLOTH.columns, 0))
+    const shell = xsOf(clothMesh(0.22, 0.13, CLOTH.columns, 0.004))
+    for (const x of body) expect(shell.has(x), x).toBe(true)
+    // Beyond those, only the two grown ends.
+    expect(shell.size).toBe(body.size + 2)
+  })
+
   it('is cut into columns along its length, so it can bend in a ripple', () => {
     const xs = new Set(Array.from({ length: clothMesh(0.3, 0.18, 8, 0).positions.length / 3 }, (_, i) => clothMesh(0.3, 0.18, 8, 0).positions[i * 3].toFixed(4)))
     expect(xs.size).toBeGreaterThanOrEqual(9)
@@ -260,6 +271,19 @@ describe('a gabled roof with gable walls', () => {
       expect(p.y).toBeLessThanOrEqual(underside(p.z) + 0.002)
     }
     expect(windsWithNormals(attic)).toBe(true)
+  })
+})
+
+describe('a landmark’s heights', () => {
+  it('takes its place’s height within the range it is built for, and the nearest end of it outside', () => {
+    expect(heightWithin(1.2, [1.0, 1.6])).toBe(1.2)
+    expect(heightWithin(0.4, [1.0, 1.6])).toBe(1.0)
+    expect(heightWithin(2.0, [1.0, 1.6])).toBe(1.6)
+    expect(heightWithin(NaN, [1.0, 1.6])).toBe(1.0)
+  })
+
+  it('stacks parts from the ground up: each starts where the one below ends', () => {
+    expect(stackUp(0.1, [0.2, 0.3, 0.05])).toEqual([0.1, 0.30000000000000004, 0.6000000000000001, 0.6500000000000001].map((v) => expect.closeTo(v, 9)))
   })
 })
 

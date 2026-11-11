@@ -970,6 +970,26 @@ export function gableRoofParts(size: Vec3, overhang: number, fascia: number, bev
   return { slabs: joinMeshes([slab(1), slab(-1)]), attic }
 }
 
+/**
+ * A place's `height` as a landmark built for `range` follows it: as it is
+ * within the range, the nearest end of it outside (or the low end, if it is
+ * not a number). A landmark states its range (`LandmarkComponent.heights`).
+ */
+export function heightWithin(height: number, [low, high]: readonly [number, number]): number {
+  return Number.isFinite(height) ? Math.min(high, Math.max(low, height)) : low
+}
+
+/**
+ * Parts stacked from `base` up, each `heights[k]` tall: where each starts,
+ * and last where the stack ends. A tower built this way has its top where its
+ * parts put it, never a hand-kept sum.
+ */
+export function stackUp(base: number, heights: number[]): number[] {
+  const out = [base]
+  for (const h of heights) out.push(out[out.length - 1] + h)
+  return out
+}
+
 /** The highest point of a mesh: where the next part up stands. */
 function meshTop(mesh: MeshData): number {
   let top = 0
@@ -1318,7 +1338,7 @@ export function waterMesh(shape: Point2[], rings: number): MeshData & { edge: Fl
  * ripple may be (`maxAmount` of its width deep) and how fast (`maxSpeed`,
  * radians a second).
  */
-export const CLOTH = { thickness: 0.01, columns: 8, waves: 1.2, maxAmount: 0.4, maxSpeed: 8 } as const
+export const CLOTH = { thickness: 0.01, columns: 12, waves: 1, maxAmount: 0.4, maxSpeed: 8 } as const
 
 /**
  * A `Flag`'s cloth: a thin slab `width` long and `height` deep, its hoist (the
@@ -1334,7 +1354,10 @@ export function clothMesh(width: number, height: number, columns: number, grow: 
   const n = Math.min(32, Math.max(1, Math.round(finiteOr(columns, CLOTH.columns))))
   const g = nonNegative(grow)
   const t = CLOTH.thickness / 2 + g
-  const xs = Array.from({ length: n + 1 }, (_, i) => -g + ((W + 2 * g) * i) / n)
+  // The cloth's own columns, and for a grown copy one more at each end: its columns then fall exactly where the
+  // cloth's do, so as the two ripple together the copy never pokes through between them.
+  const own = Array.from({ length: n + 1 }, (_, i) => (W * i) / n)
+  const xs = g > 0 ? [-g, ...own, W + g] : own
   const [top, bottom] = [g, -H - g]
   const positions: number[] = []
   const normals: number[] = []
@@ -1348,7 +1371,7 @@ export function clothMesh(width: number, height: number, columns: number, grow: 
         normals.push(...normal)
       }
     }
-    for (let i = 0; i < n; i++) facingQuad([base + i * 2, base + i * 2 + 1, base + i * 2 + 3, base + i * 2 + 2], normal)
+    for (let i = 0; i < xs.length - 1; i++) facingQuad([base + i * 2, base + i * 2 + 1, base + i * 2 + 3, base + i * 2 + 2], normal)
   }
   const quad = (normal: Vec3, corners: Vec3[]) => {
     const base = positions.length / 3
@@ -1372,7 +1395,8 @@ export function clothMesh(width: number, height: number, columns: number, grow: 
   strip([0, 1, 0], (x, s) => [x, top, s ? -t : t])
   strip([0, -1, 0], (x, s) => [x, bottom, s ? -t : t])
   quad([-1, 0, 0], [[xs[0], top, t], [xs[0], top, -t], [xs[0], bottom, -t], [xs[0], bottom, t]])
-  quad([1, 0, 0], [[xs[n], top, t], [xs[n], top, -t], [xs[n], bottom, -t], [xs[n], bottom, t]])
+  const end = xs[xs.length - 1]
+  quad([1, 0, 0], [[end, top, t], [end, top, -t], [end, bottom, -t], [end, bottom, t]])
   return {
     positions: new Float32Array(positions),
     normals: new Float32Array(normals),
