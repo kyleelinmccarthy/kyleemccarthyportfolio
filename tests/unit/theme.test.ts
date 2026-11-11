@@ -63,12 +63,21 @@ describe('themeInitScript', () => {
     }
   })
 
-  it('sets day when storage throws', () => {
-    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
-      throw new Error('denied')
-    })
-    new Function(themeInitScript())()
-    expect(document.documentElement.getAttribute('data-theme')).toBe('day')
+  it.each([
+    [23, 'night'],
+    [12, 'day'],
+  ])('follows the clock when storage throws (hour %i gives %s)', (hour, expected) => {
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date(2026, 10, 10, hour, 0))
+      vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+        throw new Error('denied')
+      })
+      new Function(themeInitScript())()
+      expect(document.documentElement.getAttribute('data-theme')).toBe(expected)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

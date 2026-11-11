@@ -41,12 +41,14 @@ export function persistTheme(theme: Theme): void {
 /**
  * Inline script that runs before first paint, so the page never flashes the
  * wrong theme. It cannot import anything, so the day hours from
- * `content/sky.ts` are written into the string. Any error leaves the theme as day.
+ * `content/sky.ts` are written into the string. Blocked storage falls back to the
+ * clock; only an error outside storage leaves the theme as day.
  */
 export function themeInitScript(): string {
   return (
     `(function(){var e=document.documentElement;e.setAttribute('data-js','true');` +
-    `try{var s=sessionStorage.getItem('${THEME_STORAGE_KEY}');var h=new Date().getHours();` +
+    `try{var s=null;try{s=sessionStorage.getItem('${THEME_STORAGE_KEY}')}catch(x){}` +
+    `var h=new Date().getHours();` +
     `var t=(s==='day'||s==='night')?s:(h>=${dayHours.from}&&h<${dayHours.to}?'day':'night');` +
     `e.setAttribute('data-theme',t)}catch(x){e.setAttribute('data-theme','day')}})();`
   )
