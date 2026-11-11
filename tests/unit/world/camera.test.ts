@@ -3,6 +3,7 @@ import { Quaternion, Vector3 } from 'three'
 import {
   CAMERA_FOV,
   FARTHEST,
+  FOCUS,
   MODEL_SCALE,
   ZOOM_OUT_ROOM,
   easeInOutCubic,
@@ -17,6 +18,7 @@ import {
 import { CLOUD_SEEDS, farClouds, puffMatrix } from '@/lib/world/starfield'
 import { dirOf, surfaceFrame } from '@/lib/world/geo'
 import { places } from '@/content/world'
+import { FOOTPRINT } from '@/lib/world/kit'
 
 /** The way a pose looks: a camera's forward is its local -Z. */
 const forward = (p: Pose) => new Vector3(0, 0, -1).applyQuaternion(p.quaternion)
@@ -114,10 +116,40 @@ describe('focus', () => {
     }
   })
 
-  it('sits where the brief puts it', () => {
+  it('sits back and up from the place by a little plus a share of its height', () => {
     const d = dirOf({ lat: 0, lon: 0 }), f = surfaceFrame(d), g = d.clone().multiplyScalar(1.02), h = 2 * MODEL_SCALE
-    const expected = g.clone().addScaledVector(f.up, 0.26 + 0.8 * h).addScaledVector(f.south, 0.5 + 2.2 * h)
+    const expected = g.clone().addScaledVector(f.up, FOCUS.up + FOCUS.upPerHeight * h).addScaledVector(f.south, FOCUS.back + FOCUS.backPerHeight * h)
     expect(focusPose(g, f, 2, 0).position.distanceTo(expected)).toBeCloseTo(0)
+  })
+
+  /** How tall a landmark `height` model units tall looks from its place camera, as an angle. */
+  function apparentSize(height: number): number {
+    const d = dirOf({ lat: 0, lon: 0 }), f = surfaceFrame(d), g = d.clone().multiplyScalar(1.02)
+    const p = focusPose(g, f, height, 0).position
+    const foot = g.clone()
+    const top = g.clone().addScaledVector(f.up, height * MODEL_SCALE)
+    return foot.sub(p).angleTo(top.sub(p))
+  }
+
+  it('frames short landmarks nearly as large as tall ones, so the fixed part of its distance never dominates', () => {
+    // A 1.0 landmark (the shortest a place has) against a 2.5 one (about the tallest).
+    expect(apparentSize(1.0) / apparentSize(2.5)).toBeGreaterThanOrEqual(FOCUS.minSizeRatio)
+    // And never smaller for a taller one.
+    for (let h = 1.0; h < 2.5; h += 0.1) expect(apparentSize(h + 0.1)).toBeGreaterThan(apparentSize(h))
+  })
+
+  it('stays above the ground, looking down, and outside the landmark’s footprint, at every height a place can have', () => {
+    const d = dirOf({ lat: 0, lon: 0 }), f = surfaceFrame(d), g = d.clone().multiplyScalar(1.02)
+    for (let h = 1.0; h <= 2.6; h += 0.1) {
+      const p = focusPose(g, f, h, 0)
+      const off = p.position.clone().sub(g)
+      // Higher than the landmark's top, so it looks down on it and the horizon stays behind it.
+      expect(off.dot(f.up), `${h}`).toBeGreaterThan(h * MODEL_SCALE)
+      expect(forward(p).dot(f.up), `${h}`).toBeLessThan(0)
+      // Further across the ground than any landmark reaches.
+      const across = off.clone().addScaledVector(f.up, -off.dot(f.up)).length()
+      expect(across, `${h}`).toBeGreaterThan(FOOTPRINT.radius * MODEL_SCALE * 2)
+    }
   })
 
   it('circles the place as azimuth changes', () => {

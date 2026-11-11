@@ -60,14 +60,24 @@ export function orbitPose(dir: Vector3, distance: number): Pose {
 }
 
 /**
+ * Where the camera stands at a place, in world units, for a landmark `h`
+ * world units tall: `back` plus `backPerHeight` × h back across the ground,
+ * `up` plus `upPerHeight` × h above it, looking at `target` × h up the
+ * landmark. The fixed parts are small, so a short landmark is framed nearly as
+ * large as a tall one: at least `minSizeRatio` of its apparent height, from
+ * 1.0 model units tall to 2.5.
+ */
+export const FOCUS = { back: 0.2, backPerHeight: 3.2, up: 0.12, upPerHeight: 1.2, target: 0.55, minSizeRatio: 0.6 } as const
+
+/**
  * Close to a place: above the ground and back from it, looking at it level with the local up.
  * Azimuth 0 stands to the south; turning it walks the camera round the place.
  */
 export function focusPose(ground: Vector3, frame: SurfaceFrame, modelHeight: number, azimuth: number): Pose {
   const h = modelHeight * MODEL_SCALE
   const away = frame.south.clone().applyAxisAngle(frame.up, azimuth)
-  const position = ground.clone().addScaledVector(frame.up, 0.26 + 0.8 * h).addScaledVector(away, 0.5 + 2.2 * h)
-  const target = ground.clone().addScaledVector(frame.up, 0.55 * h)
+  const position = ground.clone().addScaledVector(frame.up, FOCUS.up + FOCUS.upPerHeight * h).addScaledVector(away, FOCUS.back + FOCUS.backPerHeight * h)
+  const target = ground.clone().addScaledVector(frame.up, FOCUS.target * h)
   const up = frame.up.clone()
   return { position, quaternion: lookRotation(position, target, up), up }
 }
