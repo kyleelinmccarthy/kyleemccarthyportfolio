@@ -18,8 +18,6 @@ const STOREY = 0.48
 const BAND = { height: 0.05, reach: 0.025 }
 /** Corner pilasters. */
 const PILASTER = 0.07
-/** The painted shadow under the eaves. */
-const EAVE_SHADOW = 0.035
 const DOOR = { width: 0.24, height: 0.34 }
 const WINDOW = { ground: [0.15, 0.2] as [number, number], upper: [0.15, 0.22] as [number, number], apart: 0.32 }
 const CHIMNEY = { size: 0.13, x: 0.27, z: -0.15, above: 0.09, from: 0.35 }
@@ -57,8 +55,6 @@ export function GenericModel({ place, district }: ModelProps) {
     door: blend(blend(district.color, landmark.slate, 0.15), landmark.indigo, 0.22),
     trim: landmark.offWhite,
     base: blend(landmark.stone, landmark.slate, 0.3),
-    // The eaves' shadow on the walls, painted in: the wall's own colour, deepened toward indigo.
-    eaveShadow: blend(blend(district.color, landmark.cream, 0.45), landmark.indigo, 0.22),
   }
   const { width, depth } = BODY
   const rise = Math.min(ROOF.max, Math.max(ROOF.min, place.height * ROOF.share))
@@ -146,23 +142,6 @@ export function GenericModel({ place, district }: ModelProps) {
         color={colour.trim}
         bevel={0.012}
       />
-
-      {/* The eaves' shadow along the top of each wall. */}
-      {[0, Math.PI / 2, Math.PI, -Math.PI / 2].map((turn) => {
-        const across = turn % Math.PI === 0 ? width : depth
-        const out = turn % Math.PI === 0 ? front : width / 2
-        return (
-          <group key={turn} rotation={[0, turn, 0]}>
-            <Block
-              size={[across - 2 * PILASTER, EAVE_SHADOW, 0.01]}
-              at={[0, eaves - BAND.height - EAVE_SHADOW / 2, out + 0.003]}
-              color={colour.eaveShadow}
-              bevel={0.004}
-              outline={false}
-            />
-          </group>
-        )
-      })}
 
       {/* Props: a sign hung from a bracket that rocks a little, a lamp by the door, shrubs either side of the step. */}
       <Block

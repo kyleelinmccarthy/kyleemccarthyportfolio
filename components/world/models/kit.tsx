@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import {
   BufferAttribute,
@@ -26,22 +26,24 @@ import { landmark } from '@/content/sky'
 import { MODEL_SCALE } from '@/lib/world/camera'
 import {
   BEVEL,
+  FOOTPRINT,
   OUTLINE,
   SHADOW,
   SharedCache,
-  chamferedBox,
+  TRIANGLE_BUDGET,
+  blockMesh,
   geometryKey,
   outlineScale,
   paneCoords,
-  prismCorners,
-  revolve,
-  roofCorners,
+  peakMesh,
   roofCourses,
+  roofMesh,
   roundSides,
-  roundedHull,
   shadowDisc,
-  softProfile,
   spinAngle,
+  triangleCount,
+  tubeMesh,
+  turnedMesh,
   wave,
   withinFootprint,
   type MeshData,
@@ -73,11 +75,9 @@ import {
  * freed by the cache when their last user unmounts.
  */
 
-export { BEVEL, FOOTPRINT, OUTLINE, blend, outlineScale, roundedRectOutline, starOutline } from '@/lib/world/kit'
+export { BEVEL, FOOTPRINT, OUTLINE, TRIANGLE_BUDGET, blend, outlineScale, roundedRectOutline, starOutline } from '@/lib/world/kit'
 export type { Point2, RoofStyle, Vec3 } from '@/lib/world/kit'
 
-/** Round parts with more sides than this are turned smooth; this many or fewer are faceted, like a hexagonal tower. */
-const MAX_FACETED_SIDES = 8
 /** A window pane's or lamp's small bevel. */
 const LIT_BEVEL = 0.012
 
@@ -138,6 +138,7 @@ interface Solid extends Placed {
 
 /** A cel-shaded part with an outline pushed out along its normals. */
 function Inked({ geometry, color, at, rot, outline = true }: Solid & { geometry: BufferGeometry }) {
+  useRebatch(`${geometry.id}|${color}|${at}|${rot}|${outline}`)
   return (
     <mesh geometry={geometry} material={celMaterial({ color }, 'kit')} position={at} rotation={rot} userData={BATCH} dispose={null}>
       {outline && <mesh geometry={geometry} material={outlineShellMaterial(OUTLINE.part)} userData={BATCH} dispose={null} />}
@@ -152,16 +153,10 @@ function Inked({ geometry, color, at, rot, outline = true }: Solid & { geometry:
  * a rounded edge for a fraction of a rounded box's triangles.
  */
 export function Block({ size, bevel = BEVEL.block, ...rest }: Solid & { size: Vec3; bevel?: number }) {
-  const geometry = useShared(geometryKey('block', size, bevel), () => fromMeshData(chamferedBox(size, bevel)))
+  const geometry = useShared(geometryKey('block', size, bevel), () => fromMeshData(blockMesh(size, bevel)))
   return <Inked geometry={geometry} {...rest} />
 }
 
-/** A turned or faceted solid on the axis from a profile or a prism's corners. */
-function useRound(kind: string, profile: Point2[], prism: () => Vector3[], sides: number, bevel: number): BufferGeometry {
-  return useShared(geometryKey(kind, profile.flat(), sides, bevel), () =>
-    fromMeshData(sides <= MAX_FACETED_SIDES ? roundedHull(prism(), bevel) : revolve(softProfile(profile, bevel), sides)),
-  )
-}
 
 /**
  * A cylinder or tapering column standing on `at` (its base centre): towers,
@@ -176,13 +171,7 @@ export function Tube({
   bevel = BEVEL.round,
   ...rest
 }: Solid & { top: number; bottom: number; height: number; sides?: number; bevel?: number }) {
-  const geometry = useRound(
-    'tube',
-    [[0, 0], [bottom, 0], [top, height], [0, height]],
-    () => prismCorners(top, bottom, height, sides),
-    sides,
-    bevel,
-  )
+  const geometry = useShared(geometryKey('tube', top, bottom, height, sides, bevel), () => fromMeshData(tubeMesh(top, bottom, height, sides, bevel)))
   return <Inked geometry={geometry} {...rest} />
 }
 
@@ -192,13 +181,7 @@ export function Tube({
  * a faceted pyramid with a flat face to the front.
  */
 export function Peak({ radius, height, sides = roundSides(radius), bevel = BEVEL.round, ...rest }: Solid & { radius: number; height: number; sides?: number; bevel?: number }) {
-  const geometry = useRound(
-    'peak',
-    [[0, 0], [radius, 0], [0, height]],
-    () => prismCorners(0, radius, height, sides),
-    sides,
-    bevel,
-  )
+  const geometry = useShared(geometryKey('peak', radius, height, sides, bevel), () => fromMeshData(peakMesh(radius, height, sides, bevel)))
   return <Inked geometry={geometry} {...rest} />
 }
 
@@ -210,7 +193,7 @@ export function Peak({ radius, height, sides = roundSides(radius), bevel = BEVEL
  * out with a highlight on it.
  */
 export function Turned({ profile, sides = roundSides(Math.max(...profile.map(([r]) => r))), bevel = BEVEL.round * 0.6, ...rest }: Solid & { profile: Point2[]; sides?: number; bevel?: number }) {
-  const geometry = useShared(geometryKey('turned', profile.flat(), sides, bevel), () => fromMeshData(revolve(softProfile(profile, bevel), sides)))
+  const geometry = useShared(geometryKey('turned', profile.flat(), sides, bevel), () => fromMeshData(turnedMesh(profile, sides, bevel)))
   return <Inked geometry={geometry} {...rest} />
 }
 
@@ -219,6 +202,8 @@ export function Turned({ profile, sides = roundSides(Math.max(...profile.map(([r
  * [width, rise, depth], reaching `overhang` past them all round, with a
  * fascia board at the eaves. A gable's ridge runs left to right; `hip` slopes
  * on all four sides; `shed` (a lean-to) rises from the front to the back.
+ * Gable and lean-to roofs get tile courses (`courses`, 0 for none) and a gable
+ * gets a ridge cap (`ridge={false}` for none); the two are independent.
  */
 export function Roof({
   size,
@@ -227,14 +212,13 @@ export function Roof({
   fascia = 0.06,
   bevel = BEVEL.round,
   courses,
+  ridge = true,
   color,
   at,
   rot,
   outline = true,
-}: Solid & { size: Vec3; style?: RoofStyle; overhang?: number; fascia?: number; bevel?: number; courses?: number }) {
-  const geometry = useShared(geometryKey('roof', style, size, overhang, fascia, bevel), () =>
-    fromMeshData(roundedHull(roofCorners(style, size, overhang, fascia), bevel)),
-  )
+}: Solid & { size: Vec3; style?: RoofStyle; overhang?: number; fascia?: number; bevel?: number; courses?: number; ridge?: boolean }) {
+  const geometry = useShared(geometryKey('roof', style, size, overhang, fascia, bevel), () => fromMeshData(roofMesh(style, size, overhang, fascia, bevel)))
   const rows = courses ?? defaultCourses(style, size, overhang)
   const tiles = roofCourses(style, size, overhang, fascia, rows)
   const [width, height] = size
@@ -244,7 +228,7 @@ export function Roof({
       {tiles.map((tile, i) => (
         <Block key={i} size={tile.size} at={tile.at} rot={tile.rot} color={color} bevel={0.01} outline={outline} />
       ))}
-      {style === 'gable' && rows > 0 && (
+      {style === 'gable' && ridge && (
         <Block
           size={[width + 2 * overhang + 0.03, RIDGE, RIDGE]}
           at={[0, height - RIDGE * 0.35, 0]}
@@ -305,6 +289,7 @@ export function Extruded({
   const key = geometryKey('extruded', shape.flat(), depth, bevel)
   const body = useShared(key, () => extrude(shape, depth, bevel, 0))
   const shell = useShared(`${key}|shell`, () => extrude(shape, depth, bevel, OUTLINE.part))
+  useRebatch(`${body.id}|${color}|${at}|${rot}|${outline}`)
   return (
     <group position={at} rotation={rot}>
       <mesh geometry={body} material={celMaterial({ color }, 'kit')} userData={BATCH} dispose={null} />
@@ -330,6 +315,7 @@ export function Blob({ radius, squash = [1, 1, 1], color, at, rot, outline = tru
   const across = roundSides(Math.max(...axes))
   const geometry = useShared(geometryKey('blob', across), () => sphere(across))
   const shell = axes.map((a) => a * outlineScale(a, OUTLINE.part)) as Vec3
+  useRebatch(`${geometry.id}|${color}|${axes}|${at}|${rot}|${outline}`)
   return (
     <group position={at} rotation={rot}>
       <mesh geometry={geometry} material={celMaterial({ color }, 'kit')} scale={axes} userData={BATCH} dispose={null} />
@@ -339,14 +325,28 @@ export function Blob({ radius, squash = [1, 1, 1], color, at, rot, outline = tru
 }
 
 /**
- * A lamp, a lit sign or a screen, centred on `at`: drawn in the glow
- * material, so it shows its colour by day and brightens into light, and
- * bloom, as night falls. Use `landmark.lit` for lamps. Windows are `Glass`.
+ * A lamp, a lit sign or a screen, centred on `at`. By day it is switched off:
+ * pale glass (`day`, the palette's glass by default). Through dusk it comes
+ * on, and at night it glows in `color` (use `landmark.lit` for lamps),
+ * brighter than white, into the bloom; it follows the look's `glow` as window
+ * `Glass` does. `always` keeps it lit at every hour, brightening as the light
+ * falls, for things that glow by day too (a neon sign, a screen). Windows are
+ * `Glass`.
  */
-export function Lit({ size, color, at, rot, outline = true }: Solid & { size: Vec3 }) {
-  const geometry = useShared(geometryKey('block', size, LIT_BEVEL), () => fromMeshData(chamferedBox(size, LIT_BEVEL)))
+export function Lit({
+  size,
+  color,
+  day = landmark.glass,
+  always = false,
+  at,
+  rot,
+  outline = true,
+}: Solid & { size: Vec3; day?: string; always?: boolean }) {
+  const geometry = useShared(geometryKey('block', size, LIT_BEVEL), () => fromMeshData(blockMesh(size, LIT_BEVEL)))
+  const material = always ? glowMaterial(color) : glassMaterial(day, day, color)
+  useRebatch(`${geometry.id}|${material.id}|${at}|${rot}|${outline}`)
   return (
-    <mesh geometry={geometry} material={glowMaterial(color)} position={at} rotation={rot} userData={BATCH} dispose={null}>
+    <mesh geometry={geometry} material={material} position={at} rotation={rot} userData={BATCH} dispose={null}>
       {outline && <mesh geometry={geometry} material={outlineShellMaterial(OUTLINE.part)} userData={BATCH} dispose={null} />}
     </mesh>
   )
@@ -370,10 +370,11 @@ export function Glass({
   outline = true,
 }: Placed & { size: Vec3; day?: string; lit?: string; outline?: boolean }) {
   const geometry = useShared(geometryKey('glass', size, GLASS_BEVEL), () => {
-    const g = fromMeshData(chamferedBox(size, GLASS_BEVEL))
+    const g = fromMeshData(blockMesh(size, GLASS_BEVEL))
     g.setAttribute('aPane', new BufferAttribute(paneCoords(g.getAttribute('position').array as Float32Array, [size[0], size[1]]), 2))
     return g
   })
+  useRebatch(`${geometry.id}|${day}|${lit}|${at}|${rot}|${outline}`)
   return (
     <mesh geometry={geometry} material={glassMaterial(day, landmark.offWhite, lit)} position={at} rotation={rot} userData={BATCH} dispose={null}>
       {outline && <mesh geometry={geometry} material={outlineShellMaterial(OUTLINE.part)} userData={BATCH} dispose={null} />}
@@ -597,10 +598,12 @@ export function Sway({
 /* ───────────── the footprint check ───────────── */
 
 /**
- * Holds a landmark and, in development only, warns once if any of it leaves
- * the footprint (1.3 model units round, 2.6 tall). Production skips the check.
+ * Holds a landmark and, in development only, checks it once it has mounted:
+ * it warns if any of it leaves its footprint (`radius` round, the place's
+ * allowed radius, and 2.6 tall), and logs how many triangles it draws, warning
+ * above the budget (`TRIANGLE_BUDGET`). Production skips both.
  */
-export function Footprint({ name, children }: { name: string; children: ReactNode }) {
+export function Footprint({ name, radius = FOOTPRINT.radius, children }: { name: string; radius?: number; children: ReactNode }) {
   const ref = useRef<Group>(null)
   useEffect(() => {
     if (process.env.NODE_ENV === 'production' || !ref.current) return
@@ -615,11 +618,14 @@ export function Footprint({ name, children }: { name: string; children: ReactNod
       const position = mesh.geometry.getAttribute('position')
       for (let i = 0; i < position.count && !outside; i++) {
         v.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld).applyMatrix4(toLocal)
-        if (!withinFootprint(v)) outside = v.clone()
+        if (!withinFootprint(v, radius)) outside = v.clone()
       }
     })
-    if (outside) console.warn(`The ${name} landmark leaves its footprint at`, (outside as Vector3).toArray())
-  }, [name])
+    if (outside) console.warn(`The ${name} landmark leaves its footprint (${radius.toFixed(2)} round) at`, (outside as Vector3).toArray())
+    const triangles = Math.round(triangleCount(root))
+    if (triangles > TRIANGLE_BUDGET) console.warn(`The ${name} landmark draws ${triangles} triangles, over the budget of ${TRIANGLE_BUDGET}`)
+    else console.info(`The ${name} landmark draws ${triangles} triangles (budget ${TRIANGLE_BUDGET})`)
+  }, [name, radius])
   return <group ref={ref}>{children}</group>
 }
 
@@ -674,13 +680,15 @@ export function batchStatic(root: Object3D): { meshes: Mesh[]; undo(): void } {
   const byMaterial = new Map<Material, BufferGeometry[]>()
   const hidden: Mesh[] = []
   // Moving parts stay as they are, but take their height in the landmark for the painted gradient.
-  const lifted: Array<{ mesh: Mesh; original: BufferGeometry }> = []
+  const lifted: Array<{ mesh: Mesh; original: BufferGeometry; copy: BufferGeometry }> = []
   const lift = (object: Object3D) =>
     object.traverse((child) => {
       const mesh = child as Mesh
       if (!mesh.isMesh || !mesh.userData.batch) return
-      lifted.push({ mesh, original: mesh.geometry })
-      mesh.geometry = withHeights(mesh.geometry, new Matrix4().multiplyMatrices(toRoot, mesh.matrixWorld))
+      const copy = withHeights(mesh.geometry, new Matrix4().multiplyMatrices(toRoot, mesh.matrixWorld))
+      lifted.push({ mesh, original: mesh.geometry, copy })
+      mesh.userData.liftedFrom = mesh.geometry
+      mesh.geometry = copy
     })
   const visit = (object: Object3D) => {
     if (object.userData.moving) {
@@ -718,25 +726,121 @@ export function batchStatic(root: Object3D): { meshes: Mesh[]; undo(): void } {
         mesh.geometry.dispose()
       }
       for (const mesh of hidden) mesh.visible = true
-      for (const { mesh, original } of lifted) {
-        mesh.geometry.dispose()
-        mesh.geometry = original
+      for (const { mesh, original, copy } of lifted) {
+        // If the part has been given a new geometry since, that one stays.
+        if (mesh.geometry === copy) mesh.geometry = original
+        delete mesh.userData.liftedFrom
+        copy.dispose()
       }
     },
   }
 }
 
+/** Rounds a matrix's numbers, so float noise does not count as a move. */
+const matrixKey = (m: Matrix4) => m.elements.map((e) => Math.round(e * 1e5)).join(',')
+
 /**
- * Holds a landmark and, once it is mounted, batches its still parts
- * (`batchStatic`). Its children must not change after mounting; anything that
+ * What a batch was made from: every kit part under `root` (not the merged
+ * copies), its geometry and material, and where it stands in the landmark.
+ * Parts inside a moving group are counted by identity only, since they move.
+ */
+export function batchSignature(root: Object3D): string {
+  root.updateWorldMatrix(true, true)
+  const toRoot = root.matrixWorld.clone().invert()
+  const parts: string[] = []
+  const visit = (object: Object3D, moving: boolean) => {
+    const inMotion = moving || Boolean(object.userData.moving)
+    const mesh = object as Mesh
+    if (mesh.isMesh && mesh.userData.batch && !mesh.userData.batched) {
+      const geometry = (mesh.userData.liftedFrom as BufferGeometry | undefined) ?? mesh.geometry
+      const material = Array.isArray(mesh.material) ? mesh.material.map((m) => m.id).join('+') : mesh.material.id
+      const where = inMotion ? 'moving' : matrixKey(new Matrix4().multiplyMatrices(toRoot, mesh.matrixWorld))
+      parts.push(`${mesh.id}:${geometry.id}:${material}:${where}`)
+    }
+    for (const child of object.children) if (!child.userData.batched) visit(child, inMotion)
+  }
+  visit(root, false)
+  return parts.join(';')
+}
+
+/**
+ * Keeps a landmark's still parts batched (`batchStatic`) as they change. Call
+ * `invalidate` when a part is added, removed or changed: after the current
+ * task it compares what the parts are now with what was merged, and if they
+ * differ, undoes the old merge and merges again. `dispose` undoes it for good.
+ */
+export class Batcher {
+  private batch: { meshes: Mesh[]; undo(): void } | null = null
+  private signature = ''
+  private queued = false
+  private live = true
+
+  constructor(private readonly root: Object3D) {}
+
+  invalidate(): void {
+    if (this.queued || !this.live) return
+    this.queued = true
+    queueMicrotask(() => {
+      this.queued = false
+      if (this.live) this.refresh()
+    })
+  }
+
+  /** Merges again if the parts have changed since the last merge. */
+  refresh(): void {
+    const signature = batchSignature(this.root)
+    if (this.batch && signature === this.signature) return
+    this.batch?.undo()
+    this.batch = batchStatic(this.root)
+    this.signature = signature
+  }
+
+  dispose(): void {
+    this.live = false
+    this.batch?.undo()
+    this.batch = null
+    this.signature = ''
+  }
+}
+
+/** Lets a part tell the landmark it stands in that it has been added, changed or removed. */
+const BatchContext = createContext<() => void>(() => undefined)
+
+/**
+ * Tells the enclosing `Batched` to look again whenever `key` (what the part
+ * draws and where) changes, and when the part mounts or unmounts.
+ */
+function useRebatch(key: string): void {
+  const invalidate = useContext(BatchContext)
+  useLayoutEffect(() => {
+    invalidate()
+    return invalidate
+  }, [invalidate, key])
+}
+
+/**
+ * Holds a landmark and keeps its still parts batched (`Batcher`), following
+ * them as they are added, changed or removed (so editing a landmark under
+ * Fast Refresh shows the edit, not a stale copy). Anything that
  * moves goes in `Bob`, `Spin` or `Sway`, which stay live.
  */
 export function Batched({ children }: { children: ReactNode }) {
   const ref = useRef<Group>(null)
+  const batcher = useRef<Batcher | null>(null)
+  const invalidate = useCallback(() => batcher.current?.invalidate(), [])
   useLayoutEffect(() => {
     if (!ref.current) return
-    const batch = batchStatic(ref.current)
-    return () => batch.undo()
+    const current = new Batcher(ref.current)
+    batcher.current = current
+    current.invalidate()
+    return () => {
+      current.dispose()
+      batcher.current = null
+    }
   }, [])
-  return <group ref={ref}>{children}</group>
+  return (
+    <BatchContext.Provider value={invalidate}>
+      <group ref={ref}>{children}</group>
+    </BatchContext.Provider>
+  )
 }

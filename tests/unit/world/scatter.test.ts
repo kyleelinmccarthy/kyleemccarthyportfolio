@@ -3,7 +3,7 @@ import { scatter } from '@/content/sky'
 import { districts, places } from '@/content/world'
 import { angleDeg, dirOf } from '@/lib/world/geo'
 import { MODEL_SCALE } from '@/lib/world/camera'
-import { FOOTPRINT } from '@/lib/world/kit'
+import { FOOTPRINT, footprintRadius } from '@/lib/world/kit'
 import {
   BLOCK_CLEAR,
   BLOCK_COUNT_MAX,
@@ -31,8 +31,13 @@ describe('clearances', () => {
     expect(Math.min(TREE_CLEAR.place, BLOCK_CLEAR)).toBeGreaterThan(FOOTPRINT_DEG)
   })
 
-  it('leave room between places, which stand at least 9 degrees apart', () => {
-    for (const a of places) for (const b of places) if (a !== b) expect(angleDeg(dirOf(a.at), dirOf(b.at))).toBeGreaterThan(9)
+  it("leave room between places, where no two places' allowed footprints overlap", () => {
+    const apart = (a: (typeof places)[number], b: (typeof places)[number]) => (angleDeg(dirOf(a.at), dirOf(b.at)) * Math.PI) / 180 / MODEL_SCALE
+    for (const a of places) {
+      for (const b of places) {
+        if (a !== b) expect(footprintRadius(a.id, places) + footprintRadius(b.id, places)).toBeLessThanOrEqual(apart(a, b) + 1e-9)
+      }
+    }
   })
 })
 

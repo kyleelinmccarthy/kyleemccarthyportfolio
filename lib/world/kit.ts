@@ -1,5 +1,8 @@
 import { Color, Vector3 } from 'three'
 import { ConvexHull, type Face } from 'three/examples/jsm/math/ConvexHull.js'
+import type { Place } from '@/content/types'
+import { MODEL_SCALE } from './camera'
+import { angleDeg, dirOf } from './geo'
 
 /**
  * The modelling kit's maths: footprint and outline rules, the shapes of the
@@ -47,10 +50,10 @@ export function outlineScale(radius: number, thickness: number = OUTLINE.thickne
  * rule: within its radius of the origin across the ground, between the ground
  * and its height. An outline's width over is allowed.
  */
-export function withinFootprint(point: Vector3): boolean {
+export function withinFootprint(point: Vector3, radius: number = FOOTPRINT.radius): boolean {
   const slack = OUTLINE.max
   return (
-    Math.hypot(point.x, point.z) <= FOOTPRINT.radius + slack &&
+    Math.hypot(point.x, point.z) <= radius + slack &&
     point.y >= -slack &&
     point.y <= FOOTPRINT.height + slack
   )
@@ -124,7 +127,17 @@ export function paneCoords(positions: Float32Array, [width, height]: [number, nu
  * nothing at the edge. `day` and `night` are how strongly it darkens the
  * ground at full sun and with none.
  */
-export const SHADOW = { radius: FOOTPRINT.radius * 0.8, lift: 0.012, inner: 0.25, day: 0.6, night: 0.1, segments: 12 } as const
+export const SHADOW = { share: 0.8, radius: FOOTPRINT.radius * 0.8, lift: 0.012, inner: 0.25, day: 0.6, night: 0.1, segments: 12 } as const
+
+/**
+ * The contact shadow's radius under a landmark whose footprint is `allowed`
+ * round: `share` of it by default, or what the model asks for, but never past
+ * the footprint, so two neighbours' shadows never overlap.
+ */
+export function shadowRadius(allowed: number, requested?: number): number {
+  const wanted = requested !== undefined && Number.isFinite(requested) && requested > 0 ? requested : allowed * SHADOW.share
+  return Math.min(wanted, allowed)
+}
 
 /** How much of the shadow is there `r` of the way from its middle to its edge: 1 inside `inner`, 0 at the edge and beyond. */
 export function shadowFalloff(r: number): number {
@@ -190,16 +203,33 @@ export function geometryKey(kind: string, ...params: Array<number | string | boo
   return [kind, ...parts].join('|')
 }
 
+/** How long a value built while rendering may wait to be held before it counts as abandoned, in milliseconds. */
+const ORPHAN_MS = 10_000
+
 /**
- * Values shared by key between the parts that use them, freed when the last
- * user lets go. A part `peek`s while rendering (building on first use), then
- * `hold`s it once mounted and `release`s it when unmounted. A user that
- * unmounts and mounts again, as React's strict mode does, keeps its value.
+ * Values shared by key between the parts that use them. A part `peek`s while
+ * rendering (building on first use), then `hold`s it once mounted and
+ * `release`s it when unmounted.
+ *
+ * Freeing is never immediate. When the last user lets go, the value is freed
+ * after the current task (`soon`), and only if nobody has taken it up by
+ * then: in one commit a part can unmount while another with the same key
+ * mounts, and React's strict mode unmounts and remounts every part, so a user
+ * count of zero for a moment means nothing. A value built by a render that
+ * never commits (no `hold` ever comes) is freed after a long wait (`later`), if
+ * it is still unheld.
  */
 export class SharedCache<T> {
   private readonly entries = new Map<string, { value: T; users: number }>()
 
-  constructor(private readonly free: (value: T) => void) {}
+  constructor(
+    private readonly free: (value: T) => void,
+    // Wrapped, not passed as they are: a browser's queueMicrotask throws "Illegal invocation" when called as a method of something else.
+    private readonly soon: (task: () => void) => void = (task) => queueMicrotask(task),
+    private readonly later: (task: () => void) => void = (task) => {
+      setTimeout(task, ORPHAN_MS)
+    },
+  ) {}
 
   get size(): number {
     return this.entries.size
@@ -210,6 +240,7 @@ export class SharedCache<T> {
     if (found) return found.value
     const value = build()
     this.entries.set(key, { value, users: 0 })
+    this.later(() => this.freeIfUnused(key, value))
     return value
   }
 
@@ -222,8 +253,14 @@ export class SharedCache<T> {
   release(key: string, value: T): void {
     const found = this.entries.get(key)
     if (!found || found.value !== value) return
-    found.users--
-    if (found.users > 0) return
+    found.users = Math.max(0, found.users - 1)
+    if (found.users === 0) this.soon(() => this.freeIfUnused(key, value))
+  }
+
+  /** Frees `value` if it is still the one under `key` and nobody holds it. */
+  private freeIfUnused(key: string, value: T): void {
+    const found = this.entries.get(key)
+    if (!found || found.value !== value || found.users > 0) return
     this.entries.delete(key)
     this.free(value)
   }
@@ -291,9 +328,17 @@ export function softProfile(points: Point2[], radius: number): SoftProfile {
     }
 
     const turn = Math.acos(Math.min(1, Math.max(-1, u[0] * v[0] + u[1] * v[1])))
-    if (radius <= 0 || turn < 1e-4 || turn > Math.PI - 1e-3) {
+    // Barely a corner: one point, its normal between the two sides'.
+    if (turn < 1e-4) {
       const n = outward(unit2(u[0] + v[0], u[1] + v[1]))
       emit(p, unit2(n[0], n[1]), 0)
+      return
+    }
+    // A hard corner (no radius) or one that doubles straight back, which no arc can round: the point twice,
+    // once with each side's own normal, so the edge is crisp and no normal ever averages away to nothing.
+    if (radius <= 0 || turn > Math.PI - 1e-3) {
+      emit(p, outward(u), 0)
+      emit([p[0], p[1]], outward(v), 0)
       return
     }
     // Left turns are convex (the arc's centre inside the solid), right turns concave.
@@ -572,7 +617,30 @@ const SPHERE_DIRS: Vector3[] = (() => {
 const EDGE_STEPS = 3
 
 function addDirection(dirs: Vector3[], d: Vector3): void {
-  if (!dirs.some((e) => e.dot(d) > 1 - 1e-9)) dirs.push(d)
+  if (!dirs.some((e) => e.dot(d) > 1 - 1e-6)) dirs.push(d)
+}
+
+/**
+ * The smallest rounding a hull or a turned part is given, whatever its bevel
+ * says (unless it is thinner than this allows). With none, every sampling
+ * direction lands on the same corner and the corners' normals are lost; with
+ * this much, the edge still looks sharp and every normal is true.
+ */
+export const MIN_BEVEL = 0.002
+
+/** A mesh with nothing in it: what a part too flat or too small to have a solid draws. */
+function emptyMesh(): MeshData {
+  return { positions: new Float32Array(0), normals: new Float32Array(0), bevel: new Float32Array(0) }
+}
+
+/** True when every number in a mesh is finite and every normal has length. */
+function finiteMesh(mesh: MeshData): boolean {
+  for (const v of mesh.positions) if (!Number.isFinite(v)) return false
+  for (let i = 0; i < mesh.normals.length; i += 3) {
+    const l = Math.hypot(mesh.normals[i], mesh.normals[i + 1], mesh.normals[i + 2])
+    if (!(l > 0.5)) return false
+  }
+  return true
 }
 
 /**
@@ -581,21 +649,38 @@ function addDirection(dirs: Vector3[], d: Vector3): void {
  * rounded surface, so the faces shade flat and the edges turn smoothly, and
  * an outline pushed out along them stays the same width everywhere. Bevel is
  * 0 on the faces and 1 on the rounding.
+ *
+ * The radius is never less than `MIN_BEVEL` where the shape is thick enough,
+ * so a bevel of 0 still gives true normals. A shape that is flat (no extent on
+ * some axis), has fewer than four corners or a corner that is not a number
+ * has no solid to round, and comes back empty rather than throwing.
  */
 export function roundedHull(corners: Vector3[], radius: number): MeshData {
+  if (corners.length < 4 || corners.some((c) => !Number.isFinite(c.x) || !Number.isFinite(c.y) || !Number.isFinite(c.z))) {
+    return emptyMesh()
+  }
   const box = { min: new Vector3(Infinity, Infinity, Infinity), max: new Vector3(-Infinity, -Infinity, -Infinity) }
   for (const c of corners) {
     box.min.min(c)
     box.max.max(c)
   }
   const size = box.max.clone().sub(box.min)
-  const r = Math.max(0, Math.min(radius, 0.45 * Math.min(size.x, size.y, size.z)))
+  const thinnest = Math.min(size.x, size.y, size.z)
+  if (!(thinnest > 1e-6)) return emptyMesh()
+  const wanted = Number.isFinite(radius) ? radius : 0
+  const r = Math.min(Math.max(wanted, MIN_BEVEL), 0.45 * thinnest)
   const middle = box.min.clone().add(box.max).multiplyScalar(0.5)
   // Draw the corners in by the radius on every axis, so the rounding brings the shape back out to its size.
   const shrink = new Vector3(1 - (2 * r) / size.x, 1 - (2 * r) / size.y, 1 - (2 * r) / size.z)
   const core = corners.map((c) => c.clone().sub(middle).multiply(shrink).add(middle))
 
-  const faces = new ConvexHull().setFromPoints(core).faces
+  let faces: Face[]
+  try {
+    faces = new ConvexHull().setFromPoints(core).faces
+  } catch {
+    return emptyMesh()
+  }
+  if (faces.length < 4) return emptyMesh()
   const faceDirs: Vector3[] = []
   for (const face of faces) addDirection(faceDirs, face.normal.clone())
   const dirs = [...faceDirs]
@@ -635,7 +720,12 @@ export function roundedHull(corners: Vector3[], radius: number): MeshData {
     }
   }
 
-  const hull = new ConvexHull().setFromPoints(points)
+  let hull: ConvexHull
+  try {
+    hull = new ConvexHull().setFromPoints(points)
+  } catch {
+    return emptyMesh()
+  }
   const positions: number[] = []
   const normals: number[] = []
   const bevel: number[] = []
@@ -651,7 +741,131 @@ export function roundedHull(corners: Vector3[], radius: number): MeshData {
       edge = edge.next
     } while (edge !== face.edge)
   }
-  return { positions: new Float32Array(positions), normals: new Float32Array(normals), bevel: new Float32Array(bevel) }
+  const mesh = { positions: new Float32Array(positions), normals: new Float32Array(normals), bevel: new Float32Array(bevel) }
+  return finiteMesh(mesh) ? mesh : emptyMesh()
+}
+
+/* ───────────── the parts' meshes ───────────── */
+
+/*
+ * What each kit part draws, from its props, whatever they are: a part never
+ * throws, and never hands the renderer a normal that is zero or not a number.
+ * Sizes that are not numbers or below zero count as zero; a part with no
+ * solid to it (no height, no width) draws nothing.
+ */
+
+const finiteOr = (n: number, fallback: number) => (Number.isFinite(n) ? n : fallback)
+const nonNegative = (n: number) => Math.max(0, finiteOr(n, 0))
+
+/** Round parts with this many sides or fewer are faceted prisms; more are turned smooth. */
+export const MAX_FACETED_SIDES = 8
+
+/** A side count a part can use: a whole number from 3 to 64, `fallback` if it is not a number. */
+export function sideCount(sides: number, fallback: number): number {
+  return Math.min(64, Math.max(3, Math.round(finiteOr(sides, fallback))))
+}
+
+/** A `Block`: a chamfered box. */
+export function blockMesh(size: Vec3, bevel: number): MeshData {
+  return chamferedBox(size.map(nonNegative) as Vec3, nonNegative(bevel))
+}
+
+/** A round part on the axis: faceted (a rounded hull of `prism`) up to `MAX_FACETED_SIDES`, turned from `profile` above. */
+function roundMesh(profile: Point2[], prism: (sides: number) => Vector3[], sides: number, bevel: number): MeshData {
+  const r = Math.max(nonNegative(bevel), MIN_BEVEL)
+  return sides <= MAX_FACETED_SIDES ? roundedHull(prism(sides), r) : revolve(softProfile(profile, r), sides)
+}
+
+/** A `Tube`: a column `height` tall, `bottom` and `top` from the axis. */
+export function tubeMesh(top: number, bottom: number, height: number, sides: number, bevel: number): MeshData {
+  const [t, b, h] = [top, bottom, height].map(nonNegative)
+  if (h < 1e-6 || Math.max(t, b) < 1e-6) return emptyMesh()
+  const n = sideCount(sides, roundSides(Math.max(t, b)))
+  return roundMesh([[0, 0], [b, 0], [t, h], [0, h]], (k) => prismCorners(t, b, h, k), n, bevel)
+}
+
+/** A `Peak`: a cone or pyramid `height` tall, `radius` at its base. */
+export function peakMesh(radius: number, height: number, sides: number, bevel: number): MeshData {
+  const [r, h] = [radius, height].map(nonNegative)
+  if (h < 1e-6 || r < 1e-6) return emptyMesh()
+  const n = sideCount(sides, roundSides(r))
+  return roundMesh([[0, 0], [r, 0], [0, h]], (k) => prismCorners(0, r, h, k), n, bevel)
+}
+
+/**
+ * A `Turned` part: `profile` turned on a lathe. Points that are not numbers
+ * are dropped and none may cross the axis. A turned part is always smooth, so
+ * it has at least `MAX_FACETED_SIDES + 1` sides: fewer, and neighbouring
+ * normals would turn so far apart that the shading between them breaks (a
+ * faceted shape is a `Tube` or a `Peak`).
+ */
+export function turnedMesh(profile: Point2[], sides: number, bevel: number): MeshData {
+  const points = profile.filter(([x, y]) => Number.isFinite(x) && Number.isFinite(y)).map(([x, y]) => [Math.max(0, x), y] as Point2)
+  const widest = Math.max(0, ...points.map(([x]) => x))
+  const ys = points.map(([, y]) => y)
+  if (points.length < 2 || widest < 1e-6 || Math.max(...ys) - Math.min(...ys) < 1e-6) return emptyMesh()
+  const n = Math.max(MAX_FACETED_SIDES + 1, sideCount(sides, roundSides(widest)))
+  return revolve(softProfile(points, Math.max(nonNegative(bevel), MIN_BEVEL)), n)
+}
+
+/** A `Roof`'s body (its tile courses are `Block`s). */
+export function roofMesh(style: RoofStyle, size: Vec3, overhang: number, fascia: number, bevel: number): MeshData {
+  const [w, h, d] = size.map(nonNegative)
+  return roundedHull(roofCorners(style, [w, h, d], finiteOr(overhang, 0), finiteOr(fascia, 0)), bevel)
+}
+
+/* ───────────── each place's footprint and the triangle budget ───────────── */
+
+/**
+ * How far a place's landmark may reach from its middle, in model units: the
+ * footprint's 1.3, or half the distance to its nearest neighbour if that is
+ * less, so no two landmarks' footprints ever overlap. Distances are along the
+ * ground at the planet's radius (1), which slightly understates them.
+ */
+export function footprintRadius(id: string, places: Place[]): number {
+  const place = places.find((p) => p.id === id)
+  if (!place) return FOOTPRINT.radius
+  const nearest = Math.min(...places.filter((p) => p !== place).map((p) => angleDeg(dirOf(place.at), dirOf(p.at))))
+  if (!Number.isFinite(nearest)) return FOOTPRINT.radius
+  return Math.min(FOOTPRINT.radius, ((nearest * Math.PI) / 180 / MODEL_SCALE) / 2)
+}
+
+/** The nearest other place to `id`. */
+function nearestPlace(id: string, places: Place[]): Place | undefined {
+  const place = places.find((p) => p.id === id)
+  if (!place) return undefined
+  return places
+    .filter((p) => p !== place)
+    .reduce<Place | undefined>((best, p) => (!best || angleDeg(dirOf(place.at), dirOf(p.at)) < angleDeg(dirOf(place.at), dirOf(best.at)) ? p : best), undefined)
+}
+
+/** Every place's allowed footprint as a Markdown table, for the modelling README (a test keeps the two the same). */
+export function footprintTable(places: Place[]): string {
+  const rows = places.map((p) => {
+    const r = footprintRadius(p.id, places)
+    const near = nearestPlace(p.id, places)
+    return `| ${p.name} (\`${p.id}\`) | ${r.toFixed(2)} | ${r < FOOTPRINT.radius && near ? `half the gap to ${near.name}` : 'the full footprint'} |`
+  })
+  return ['| Place | Allowed radius | Why |', '| --- | --- | --- |', ...rows].join('\n')
+}
+
+/** About how many triangles one landmark should draw at most, its outlines included. */
+export const TRIANGLE_BUDGET = 20_000
+
+/** Something with meshes in it, as three's scene graph has. */
+interface MeshTree {
+  traverse(visit: (object: { isMesh?: boolean; userData: Record<string, unknown>; geometry?: { index: { count: number } | null; getAttribute(name: string): { count: number } | undefined } }) => void): void
+}
+
+/** The triangles a landmark draws: every mesh under `root`, outlines included, leaving out batched copies of meshes already counted. */
+export function triangleCount(root: MeshTree): number {
+  let total = 0
+  root.traverse((object) => {
+    if (!object.isMesh || object.userData.batched || !object.geometry) return
+    const position = object.geometry.getAttribute('position')
+    total += object.geometry.index ? object.geometry.index.count / 3 : (position?.count ?? 0) / 3
+  })
+  return total
 }
 
 /* ───────────── shaped plates ───────────── */

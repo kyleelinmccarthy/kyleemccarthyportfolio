@@ -6,6 +6,7 @@ import { Matrix4, MeshBasicMaterial, Quaternion, SphereGeometry } from 'three'
 import type { District, LatLon, Place } from '@/content/types'
 import { MODEL_SCALE } from '@/lib/world/camera'
 import { dirOf, surfaceFrame } from '@/lib/world/geo'
+import { footprintRadius, shadowRadius } from '@/lib/world/kit'
 import { labelId } from '@/lib/world/labels'
 import { isClick } from '@/lib/world/rig'
 import { groundOf } from '@/lib/world/terrain'
@@ -81,6 +82,8 @@ export function Places({ places, districts, onVisit }: PlacesProps) {
         const district = districts.find((d) => d.id === place.district)
         if (!district) return null
         const Model = modelFor(place.model)
+        // How far this landmark may reach: the footprint, or less where a neighbour stands close.
+        const allowed = footprintRadius(place.id, places)
         const over = (e: ThreeEvent<PointerEvent>) => {
           e.stopPropagation()
           setHot(place.id, true)
@@ -96,8 +99,8 @@ export function Places({ places, districts, onVisit }: PlacesProps) {
         }
         return (
           <OnGround key={place.id} at={place.at} districts={districts}>
-            {Model.shadow === false ? null : <ContactShadow radius={Model.shadow} />}
-            <Footprint name={place.id}>
+            {Model.shadow === false ? null : <ContactShadow radius={shadowRadius(allowed, Model.shadow)} />}
+            <Footprint name={place.id} radius={allowed}>
               <Batched>
                 <Model place={place} district={district} />
               </Batched>

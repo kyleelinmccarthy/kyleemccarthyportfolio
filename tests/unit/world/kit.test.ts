@@ -218,9 +218,18 @@ describe('the geometry cache', () => {
     expect(geometryKey('x', [1, 2], 3)).not.toBe(geometryKey('x', [1], 2, 3))
   })
 
-  it('shares one value between users and frees it when the last lets go', () => {
+  /** A cache whose deferred work runs only when the test says: `soon` after the current task, `later` after a long wait. */
+  function cacheWithClock() {
     const freed = vi.fn()
-    const cache = new SharedCache<{ id: number }>(freed)
+    const soon: Array<() => void> = []
+    const later: Array<() => void> = []
+    const cache = new SharedCache<{ id: number }>(freed, (f) => soon.push(f), (f) => later.push(f))
+    const run = (queue: Array<() => void>) => queue.splice(0).forEach((f) => f())
+    return { cache, freed, runSoon: () => run(soon), runLater: () => run(later) }
+  }
+
+  it('shares one value between users and frees it once the last has let go', () => {
+    const { cache, freed, runSoon } = cacheWithClock()
     let built = 0
     const build = () => ({ id: ++built })
     const a = cache.peek('k', build)
@@ -230,37 +239,95 @@ describe('the geometry cache', () => {
     cache.hold('k', a)
     cache.hold('k', b)
     cache.release('k', a)
-    expect(freed).not.toHaveBeenCalled()
     cache.release('k', b)
+    // Not straight away: another user may take it up in the same commit.
+    expect(freed).not.toHaveBeenCalled()
+    runSoon()
     expect(freed).toHaveBeenCalledWith(a)
     expect(cache.size).toBe(0)
     // Asked again, it builds a fresh one.
     expect(cache.peek('k', build).id).toBe(2)
   })
 
-  it('survives a mount, unmount and remount of the same user (React strict mode)', () => {
-    const freed = vi.fn()
-    const cache = new SharedCache<{ id: number }>(freed)
+  it('survives a mount, unmount and remount of the same user (React strict mode) without freeing it', () => {
+    const { cache, freed, runSoon } = cacheWithClock()
     const a = cache.peek('k', () => ({ id: 1 }))
     cache.hold('k', a)
     cache.release('k', a)
     cache.hold('k', a)
+    runSoon()
+    expect(freed).not.toHaveBeenCalled()
     // Still the one in use, so a second user shares it rather than building another.
     expect(cache.peek('k', () => ({ id: 2 }))).toBe(a)
     cache.release('k', a)
+    runSoon()
+    expect(freed).toHaveBeenCalledTimes(1)
     expect(cache.size).toBe(0)
   })
 
+  it('keeps a value for a user that mounts in the same commit as the last one unmounts', () => {
+    const { cache, freed, runSoon } = cacheWithClock()
+    const a = cache.peek('k', () => ({ id: 1 }))
+    cache.hold('k', a)
+    // B renders and peeks A's value; A unmounts; B mounts.
+    const b = cache.peek('k', () => ({ id: 2 }))
+    expect(b).toBe(a)
+    cache.release('k', a)
+    cache.hold('k', b)
+    runSoon()
+    expect(freed).not.toHaveBeenCalled()
+    expect(cache.peek('k', () => ({ id: 3 }))).toBe(a)
+  })
+
+  it('frees a value whose render never committed, after a while', () => {
+    const { cache, freed, runSoon, runLater } = cacheWithClock()
+    const a = cache.peek('k', () => ({ id: 1 }))
+    runSoon()
+    expect(freed).not.toHaveBeenCalled()
+    runLater()
+    expect(freed).toHaveBeenCalledWith(a)
+    expect(cache.size).toBe(0)
+  })
+
+  it('does not free an orphan that was taken up before the wait ran out', () => {
+    const { cache, freed, runLater } = cacheWithClock()
+    const a = cache.peek('k', () => ({ id: 1 }))
+    cache.hold('k', a)
+    runLater()
+    expect(freed).not.toHaveBeenCalled()
+  })
+
+  it('defers with the real queueMicrotask without breaking it (a browser throws when it is called as a method)', async () => {
+    const original = globalThis.queueMicrotask
+    // As a browser does: "Illegal invocation" unless called plainly.
+    globalThis.queueMicrotask = function (this: unknown, task: VoidFunction) {
+      if (this !== undefined && this !== globalThis) throw new TypeError('Illegal invocation')
+      original(task)
+    }
+    try {
+      const freed = vi.fn()
+      const cache = new SharedCache<{ id: number }>(freed)
+      const a = cache.peek('k', () => ({ id: 1 }))
+      cache.hold('k', a)
+      expect(() => cache.release('k', a)).not.toThrow()
+      await new Promise<void>((resolve) => original(resolve))
+      expect(freed).toHaveBeenCalledWith(a)
+    } finally {
+      globalThis.queueMicrotask = original
+    }
+  })
+
   it('never frees a newer value that took over the key', () => {
-    const freed = vi.fn()
-    const cache = new SharedCache<{ id: number }>(freed)
+    const { cache, freed, runSoon } = cacheWithClock()
     const old = cache.peek('k', () => ({ id: 1 }))
     cache.hold('k', old)
     cache.release('k', old)
+    runSoon()
     const fresh = cache.peek('k', () => ({ id: 2 }))
     cache.hold('k', fresh)
     // A late release of the old value (already freed) leaves the fresh one alone.
     cache.release('k', old)
+    runSoon()
     expect(cache.peek('k', () => ({ id: 3 }))).toBe(fresh)
     expect(freed).toHaveBeenCalledTimes(1)
   })
@@ -336,9 +403,14 @@ describe('soft profiles', () => {
     expect(p.points.at(-1)![0]).toBeCloseTo(0)
   })
 
-  it('leaves a radius of zero sharp', () => {
+  it('leaves a radius of zero sharp: each hard corner twice, once with each side’s normal', () => {
     const p = softProfile([[0, 0], [0.5, 0], [0.5, 1], [0, 1]], 0)
-    expect(p.points).toEqual([[0, 0], [0.5, 0], [0.5, 1], [0, 1]])
+    expect(p.points).toEqual([[0, 0], [0.5, 0], [0.5, 0], [0.5, 1], [0.5, 1], [0, 1]])
+    const expected = [[0, -1], [0, -1], [1, 0], [1, 0], [0, 1], [0, 1]]
+    p.normals.forEach(([x, y], i) => {
+      expect(x).toBeCloseTo(expected[i][0])
+      expect(y).toBeCloseTo(expected[i][1])
+    })
   })
 })
 
