@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import type { Vector3 } from 'three'
 import { landmark, scatter } from '@/content/sky'
 import { districts, places } from '@/content/world'
 import { D2R, angleDeg, dirOf, latLonOf, surfaceFrame } from '@/lib/world/geo'
@@ -16,6 +17,7 @@ import {
   ROUTE_ARCS,
   ROUTE_HEADROOM,
   SCATTER_SEEDS,
+  STREET,
   TREE_CLEAR,
   TREE_COUNT,
   TREE_FORMS,
@@ -32,9 +34,76 @@ import {
   type Tree,
 } from '@/lib/world/scatter'
 import { heightAt, isLand, landValue } from '@/lib/world/terrain'
+import { placeGoal } from '@/lib/world/rig'
 
 const works = districts[0]!
 const home = districts[4]!
+
+/** The real seed and four others, so a layout rule does not hold by luck. */
+const SEEDS = [SCATTER_SEEDS.blocks, 1, 7, 2026, 99991]
+const where = (x: { dir: Vector3 }) => `${latLonOf(x.dir).lat.toFixed(2)},${latLonOf(x.dir).lon.toFixed(2)}`
+
+/**
+ * A building's footprint as the test sees it, independently of the layout: a
+ * rectangle in model units in the ground plane at `origin` (x east, z south),
+ * walls plus parapet (flat roofs) or eaves (houses), turned by its yaw as the
+ * mesh is (about the upright).
+ */
+function corners(b: Building, origin: Vector3): Array<[number, number]> {
+  const { east, south } = surfaceFrame(origin)
+  const off = b.dir.clone().sub(origin)
+  const cx = off.dot(east) / MODEL_SCALE
+  const cz = off.dot(south) / MODEL_SCALE
+  const over = b.form === 'house' ? BUILDING.house.overhang : BUILDING.capOver
+  const hx = b.width / 2 + over
+  const hz = b.depth / 2 + over
+  // Model x is east and z south; a turn by yaw about +Y takes (x, z) to (x cos + z sin, -x sin + z cos).
+  const c = Math.cos(b.yaw)
+  const s = Math.sin(b.yaw)
+  return [
+    [-hx, -hz],
+    [hx, -hz],
+    [hx, hz],
+    [-hx, hz],
+  ].map(([x, z]) => [cx + x! * c + z! * s, cz - x! * s + z! * c] as [number, number])
+}
+
+/** The gap between two convex polygons along the best separating axis (negative when they overlap), by separating axes. */
+function polygonGap(p: Array<[number, number]>, q: Array<[number, number]>): number {
+  let best = -Infinity
+  for (const poly of [p, q]) {
+    for (let i = 0; i < poly.length; i++) {
+      const [x1, y1] = poly[i]!
+      const [x2, y2] = poly[(i + 1) % poly.length]!
+      const l = Math.hypot(x2 - x1, y2 - y1)
+      const n: [number, number] = [-(y2 - y1) / l, (x2 - x1) / l]
+      const proj = (pts: Array<[number, number]>) => pts.map(([x, y]) => x * n[0] + y * n[1])
+      const a = proj(p)
+      const b = proj(q)
+      best = Math.max(best, Math.min(...b) - Math.max(...a), Math.min(...a) - Math.max(...b))
+    }
+  }
+  return best
+}
+
+/** The street between two buildings' footprints, in model units (negative when they overlap). */
+const footprintGap = (a: Building, b: Building) => polygonGap(corners(a, a.dir), corners(b, a.dir))
+
+/** How far a circle of `radius` (model units) at `dir` stands outside a building's footprint (negative when it reaches in). */
+function circleToFootprint(dir: Vector3, radius: number, b: Building): number {
+  const rect = corners(b, dir)
+  // Distance from the circle's middle (the origin here) to the rectangle, then less the radius.
+  const inside = polygonGap([[0, 0], [1e-9, 0], [0, 1e-9]], rect) < 0
+  if (inside) return -radius
+  let d = Infinity
+  for (let i = 0; i < 4; i++) {
+    const [x1, y1] = rect[i]!
+    const [x2, y2] = rect[(i + 1) % 4]!
+    const t = Math.max(0, Math.min(1, -(x1 * (x2 - x1) + y1 * (y2 - y1)) / ((x2 - x1) ** 2 + (y2 - y1) ** 2)))
+    d = Math.min(d, Math.hypot(x1 + t * (x2 - x1), y1 + t * (y2 - y1)))
+  }
+  return d - radius
+}
 
 /** WCAG relative luminance of a `#RRGGBB` colour. */
 function luminance(hex: string): number {
@@ -143,6 +212,26 @@ describe('buildings', () => {
     expect(blocksView(between, 1, 3, places, districts)).toBe(true)
   })
 
+  it('count a building that clips only a landmark’s side as hiding it', () => {
+    const beacon = places.find((p) => p.id === 'beacon')!
+    const up = dirOf(beacon.at)
+    const { east } = surfaceFrame(up)
+    const ground = up.clone().multiplyScalar(1 + heightAt(up, districts))
+    const eye = placeGoal(beacon, districts).position
+    // A point on the landmark's east side, half way up, at the edge of its allowed footprint.
+    const side = ground
+      .clone()
+      .addScaledVector(up, 0.5 * beacon.height * MODEL_SCALE)
+      .addScaledVector(east, footprintRadius(beacon.id, places) * MODEL_SCALE)
+    // A slim building on the sight line to that point, well off the line to the landmark's middle.
+    const on = eye.clone().lerp(side, 0.7)
+    const dir = on.clone().normalize()
+    const height = (on.length() - 1 - heightAt(dir, districts)) / MODEL_SCALE + 0.2
+    // 0.6 degrees across: slimmer than any real building, and about 4 degrees off the line to the landmark's middle there.
+    expect(angleDeg(dir, eye.clone().lerp(ground.clone().addScaledVector(up, 0.5 * beacon.height * MODEL_SCALE), 0.7).normalize())).toBeGreaterThan(3)
+    expect(blocksView(dir, 0.6, height, places, districts)).toBe(true)
+  })
+
   it('have walls a step darker than any landmark’s, and flat roofs darker than their walls, varied between neighbours', () => {
     const landmarkWalls = districts.map((d) => luminance(blend(d.color, landmark.cream, 0.45)))
     for (const w of scatter.walls) expect(luminance(w), w).toBeLessThanOrEqual(Math.min(...landmarkWalls) * 0.85)
@@ -185,9 +274,22 @@ describe('buildings', () => {
         if (a !== b) expect(angleDeg(a.dir, b.dir)).toBeGreaterThan(reachDeg(a) + reachDeg(b))
       }
     }
-    // City buildings are square to the grid, one to a cell, and narrower than a cell, so a street always runs between two.
-    expect(new Set(inWorks.map((b) => b.dir.toArray().map((n) => n.toFixed(6)).join())).size).toBe(inWorks.length)
-    for (const b of inWorks) expect((Math.max(b.width, b.depth) + 2 * BUILDING.capOver) * MODEL_DEG).toBeLessThan(GRID.step * 0.85)
+  })
+
+  it('never stand inside one another: every pair of footprints, parapets and eaves included, keeps a street apart, for this seed and others', () => {
+    for (const seed of SEEDS) {
+      const all = scatterBlocks(seed, districts, places)
+      let near = 0
+      for (const [i, a] of all.entries()) {
+        for (const b of all.slice(i + 1)) {
+          if (angleDeg(a.dir, b.dir) > 6) continue
+          near++
+          expect(footprintGap(a, b), `seed ${seed}: ${where(a)} and ${where(b)}`).toBeGreaterThanOrEqual(STREET - 1e-6)
+        }
+      }
+      // Close neighbours were checked, not none.
+      expect(near).toBeGreaterThan(20)
+    }
   })
 
   it('come in two or three sizes and forms, well below the tall landmarks, in the muted palette', () => {
@@ -243,6 +345,20 @@ describe('trees', () => {
     }
     // And the check itself: the corner cell is on the grid.
     expect(offCityGrid(corner, 0, districts)).toBe(false)
+  })
+
+  it('stand clear of every building’s footprint, for this seed and others', () => {
+    for (const seed of SEEDS) {
+      const bs = scatterBlocks(seed, districts, places)
+      const ts = scatterTrees(seed + 101, districts, places, bs)
+      for (const t of ts) {
+        for (const b of bs) {
+          if (angleDeg(t.dir, b.dir) > 6) continue
+          // The canopy is a circle of its reach; the building its footprint rectangle.
+          expect(circleToFootprint(t.dir, reachOf(t), b), `seed ${seed}: tree at ${where(t)}, building at ${where(b)}`).toBeGreaterThanOrEqual(-1e-6)
+        }
+      }
+    }
   })
 
   it('stand clear of every building and inside no other tree', () => {

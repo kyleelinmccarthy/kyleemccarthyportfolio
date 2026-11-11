@@ -195,6 +195,69 @@ function buildingReach(form: BuildingForm, width: number, depth: number): number
   return Math.hypot(width / 2 + over, depth / 2 + over)
 }
 
+/** What a building's footprint needs: where it stands, its turn, its walls and its form (for its parapet or eaves). */
+type Footprint = Pick<Building, 'dir' | 'yaw' | 'width' | 'depth' | 'form'>
+
+/**
+ * A building's footprint as four corners in model units on the ground plane at
+ * `origin` (x east, z south): its walls with their parapet or eaves, turned by
+ * its yaw about the upright, as its mesh is.
+ */
+function footprintCorners(b: Footprint, origin: Vector3): Array<[number, number]> {
+  const { east, south } = surfaceFrame(origin)
+  const off = b.dir.clone().sub(origin)
+  const cx = off.dot(east) / MODEL_SCALE
+  const cz = off.dot(south) / MODEL_SCALE
+  const over = b.form === 'house' ? BUILDING.house.overhang : BUILDING.capOver
+  const hx = b.width / 2 + over
+  const hz = b.depth / 2 + over
+  const c = Math.cos(b.yaw)
+  const s = Math.sin(b.yaw)
+  const corner = (x: number, z: number): [number, number] => [cx + x * c + z * s, cz - x * s + z * c]
+  return [corner(-hx, -hz), corner(hx, -hz), corner(hx, hz), corner(-hx, hz)]
+}
+
+/**
+ * The street between two buildings' footprints, in model units, along the
+ * axis that separates them best (negative when they overlap). Measured on the
+ * ground plane at the first one, which is true enough for neighbours.
+ */
+export function footprintGap(a: Footprint, b: Footprint): number {
+  const p = footprintCorners(a, a.dir)
+  const q = footprintCorners(b, a.dir)
+  let best = -Infinity
+  for (const poly of [p, q]) {
+    for (let i = 0; i < 4; i++) {
+      const [x1, y1] = poly[i]!
+      const [x2, y2] = poly[(i + 1) % 4]!
+      const l = Math.hypot(x2 - x1, y2 - y1) || 1
+      const nx = -(y2 - y1) / l
+      const ny = (x2 - x1) / l
+      let pMin = Infinity
+      let pMax = -Infinity
+      let qMin = Infinity
+      let qMax = -Infinity
+      for (const [x, y] of p) {
+        const d = x * nx + y * ny
+        pMin = Math.min(pMin, d)
+        pMax = Math.max(pMax, d)
+      }
+      for (const [x, y] of q) {
+        const d = x * nx + y * ny
+        qMin = Math.min(qMin, d)
+        qMax = Math.max(qMax, d)
+      }
+      best = Math.max(best, qMin - pMax, pMin - qMax)
+    }
+  }
+  return best
+}
+
+/** True when `b` keeps at least a `STREET` from every one of `others` near it. */
+function streetClear(b: Footprint, others: Footprint[]): boolean {
+  return others.every((o) => angleDeg(b.dir, o.dir) > 6 || footprintGap(b, o) >= STREET)
+}
+
 /** How far a tree or building reaches from its middle across the ground, in model units. */
 export function reachOf(x: Tree | Building): number {
   return 'trunk' in x ? treeReach(x.form, x.radius) : buildingReach(x.form, x.width, x.depth)
@@ -213,6 +276,8 @@ const CITY = { towers: 0.25, beside: 10, besideStoreys: 2 }
  * not stand in file.
  */
 export const GRID = { reach: 5, step: 3.3, fill: 0.74, minLand: 0.4, jitter: 0.28 } as const
+/** The least street between two buildings' footprints (walls with parapet or eaves), in model units. */
+export const STREET = 0.06
 /** Where the city crowds, it thins: no building keeps more than `most` others within `within` degrees. */
 export const CITY_CROWD = { within: 1.5 * GRID.step, most: 4 } as const
 /**
@@ -321,7 +386,7 @@ export function headroom(dir: Vector3, reachDeg: number, districts: District[]):
 
 /** Places within this many degrees of a building are the ones whose cameras it could stand in front of. */
 const VIEW_NEAR = 30
-/** Points up each landmark's middle, as shares of its height, that must stay in sight from its place's camera. */
+/** Heights up each landmark, as shares of its height, at which its middle and both sides must stay in sight from its place's camera. */
 const VIEW_POINTS = [0.08, 0.5, 0.95] as const
 /** Steps along each sight line. */
 const VIEW_STEPS = 48
@@ -336,11 +401,14 @@ function placeViews(places: Place[], districts: District[]): Array<{ dir: Vector
     views = places.map((p) => {
       const dir = dirOf(p.at)
       const ground = dir.clone().multiplyScalar(1 + heightAt(dir, districts))
-      return {
-        dir,
-        eye: placeGoal(p, districts).position,
-        marks: VIEW_POINTS.map((k) => ground.clone().addScaledVector(dir, k * p.height * MODEL_SCALE)),
-      }
+      // Across its width too: the camera faces it from the south, so its sides are east and west, out to its allowed footprint.
+      const { east } = surfaceFrame(dir)
+      const side = footprintRadius(p.id, places) * MODEL_SCALE
+      const marks = VIEW_POINTS.flatMap((k) => {
+        const mid = ground.clone().addScaledVector(dir, k * p.height * MODEL_SCALE)
+        return [mid, mid.clone().addScaledVector(east, side), mid.clone().addScaledVector(east, -side)]
+      })
+      return { dir, eye: placeGoal(p, districts).position, marks }
     })
     byDistricts.set(districts, views)
   }
@@ -351,7 +419,8 @@ function placeViews(places: Place[], districts: District[]): Array<{ dir: Vector
  * True where a building at `dir`, reaching `reachDeg` degrees and `height`
  * model units tall, would stand between a nearby place's camera (as it lands,
  * facing its landmark) and some part of that landmark: its foot, its middle or
- * its top. The building is taken as an upright cylinder from the ground.
+ * its top, on its centre line or at either side of its allowed footprint. The
+ * building is taken as an upright cylinder from the ground.
  */
 export function blocksView(dir: Vector3, reachDeg: number, height: number, places: Place[], districts: District[]): boolean {
   const ground = 1 + heightAt(dir, districts)
@@ -459,13 +528,17 @@ export function scatterTrees(seed: number, districts: District[], places: Place[
 }
 
 /**
- * Background buildings: a grid in The Works, a step of 3.3 degrees either way
- * (a gap left in about one cell in five, and none on water), city blocks of
- * two or three storeys and slim towers of three or four, square to the grid;
- * then a few small houses with pitched roofs in each other district, none
- * touching another. A building near a landmark shrinks until it clears the
- * landmark's footprint, or the cell stays empty; one under a route loses
- * storeys until it passes under it.
+ * Background buildings: in The Works, round a grid of 3.3 degree cells (about
+ * a quarter left empty, none on water), each building nudged off its cell's
+ * middle (`GRID.jitter`) and square to the grid: city blocks of one to three
+ * storeys and slim towers of three or four, the tallest kept back from the
+ * landmarks; then a few small houses with pitched roofs in each other
+ * district. A building near a landmark, or crowding one already placed (a
+ * `STREET` between footprints), shrinks until it clears, or the spot stays
+ * empty; one under a route, or in front of a landmark seen from its place's
+ * camera (`blocksView`), loses storeys until it is not. The city is then
+ * thinned where it crowds (`thinCity`) and its flat roofs varied between
+ * neighbours (`varyRoofs`).
  */
 export function scatterBlocks(seed: number, districts: District[], places: Place[]): Building[] {
   const rand = mulberry32(seed)
@@ -485,13 +558,17 @@ export function scatterBlocks(seed: number, districts: District[], places: Place
     const spec = BUILDING[form]
     let width = mix(spec.width, r[2]!)
     let depth = form === 'tower' ? width : mix(BUILDING.block.depth, r[3]!)
-    // Near a landmark, the building narrows until it clears the footprint.
-    while (!clearOfPlaces(dir, buildingReach(form, width, depth) * MODEL_DEG, places, BLOCK_CLEAR) && Math.min(width, depth) > BUILDING.smallest) {
+    const yaw = r[5]! < 0.5 ? 0 : Math.PI / 2
+    // Near a landmark, or crowding a building already placed, it narrows until it clears the footprint and keeps a street;
+    // if it cannot, the cell stays empty.
+    const clear = () =>
+      clearOfPlaces(dir, buildingReach(form, width, depth) * MODEL_DEG, places, BLOCK_CLEAR) && streetClear({ dir, yaw, width, depth, form }, city)
+    while (!clear() && Math.min(width, depth) > BUILDING.smallest) {
       width = Math.max(BUILDING.smallest, width - 0.02)
       depth = Math.max(BUILDING.smallest, depth - 0.02)
     }
+    if (!clear()) continue
     const reachDeg = buildingReach(form, width, depth) * MODEL_DEG
-    if (!clearOfPlaces(dir, reachDeg, places, BLOCK_CLEAR)) continue
     const rooftop = pickRooftop(r[11]!)
     const room = headroom(dir, reachDeg, districts)
     // Under the routes, and never in front of a landmark seen from its place: storeys come off until both hold.
@@ -510,7 +587,7 @@ export function scatterBlocks(seed: number, districts: District[], places: Place
       depth,
       storeys,
       height: buildingHeight(form, storeys, 0, rooftop),
-      yaw: r[5]! < 0.5 ? 0 : Math.PI / 2,
+      yaw,
       wall: pick(scatter.walls, r[6]!),
       trim: pick(scatter.trim, r[7]!),
       roof: pick(scatter.roofs, r[12]!),
@@ -534,6 +611,7 @@ export function scatterBlocks(seed: number, districts: District[], places: Place
       const reachDeg = buildingReach('house', width, depth) * MODEL_DEG
       if (landValue(dir, districts).v <= GRID.minLand || !clearOfPlaces(dir, reachDeg, places, BLOCK_CLEAR)) continue
       if (!clearOf(dir, reachDeg, houses, OUTLYING.gap)) continue
+      if (!streetClear({ dir, yaw: r[6] * Math.PI * 2, width, depth, form: 'house' }, buildings)) continue
       const rise = mix(spec.rise, r[4])
       const storeys = spec.storeys
       const height = buildingHeight('house', storeys, rise)

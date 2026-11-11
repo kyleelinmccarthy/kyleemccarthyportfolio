@@ -484,8 +484,9 @@ function addRooftop(body: MeshBuilder, b: Building, placed: (x: number, y: numbe
 
 /**
  * One background building in its own model units, turned by its yaw: a plinth
- * sunk into the ground, bevelled walls, and on top a parapet and a rooftop
- * box (a city block or tower) or a gable or hipped roof (a house); windows on
+ * sunk into the ground, bevelled walls with a trim band at each floor line,
+ * and on top a parapet round a deck in its roof colour with its rooftop detail
+ * (a city block or tower) or a gable or hipped roof (a house); windows on
  * every storey of every wall, most of them glass (sky by day, lit at night)
  * and the rest dark panes; a house has a door. Returns the solid surface and
  * the glass panes apart, for the glass material.
