@@ -1,17 +1,17 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
-import { usePathname } from 'next/navigation'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { Canvas, useFrame } from '@react-three/fiber'
 import type { District, Place } from '@/content/types'
 import { useTheme } from '@/components/hud/ThemeProvider'
 import { DOWNGRADE_SAMPLES, shouldDowngrade, type Quality } from '@/lib/world/quality'
-import { placeIdFromPath } from '@/lib/world/route'
+import { districtFromSearch, placeIdFromPath } from '@/lib/world/route'
+import { CameraRig, type RigReport } from './CameraRig'
 import { Effects } from './Effects'
 import { Lights } from './Lights'
 import { LookDriver } from './LookDriver'
 import { disposeMaterials } from './materials'
-import { OverviewCamera } from './OverviewCamera'
 import { Planet } from './Planet'
 import { SkyDome } from './SkyDome'
 
@@ -63,16 +63,31 @@ function FrameWatch({ onSlow }: { onSlow(): void }) {
 
 /**
  * The 3D world behind the page. React context does not cross into the
- * canvas, so the theme and the route are read here and handed in as props.
- * It stays hidden until its first frame is drawn, and drops to low quality
- * for good if frames run long.
+ * canvas, so the theme, the route and the router are read here and handed in
+ * as props. It stays hidden until its first frame is drawn, and drops to low
+ * quality for good if frames run long. Its wrapper reports what the camera
+ * rig is doing as `data-rig-mode`, `data-rig-target` and `data-rig-autorotate`.
  */
-export function WorldCanvas({ districts, quality: initialQuality, reducedMotion, onReady, onFail }: WorldCanvasProps) {
+export function WorldCanvas({ districts, places, quality: initialQuality, reducedMotion, onReady, onFail }: WorldCanvasProps) {
   const { look } = useTheme()
-  const placeOpen = placeIdFromPath(usePathname()) !== null
+  const router = useRouter()
+  const placeId = placeIdFromPath(usePathname())
+  const search = useSearchParams()
+  const district = placeId === null ? districtFromSearch(search.toString()) : null
   const [quality, setQuality] = useState(initialQuality)
   const [drawn, setDrawn] = useState(false)
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null)
+  const wrapper = useRef<HTMLDivElement>(null)
+
+  const leave = useCallback(() => router.push('/'), [router])
+  // Written straight to the element: the rig reports only on a change, and the page need not re-render.
+  const report = useCallback(({ mode, target, autoRotate }: RigReport) => {
+    const el = wrapper.current
+    if (!el) return
+    el.dataset.rigMode = mode
+    el.dataset.rigTarget = target ?? ''
+    el.dataset.rigAutorotate = String(autoRotate)
+  }, [])
 
   useEffect(() => {
     if (!canvas) return
@@ -85,7 +100,7 @@ export function WorldCanvas({ districts, quality: initialQuality, reducedMotion,
   useEffect(() => disposeMaterials, [])
 
   return (
-    <div aria-hidden className="fixed inset-0 z-[1]" style={{ visibility: drawn ? 'visible' : 'hidden' }}>
+    <div ref={wrapper} aria-hidden className="fixed inset-0 z-[1]" style={{ visibility: drawn ? 'visible' : 'hidden' }}>
       <Canvas
         dpr={[1, MAX_DPR[quality]]}
         flat
@@ -101,8 +116,16 @@ export function WorldCanvas({ districts, quality: initialQuality, reducedMotion,
           }}
         />
         {quality === 'high' ? <FrameWatch onSlow={() => setQuality('low')} /> : null}
-        <LookDriver look={look} placeOpen={placeOpen} reducedMotion={reducedMotion} />
-        <OverviewCamera />
+        <LookDriver look={look} placeOpen={placeId !== null} reducedMotion={reducedMotion} />
+        <CameraRig
+          placeId={placeId}
+          district={district}
+          places={places}
+          districts={districts}
+          reducedMotion={reducedMotion}
+          onLeave={leave}
+          onReport={report}
+        />
         <Lights />
         <SkyDome night={look === 'night'} reducedMotion={reducedMotion} />
         <Planet districts={districts} quality={quality} />

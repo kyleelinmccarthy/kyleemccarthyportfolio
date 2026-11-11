@@ -26,11 +26,33 @@ describe('TourBar', () => {
     render(<TourBar placeId="beacon" />)
     fireEvent.keyDown(document.body, { key: 'ArrowRight' })
     expect(push).toHaveBeenLastCalledWith('/places/403hq')
+    // 403hq has not arrived yet, so back is back from 403hq.
+    fireEvent.keyDown(document.body, { key: 'ArrowLeft' })
+    expect(push).toHaveBeenLastCalledWith('/places/beacon')
     fireEvent.keyDown(document.body, { key: 'ArrowLeft' })
     expect(push).toHaveBeenLastCalledWith('/places/three-things')
     fireEvent.keyDown(document.body, { key: 'Escape' })
     expect(push).toHaveBeenLastCalledWith('/')
-    expect(push).toHaveBeenCalledTimes(3)
+    expect(push).toHaveBeenCalledTimes(4)
+  })
+
+  it('steps on from the last stop asked for when the keys come faster than the pages', () => {
+    const { rerender } = render(<TourBar placeId="home" />)
+    for (let i = 0; i < 3; i++) fireEvent.keyDown(document.body, { key: 'ArrowRight' })
+    expect(push.mock.calls.map(([href]) => href)).toEqual(['/places/three-things', '/places/beacon', '/places/403hq'])
+    // A stop on the way arrives: the run carries on from the last one asked for.
+    rerender(<TourBar placeId="three-things" />)
+    fireEvent.keyDown(document.body, { key: 'ArrowRight' })
+    expect(push).toHaveBeenLastCalledWith('/places/aura')
+    // The last one arrives: the next press steps from where the page now is.
+    rerender(<TourBar placeId="aura" />)
+    fireEvent.keyDown(document.body, { key: 'ArrowRight' })
+    expect(push).toHaveBeenLastCalledWith('/places/ruckus')
+    // Somewhere else arrives (a link, the back button): that is where the next press steps from.
+    rerender(<TourBar placeId="art" />)
+    fireEvent.keyDown(document.body, { key: 'ArrowRight' })
+    expect(push).toHaveBeenLastCalledWith('/places/tattoo-designs')
+    fireEvent.keyDown(document.body, { key: 'Escape' })
   })
 
   it.each(['input', 'textarea', 'select'])('ignores the keys while focus is in a %s', (tag) => {

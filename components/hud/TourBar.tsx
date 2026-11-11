@@ -21,18 +21,39 @@ function isEditable(target: EventTarget | null): boolean {
 }
 
 /**
+ * The stops the arrow keys have asked for and not yet reached, in order. A
+ * hammered key presses again before the next page arrives, so each press steps
+ * on from the last stop asked for rather than from the page still showing. It
+ * lives outside the bar because the bar is mounted afresh with each place.
+ */
+let requested: string[] = []
+
+/**
  * Previous / "03 / 19 · Beacon" / next, as links. On a place page the arrow
  * keys step along the tour and Escape returns to the planet.
  */
 export function TourBar({ placeId }: { placeId: string }) {
   const router = useRouter()
 
+  // Arriving at the last stop asked for, or somewhere else entirely, ends the run of presses.
   useEffect(() => {
+    if (!requested.includes(placeId) || requested[requested.length - 1] === placeId) requested = []
+  }, [placeId])
+
+  useEffect(() => {
+    const step = (delta: 1 | -1) => {
+      const to = tourStep(requested[requested.length - 1] ?? placeId, delta)
+      requested.push(to)
+      router.push(placeHref(to))
+    }
     const onKey = (e: KeyboardEvent) => {
       if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || isEditable(e.target)) return
-      if (e.key === 'ArrowRight') router.push(placeHref(tourStep(placeId, 1)))
-      else if (e.key === 'ArrowLeft') router.push(placeHref(tourStep(placeId, -1)))
-      else if (e.key === 'Escape') router.push('/')
+      if (e.key === 'ArrowRight') step(1)
+      else if (e.key === 'ArrowLeft') step(-1)
+      else if (e.key === 'Escape') {
+        requested = []
+        router.push('/')
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)

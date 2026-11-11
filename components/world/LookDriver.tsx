@@ -8,7 +8,7 @@ import { easeAmount, easeLook, keyLight, lookColorKeys, lookNumberKeys, toLookSt
 import { lookUniforms } from './lookUniforms'
 
 /** The phone layout ends here; wider, an open panel covers the right of the view. */
-const PHONE_WIDTH = 820
+export const PHONE_WIDTH = 820
 /** The sun's place across the screen: clear of the panel when one is open on a wide screen. */
 const SUN_X = { open: 0.56, clear: 0.8 }
 /** A long frame (a hidden tab, a hitch) eases no further than this many seconds would. */

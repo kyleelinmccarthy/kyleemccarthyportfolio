@@ -1,6 +1,6 @@
 'use client'
 
-import { Component, useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { Component, Suspense, useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import dynamic from 'next/dynamic'
 import type { District, Place } from '@/content/types'
@@ -107,14 +107,17 @@ export function WorldLoader({ districts, places }: { districts: District[]; plac
       {status === 'running' ? null : <Poster />}
       {status === 'loading' || status === 'running' ? (
         <WorldBoundary onError={fail}>
-          <WorldCanvas
-            districts={districts}
-            places={places}
-            quality={quality}
-            reducedMotion={reducedMotion}
-            onReady={ready}
-            onFail={fail}
-          />
+          {/* The canvas reads the query string; the boundary keeps that from taking the pages out of static rendering. */}
+          <Suspense fallback={null}>
+            <WorldCanvas
+              districts={districts}
+              places={places}
+              quality={quality}
+              reducedMotion={reducedMotion}
+              onReady={ready}
+              onFail={fail}
+            />
+          </Suspense>
         </WorldBoundary>
       ) : null}
     </>

@@ -141,3 +141,56 @@ test('without JavaScript on a phone, the first index link clears the name and th
 })
 
 type Box = { x: number; y: number; width: number; height: number }
+
+/** The canvas's wrapper, which reports what the camera rig is doing. */
+const rig = (page: Page) => page.locator('[data-rig-mode]')
+
+test('hammering next on the tour ends on the place the URL names', async ({ page }) => {
+  // Review Focus 3
+  await page.goto('/places/home')
+  await expect(page.locator('canvas')).toBeVisible({ timeout: 15000 })
+  for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowRight')
+  await expect(page).toHaveURL('/places/ruckus')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Ruckus')
+  // The camera lands on the place the URL names, not on one it was sent to on the way.
+  await expect(rig(page)).toHaveAttribute('data-rig-mode', 'focus', { timeout: 10000 })
+  await expect(rig(page)).toHaveAttribute('data-rig-target', 'ruckus')
+})
+
+test.describe('on a wide screen, at a place', () => {
+  test.skip(({ isMobile }) => isMobile, 'the panel is a bottom sheet on a phone')
+
+  test('the open view takes the pointer, and the panel scrolls under the wheel without moving the camera', async ({ page }) => {
+    await page.goto('/places/beacon')
+    await expect(page.locator('canvas')).toBeVisible({ timeout: 15000 })
+    await expect(rig(page)).toHaveAttribute('data-rig-mode', 'focus', { timeout: 10000 })
+    const { width, height } = page.viewportSize()!
+    const hit = await page.evaluate(
+      ([x, y]) => document.elementFromPoint(x, y)?.tagName ?? null,
+      [Math.round(width * 0.3), Math.round(height * 0.5)],
+    )
+    expect(hit).toBe('CANVAS')
+
+    const body = page.locator('article [tabindex="0"]')
+    expect(await body.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true)
+    const box = (await body.boundingBox())!
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await page.mouse.wheel(0, 400)
+    await expect.poll(() => body.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+    await page.waitForTimeout(500)
+    await expect(page).toHaveURL('/places/beacon')
+    await expect(rig(page)).toHaveAttribute('data-rig-mode', 'focus')
+  })
+
+  test('scrolling out over the planet returns to it', async ({ page }) => {
+    await page.goto('/places/beacon')
+    await expect(page.locator('canvas')).toBeVisible({ timeout: 15000 })
+    await expect(rig(page)).toHaveAttribute('data-rig-mode', 'focus', { timeout: 10000 })
+    const { width, height } = page.viewportSize()!
+    await page.mouse.move(width * 0.3, height * 0.5)
+    await page.mouse.wheel(0, 200)
+    await expect(page).toHaveURL('/')
+    await expect(rig(page)).toHaveAttribute('data-rig-mode', 'orbit', { timeout: 10000 })
+    await expect(rig(page)).toHaveAttribute('data-rig-target', '')
+  })
+})
