@@ -214,8 +214,12 @@ export function LabelProjector({ places, districts, placeId, rig, quality }: Lab
     }
     if (band) spreadNearby(placeRecords, band)
 
-    const landmarks = tier === 'district' ? landmarkBoxes(placeRecords as Array<{ top: Vector3; ground: Vector3 }>, camera.position, (v) => project(v, camera, view, { x: 0, y: 0 })) : []
-    const { links } = layoutTags(items, { view, covers, landmarks, focus })
+    const toScreen = (v: Vector3) => project(v, camera, view, { x: 0, y: 0 })
+    const landmarks = tier === 'district' ? landmarkBoxes(placeRecords as Array<{ top: Vector3; ground: Vector3 }>, camera.position, toScreen) : []
+    // At a place, the landmark the visitor came to see: no neighbour's tag may stand over it.
+    const here = placeId !== null && mode !== 'orbit' ? placeRecords.find((r) => r.placeId === placeId) : undefined
+    const focused = here ? (landmarkBoxes([here as { top: Vector3; ground: Vector3 }], camera.position, toScreen)[0] ?? null) : null
+    const { links } = layoutTags(items, { view, covers, landmarks, focus, focused })
 
     for (const r of records) if (r.el) writeLabel(r.el, r.item, r.written)
     const landmark = labelsLandmark(links)

@@ -349,6 +349,29 @@ describe('laying out the tags', () => {
     expect(c.flipX).toBe(false)
   })
 
+  it('keeps a neighbouring place’s tag off the landmark the visitor has come to see (item 11)', () => {
+    // At a place: the focused landmark stands just right of a neighbour's pin, where its tag would run.
+    const focused = { left: 760, top: 380, right: 1000, bottom: 640 }
+    const neighbour = item('budget', 'place', 700, 520)
+    layoutTags([neighbour], context({ focused }))
+    // It turns to a free side and stays clear of the landmark.
+    expect(neighbour.tagless).toBe(false)
+    expect(overlapsRect(tagRect(neighbour), focused)).toBe(false)
+    // Hemmed in by the landmark on every side it could take, it shows only its pin.
+    const around = { left: 400, top: 300, right: 1000, bottom: 700 }
+    const hemmed = item('hemmed', 'place', 700, 520)
+    layoutTags([hemmed], context({ focused: around }))
+    expect(hemmed.tagless).toBe(true)
+    // Unless the visitor holds it: then it shows wherever it must.
+    const held = item('held', 'place', 700, 520, { held: true })
+    layoutTags([held], context({ focused: around }))
+    expect(held.tagless).toBe(false)
+    // Away from a place there is no focused landmark, and nothing changes.
+    const free = item('free', 'place', 700, 520)
+    layoutTags([free], context())
+    expect(free).toMatchObject({ tagless: false, flipX: false, flipY: false })
+  })
+
   it('keeps every tag out of what covers the map, and a district’s also off the landmarks and the place pins', () => {
     const header = { left: 0, top: 0, right: 1440, bottom: 200 }
     const p = item('p', 'place', 700, 240)

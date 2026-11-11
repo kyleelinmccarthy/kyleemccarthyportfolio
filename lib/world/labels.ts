@@ -331,12 +331,18 @@ export interface TagItem {
   tagless: boolean
 }
 
-/** What the tags are laid out in: the screen, what covers the map, the landmarks on it, and the middle of the view. */
+/**
+ * What the tags are laid out in: the screen, what covers the map, the
+ * landmarks on it, the middle of the view, and at a place the box of the
+ * landmark the visitor has come to see (`focused`), which no neighbouring
+ * place's tag may stand over.
+ */
 export interface TagContext {
   view: TagSize
   covers: ScreenRect[]
   landmarks: ScreenRect[]
   focus: ScreenPoint
+  focused?: ScreenRect | null
 }
 
 /** A place's pin with the ring round it, as a square on the screen, in pixels. */
@@ -367,6 +373,9 @@ const isPlaced = (i: TagItem) => i.on && (i.form === 'place' || i.form === 'dist
  *   demand and claim none.
  * - A district's tag that still stands (or runs its line) over a landmark or
  *   another pin collapses to its pin (R33), unless it is held.
+ * - At a place, a neighbouring place's tag keeps off the landmark the visitor
+ *   came to see (`focused`): it turns to a free side, or gives way to its pin
+ *   if none is clear, unless it is held.
  *
  * Returns how many links show (places, districts, neighbours, a dot while
  * held; never a constellation name), for the labels' landmark role.
@@ -391,10 +400,12 @@ export function layoutTags(items: TagItem[], ctx: TagContext): { links: number }
   placed.sort((a, b) => rank(a) - rank(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
 
   const kept: ScreenRect[] = []
+  const focused = ctx.focused ?? null
   for (const i of placed) {
     const district = i.form === 'district'
+    const neighbour = i.form === 'place' && focused !== null
     const others = pins.filter((p) => p.item !== i).map((p) => p.box)
-    const keepOut = district ? [...ctx.covers, ...ctx.landmarks, ...others] : ctx.covers
+    const keepOut = district ? [...ctx.covers, ...ctx.landmarks, ...others] : neighbour ? [...ctx.covers, focused] : ctx.covers
     const p = placeTag(i.at, i.size, district ? 'district' : 'place', ctx.view, keepOut, kept, district ? DISTRICT_RISES : undefined)
     i.shift = p.shift
     i.rise = p.rise
@@ -405,7 +416,8 @@ export function layoutTags(items: TagItem[], ctx: TagContext): { links: number }
     const claim = [p.rect, p.stem]
     const crowded = !i.held && kept.some((r) => claim.some((c) => overlaps(r, c)))
     const overLandmark = district && !i.held && claim.some((c) => tagOverLandmark(c, ctx.landmarks) || others.some((r) => overlaps(r, c)))
-    i.tagless = crowded || overLandmark
+    const overFocused = neighbour && !i.held && claim.some((c) => tagOverLandmark(c, [focused]))
+    i.tagless = crowded || overLandmark || overFocused
     if (!i.tagless) kept.push(...claim)
   }
   return { links }
