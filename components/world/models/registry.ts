@@ -9,11 +9,18 @@ export interface ModelProps {
 }
 
 /**
+ * A landmark's component. `shadow` sizes the soft contact shadow `Places`
+ * draws under it, in model units (the footprint's by default); `false` draws
+ * none, for a landmark that floats or casts its own.
+ */
+export type LandmarkComponent = ComponentType<ModelProps> & { shadow?: number | false }
+
+/**
  * Model key → the component that draws that landmark, in model units: standing
  * on y = 0, facing +Z (south), about `place.height` tall. Every key draws the
  * generic building until its own landmark is built.
  */
-export const MODELS: Record<ModelKey, ComponentType<ModelProps>> = {
+export const MODELS: Record<ModelKey, LandmarkComponent> = {
   generic: GenericModel,
   lighthouse: GenericModel,
   towers: GenericModel,
@@ -37,6 +44,6 @@ export const MODELS: Record<ModelKey, ComponentType<ModelProps>> = {
 }
 
 /** The component for a model key, or the generic building for a key with none. */
-export function modelFor(key: ModelKey): ComponentType<ModelProps> {
+export function modelFor(key: ModelKey): LandmarkComponent {
   return Object.hasOwn(MODELS, key) ? MODELS[key] : MODELS.generic
 }

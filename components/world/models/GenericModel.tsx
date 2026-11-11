@@ -184,3 +184,6 @@ export function GenericModel({ place, district }: ModelProps) {
     </group>
   )
 }
+
+/** Its shadow reaches a little past the plinth's corners. */
+GenericModel.shadow = 1.0

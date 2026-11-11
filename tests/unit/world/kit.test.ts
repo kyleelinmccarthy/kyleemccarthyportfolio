@@ -6,7 +6,16 @@ import { districts } from '@/content/world'
 import {
   BEVEL,
   FOOTPRINT,
+  GLASS,
+  PAINT,
+  SHADOW,
   chamferedBox,
+  glassNight,
+  paintColour,
+  paneCoords,
+  shadowDisc,
+  shadowFalloff,
+  shadowStrength,
   OUTLINE,
   SharedCache,
   blend,
@@ -100,6 +109,90 @@ describe('the footprint rule', () => {
     // An outline may stand a line's width proud of the limits.
     expect(withinFootprint(new Vector3(0, -0.01, 1.31))).toBe(true)
     expect(withinFootprint(new Vector3(0, 2.61, 0))).toBe(true)
+  })
+})
+
+describe('painted surfaces', () => {
+  it('are a little deeper and cooler at the ground and a little lighter toward the top', () => {
+    const wall: Vec3 = [0.6, 0.5, 0.4]
+    const ground = paintColour(wall, 0)
+    const top = paintColour(wall, PAINT.span)
+    // Deeper at the ground, and cooler: blue keeps more of itself than red.
+    expect(ground[0]).toBeLessThan(wall[0])
+    expect(ground[2] / wall[2]).toBeGreaterThan(ground[0] / wall[0])
+    for (let i = 0; i < 3; i++) expect(top[i]).toBeGreaterThan(wall[i])
+    // Subtle: under a tenth end to end.
+    for (let i = 0; i < 3; i++) expect((top[i] - ground[i]) / wall[i]).toBeLessThan(0.1)
+    for (let i = 0; i < 3; i++) expect((top[i] - ground[i]) / wall[i]).toBeGreaterThan(0.04)
+  })
+
+  it('never take a colour past white, so never into the bloom, and hold for any height', () => {
+    for (const h of [-5, 0, 1, PAINT.span, 99, NaN]) {
+      for (const c of paintColour([1, 1, 1], h)) expect(c).toBeLessThanOrEqual(1)
+      for (const c of paintColour([0.2, 0.3, 0.9], h)) expect(Number.isFinite(c)).toBe(true)
+    }
+    // Rising steadily with height.
+    const reds = [0, 0.5, 1, 1.5, 2].map((h) => paintColour([0.5, 0.5, 0.5], h)[0])
+    expect([...reds].sort((a, b) => a - b)).toEqual(reds)
+  })
+})
+
+describe('window glass', () => {
+  it('is day glass by day, the lit glow at night, and part way at dusk', () => {
+    expect(glassNight(1)).toBe(0)
+    expect(glassNight(2.3)).toBe(1)
+    const dusk = glassNight(1.5)
+    expect(dusk).toBeGreaterThan(0.2)
+    expect(dusk).toBeLessThan(0.8)
+    expect(glassNight(NaN)).toBe(0)
+    expect(GLASS.dayGlow).toBeLessThan(GLASS.nightGlow)
+  })
+
+  it('knows where each vertex sits across its pane, from corner to corner', () => {
+    const coords = paneCoords(new Float32Array([-0.1, -0.15, 0, 0.1, 0.15, 0.02, 0, 0, 0]), [0.2, 0.3])
+    expect(Array.from(coords)).toEqual([-1, -1, 1, 1, 0, 0])
+    expect(Array.from(paneCoords(new Float32Array([0.5, 0.5, 0]), [0, 0]))).toEqual([0, 0])
+  })
+})
+
+describe('the contact shadow', () => {
+  it('is solid in the middle and fades to nothing at its edge, with no hard rim', () => {
+    expect(shadowFalloff(0)).toBe(1)
+    expect(shadowFalloff(SHADOW.inner)).toBe(1)
+    expect(shadowFalloff(1)).toBe(0)
+    expect(shadowFalloff(1.5)).toBe(0)
+    expect(shadowFalloff(NaN)).toBe(0)
+    // Near the edge it is already faint: no visible ring.
+    expect(shadowFalloff(0.95)).toBeLessThan(0.02)
+    const steps = [0.3, 0.5, 0.7, 0.9].map(shadowFalloff)
+    expect([...steps].sort((a, b) => b - a)).toEqual(steps)
+  })
+
+  it('is strong in the sun and almost gone at night', () => {
+    expect(shadowStrength(1)).toBe(SHADOW.day)
+    expect(shadowStrength(0)).toBe(SHADOW.night)
+    expect(shadowStrength(1.1)).toBe(SHADOW.day)
+    expect(shadowStrength(NaN)).toBe(SHADOW.night)
+    expect(SHADOW.night).toBeLessThan(0.15)
+    expect(SHADOW.radius).toBeLessThanOrEqual(FOOTPRINT.radius)
+  })
+
+  it('lies on the curved ground: lifted a hair at the middle, dropping toward its edge, facing up', () => {
+    const disc = shadowDisc(1, 4, 11.4)
+    const ys = (i: number) => disc.positions[i * 3 + 1]
+    const centre = 2 * 5 + 2
+    expect(ys(centre)).toBeCloseTo(SHADOW.lift)
+    // The middle of an edge has dropped by r²/2R.
+    expect(ys(2)).toBeCloseTo(SHADOW.lift - 1 / (2 * 11.4))
+    for (let t = 0; t < disc.index.length; t += 3) {
+      const p = [0, 1, 2].map((k) => new Vector3().fromArray(disc.positions, disc.index[t + k] * 3))
+      const n = p[1].clone().sub(p[0]).cross(p[2].clone().sub(p[0]))
+      expect(n.y).toBeGreaterThan(0)
+    }
+    for (const u of disc.uvs) {
+      expect(u).toBeGreaterThanOrEqual(0)
+      expect(u).toBeLessThanOrEqual(1)
+    }
   })
 })
 
@@ -494,5 +587,38 @@ describe('batching a landmark', () => {
     batch.undo()
     expect([a, b, c, shell].every((m) => m.visible)).toBe(true)
     expect(root.children).not.toContain(merged)
+  })
+
+  it('gives every kit vertex its height in the landmark, for the painted gradient, moving parts included', () => {
+    const material = new MeshBasicMaterial()
+    const root = new Group()
+    root.scale.setScalar(0.088)
+    const high = part(material, 0)
+    high.position.y = 1.5
+    const moving = new Group()
+    moving.userData.moving = true
+    moving.position.y = 2
+    const swinging = part(material, 0)
+    moving.add(swinging)
+    root.add(high, moving)
+    const shared = swinging.geometry
+
+    const batch = batchStatic(root)
+    const merged = batch.meshes[0].geometry
+    const heights = merged.getAttribute('aHeight')
+    const ys = merged.getAttribute('position')
+    expect(heights.count).toBe(ys.count)
+    for (let i = 0; i < ys.count; i++) expect(heights.getX(i)).toBeCloseTo(ys.getY(i))
+    expect(Math.min(...Array.from(heights.array as Float32Array))).toBeCloseTo(1.4)
+    // The moving part stays live, on its own copy that knows it stands about 2 up.
+    expect(swinging.geometry).not.toBe(shared)
+    const lifted = Array.from(swinging.geometry.getAttribute('aHeight').array as Float32Array)
+    expect(Math.min(...lifted)).toBeCloseTo(1.9)
+    expect(Math.max(...lifted)).toBeCloseTo(2.1)
+    // Every merged geometry also carries pane coordinates, so glass and other parts merge alike.
+    expect(merged.getAttribute('aPane').itemSize).toBe(2)
+
+    batch.undo()
+    expect(swinging.geometry).toBe(shared)
   })
 })

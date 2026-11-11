@@ -65,6 +65,113 @@ export function roundSides(radius: number): number {
   return Math.min(40, Math.max(12, Math.round(12 + r * 40)))
 }
 
+/* ───────────── painted surfaces, glass and the contact shadow ───────────── */
+
+/** Hermite step from 0 at `a` to 1 at `b`, as GLSL's `smoothstep` with `a` < `b`. */
+function smoothstep(a: number, b: number, x: number): number {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)))
+  return t * t * (3 - 2 * t)
+}
+
+/**
+ * The painted height gradient on kit surfaces: at the ground a colour is
+ * multiplied by `low` (a little deeper and cooler), and over `span` model units
+ * it rises to being lifted `high` of the way to white. About 7 percent end to
+ * end, and never brighter than white, so it never feeds the bloom.
+ */
+export const PAINT = { low: [0.94, 0.95, 0.985] as Vec3, high: 0.035, span: 2.2 } as const
+
+/** A colour (linear, 0..1) as the painted gradient leaves it at `height` model units above the ground. */
+export function paintColour(rgb: Vec3, height: number): Vec3 {
+  const t = Number.isFinite(height) ? Math.min(1, Math.max(0, height / PAINT.span)) : 0
+  return rgb.map((c, i) => {
+    const low = c * PAINT.low[i]
+    const high = c + (1 - c) * PAINT.high
+    return low + (high - low) * t
+  }) as Vec3
+}
+
+/**
+ * Window glass follows the look's `glow`: by day (1) it is cool glass with
+ * the sky in it, by night (2.3) the warm lit glow, and through dusk (1.5) it is
+ * part way between. `shadeTop` is how much darker the bottom of a pane is than
+ * its top; the highlight band runs corner to corner.
+ */
+export const GLASS = { dayGlow: 1, nightGlow: 2, bottom: 0.8, band: { width: 0.24, offset: 0.25, strength: 0.55 } } as const
+
+/** How far a pane has turned from day glass to lit glow, 0..1, for the look's `glow`. */
+export function glassNight(glow: number): number {
+  return Number.isFinite(glow) ? smoothstep(GLASS.dayGlow, GLASS.nightGlow, glow) : 0
+}
+
+/**
+ * Each vertex's place across a pane `size` [width, height] centred on the
+ * origin, from -1 to 1 on each axis: the glass's own coordinates, which stay
+ * the same when the pane is batched into a landmark.
+ */
+export function paneCoords(positions: Float32Array, [width, height]: [number, number]): Float32Array {
+  const out = new Float32Array((positions.length / 3) * 2)
+  for (let i = 0, j = 0; i < positions.length; i += 3, j += 2) {
+    out[j] = width > 0 ? Math.max(-1, Math.min(1, positions[i] / (width / 2))) : 0
+    out[j + 1] = height > 0 ? Math.max(-1, Math.min(1, positions[i + 1] / (height / 2))) : 0
+  }
+  return out
+}
+
+/**
+ * The soft shadow under every landmark: `radius` by default (model units), lifted
+ * a hair off the ground, solid out to `inner` of its radius and fading to
+ * nothing at the edge. `day` and `night` are how strongly it darkens the
+ * ground at full sun and with none.
+ */
+export const SHADOW = { radius: FOOTPRINT.radius * 0.8, lift: 0.012, inner: 0.25, day: 0.6, night: 0.1, segments: 12 } as const
+
+/** How much of the shadow is there `r` of the way from its middle to its edge: 1 inside `inner`, 0 at the edge and beyond. */
+export function shadowFalloff(r: number): number {
+  if (!Number.isFinite(r)) return 0
+  return 1 - smoothstep(SHADOW.inner, 1, Math.abs(r))
+}
+
+/** How strongly the shadow darkens, from the look's sun strength (`sunK`: 1 by day, 0 at night). */
+export function shadowStrength(sunK: number): number {
+  const k = Number.isFinite(sunK) ? Math.min(1, Math.max(0, sunK)) : 0
+  return SHADOW.night + (SHADOW.day - SHADOW.night) * k
+}
+
+/**
+ * A round, flat shadow disc of `radius`, `segments` across, bent to lie on a
+ * planet `planetRadius` model units round: its edge drops by r²/2R, so it
+ * follows the ground rather than floating off it. Lifted `SHADOW.lift` at the
+ * middle. uv runs 0..1 across it.
+ */
+export function shadowDisc(radius: number, segments: number, planetRadius: number): { positions: Float32Array; uvs: Float32Array; index: Uint32Array } {
+  const n = segments + 1
+  const positions = new Float32Array(n * n * 3)
+  const uvs = new Float32Array(n * n * 2)
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < n; i++) {
+      const u = i / segments
+      const v = j / segments
+      const x = (u * 2 - 1) * radius
+      const z = (1 - v * 2) * radius
+      const k = j * n + i
+      positions.set([x, SHADOW.lift - (x * x + z * z) / (2 * planetRadius), z], k * 3)
+      uvs.set([u, v], k * 2)
+    }
+  }
+  const index = new Uint32Array(segments * segments * 6)
+  let t = 0
+  for (let j = 0; j < segments; j++) {
+    for (let i = 0; i < segments; i++) {
+      const a = j * n + i
+      // Wound to face up (+Y).
+      index.set([a, a + 1, a + n, a + 1, a + n + 1, a + n], t)
+      t += 6
+    }
+  }
+  return { positions, uvs, index }
+}
+
 /* ───────────── sharing geometry ───────────── */
 
 /** Numbers to a tenth of a thousandth, so float noise does not split one shape into two. */

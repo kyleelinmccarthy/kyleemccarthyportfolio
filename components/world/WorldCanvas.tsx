@@ -17,6 +17,7 @@ import { Effects } from './Effects'
 import { LabelProjector } from './LabelProjector'
 import { Lights } from './Lights'
 import { LookDriver } from './LookDriver'
+import { DrawOnResize } from './DrawOnResize'
 import { disposeMaterials } from './materials'
 import { NightSky } from './NightSky'
 import { Places } from './Places'
@@ -165,6 +166,7 @@ export function WorldCanvas({ districts, places, quality: initialQuality, reduce
               onReady()
             }}
           />
+          <DrawOnResize />
           {quality === 'high' ? <FrameWatch onSlow={() => setQuality('low')} /> : null}
           <LookDriver look={look} placeOpen={placeId !== null} reducedMotion={reducedMotion} />
           <CameraRig

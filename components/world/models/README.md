@@ -53,8 +53,13 @@ The kit makes the better result the easy one; these rules keep it that way.
 5. **The front faces +Z**, and the landmark should also read from the sides
    and back: the camera can circle it.
 6. **Stay in the footprint** (1.3 round, 2.6 tall).
-7. **Things that shine use `Lit`**: windows, lamps, screens. Nothing else
-   glows; the bloom is for things that are actually bright.
+7. **Windows are `Glass`** (a `Window` has it already): sky by day, lit at
+   night. **Things that shine use `Lit`**: lamps, signs, screens. Nothing
+   else glows; the bloom is for things that are actually bright.
+8. **Three things come free; do not fight them.** Every landmark stands in a
+   soft contact shadow, every kit surface is painted a little deeper and
+   cooler at the ground and lighter toward the top, and every window pane
+   follows the time of day. Do not paint fake shadows or gradients on top.
 
 ## Which part to reach for
 
@@ -70,8 +75,9 @@ radians), a `color`, and `outline={false}` to drop the line.
 | `Turned({ profile })` | anything round and shaped: vases, pots, bells, domes, finials. `profile` is (distance from the axis, height) pairs from bottom to top, starting and ending on the axis; every corner is softened for you | axis at y = 0 |
 | `Roof({ size, style?, overhang?, courses? })` | pitched roofs over a rectangle `[width, rise, depth]`: `gable` (ridge left–right, the default), `hip`, `shed` (lean-to rising to the back). Gable and shed roofs get tile courses and a ridge cap | middle of the underside (the wall top) |
 | `Extruded({ shape, depth })` | shaped plates: stars, crowns, signs, awnings' scalloped edges, letters. `shape` is an outline in XY; `starOutline` and `roundedRectOutline` make common ones. (Named `shape`, not `outline`, because `outline` is the line switch on every part.) | centre, facing +Z |
-| `Lit({ size })` | a window pane or lamp: warm glass by day, glowing at night. Use `landmark.lit` | centre |
-| `Window({ size: [w, h], frame?, bars?, sill? })` | a framed window with glazing bars and a sill | middle of the opening on the wall's face; stands out toward its +Z |
+| `Glass({ size, day?, lit? })` | a window pane: by day the palette's cool `glass` with the sky in it (darker toward the bottom, one soft diagonal highlight, tinted warm at sunset), warming through dusk into the `lit` glow at night, which blooms | centre |
+| `Lit({ size })` | a lamp, a lit sign or a screen: the same glow day and night, brightening as the light falls. Use `landmark.lit` | centre |
+| `Window({ size: [w, h], frame?, glass?, bars?, sill? })` | a framed `Glass` pane with glazing bars and a sill; `glass` is its night glow | middle of the opening on the wall's face; stands out toward its +Z |
 | `Door({ size: [w, h], color, frame? })` | a panelled door in a frame with a knob and a step | middle of the threshold on the wall's face |
 | `Picture({ src, size: [w, h], lit? })` | a real image on a surface (capsule art, a painting). Shows a neutral plate until it loads, or if it never does. `lit` for a backlit sign | centre, facing +Z |
 
@@ -95,7 +101,7 @@ outside the surface. Where two parts meet, the line shows the seam.
 
 | Parts | How the line is made |
 | --- | --- |
-| `Block`, `Tube`, `Peak`, `Turned`, `Roof`, `Lit` | the part's own geometry pushed out along its normals in the vertex shader (`outlineShellMaterial`). Exactly even, for long, thin, flat or hollow parts too, because every edge is bevelled and the normals are continuous (a `Block` is a chamfered box whose chamfers carry its faces' normals, `chamferedBox`) |
+| `Block`, `Tube`, `Peak`, `Turned`, `Roof`, `Lit`, `Glass` | the part's own geometry pushed out along its normals in the vertex shader (`outlineShellMaterial`). Exactly even, for long, thin, flat or hollow parts too, because every edge is bevelled and the normals are continuous (a `Block` is a chamfered box whose chamfers carry its faces' normals, `chamferedBox`) |
 | `Blob` | a scaled copy, `outlineScale(radius, width)` per axis: a sphere's offset is a bigger sphere |
 | `Extruded` | a second extrusion grown by the line's width: its flat-shaded sides would crack a pushed line |
 | `Picture` | none (it sits on a frame you build) |
@@ -105,6 +111,24 @@ scatter's trees use the same idea).
 
 Use `outline={false}` for tiny details (glazing bars, door panels, hangers)
 and faces set flush into another part: a line on everything turns into noise.
+
+## What every landmark gets for free
+
+- **A contact shadow.** `Places` draws a soft round shadow under every
+  landmark (`ContactShadow`): the ground multiplied toward the look's shade
+  colour, so blue-violet by day and nearly gone at night, solid in the middle
+  and fading to nothing at the edge, bent to follow the planet's curve. It is
+  the footprint's size by default (1.04). A model sets its own radius, or
+  none, with a property on its component: `MyLandmark.shadow = 0.8`, or
+  `MyLandmark.shadow = false` for something that floats.
+- **Painted surfaces.** Every kit surface is a little deeper and cooler at
+  the ground and a little lighter toward the top (about 7 percent from the
+  ground to 2.2 units up, `PAINT`), measured in the landmark's own space, so
+  it reads as painted rather than as flat CG. It never brightens anything past
+  white, so it never feeds the bloom.
+- **Glass that follows the day.** See `Glass` above. Window glass reads as
+  glass by day and as lit windows at night without the landmark doing
+  anything.
 
 ## Motion
 
@@ -134,7 +158,8 @@ on tiny details, and prefer one well-proportioned part over three small ones.
 ## Materials and disposal
 
 The kit's materials are shared (`celMaterial`, `outlineShellMaterial`,
-`outlineMaterial`, `glowMaterial` in `../materials.ts`). Every mesh that uses
+`outlineMaterial`, `glowMaterial`, `glassMaterial`, `contactShadowMaterial` in
+`../materials.ts`). Every mesh that uses
 one passes `dispose={null}`, or react-three-fiber frees the shared material
 under every other landmark when one unmounts. The kit's parts already do.
 Geometry and materials a landmark makes itself, outside the kit, it disposes
@@ -155,8 +180,10 @@ quality (do not set `window.__worldRenderScale`). Then check:
 - [ ] All three levels of detail are there, and the props reward a close look.
 - [ ] Colours are from the palette and the district colour; nothing reads as a
       flat primary.
-- [ ] By day the windows read as warm glass, not as glowing rectangles; at
-      night they glow and catch the bloom, and nothing else does.
+- [ ] By day the windows read as glass with the sky in it, not as coloured
+      rectangles; at dusk they start to warm; at night they glow and catch the
+      bloom, and nothing else does.
+- [ ] It sits in its contact shadow: grounded by day, not floating.
 - [ ] It reads from the sides and back as the camera circles.
 - [ ] It stays in its footprint (no console warning in development), stands
       on the ground, and nothing floats or pokes through.

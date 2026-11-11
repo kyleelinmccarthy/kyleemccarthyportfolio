@@ -23,19 +23,23 @@ import {
 } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { landmark } from '@/content/sky'
+import { MODEL_SCALE } from '@/lib/world/camera'
 import {
   BEVEL,
   OUTLINE,
+  SHADOW,
   SharedCache,
   chamferedBox,
   geometryKey,
   outlineScale,
+  paneCoords,
   prismCorners,
   revolve,
   roofCorners,
   roofCourses,
   roundSides,
   roundedHull,
+  shadowDisc,
   softProfile,
   spinAngle,
   wave,
@@ -46,7 +50,15 @@ import {
   type Vec3,
 } from '@/lib/world/kit'
 import { lookUniforms } from '../lookUniforms'
-import { celMaterial, glowMaterial, outlineMaterial, outlineShellMaterial, pictureMaterial } from '../materials'
+import {
+  celMaterial,
+  contactShadowMaterial,
+  glassMaterial,
+  glowMaterial,
+  outlineMaterial,
+  outlineShellMaterial,
+  pictureMaterial,
+} from '../materials'
 
 /**
  * The modelling kit: the parts every landmark is built from. All sizes and
@@ -327,9 +339,9 @@ export function Blob({ radius, squash = [1, 1, 1], color, at, rot, outline = tru
 }
 
 /**
- * A window pane or a lamp, centred on `at`: drawn in the glow material, so it
- * is warm glass by day and brightens into light, and bloom, as night falls.
- * Use `landmark.lit` for windows.
+ * A lamp, a lit sign or a screen, centred on `at`: drawn in the glow
+ * material, so it shows its colour by day and brightens into light, and
+ * bloom, as night falls. Use `landmark.lit` for lamps. Windows are `Glass`.
  */
 export function Lit({ size, color, at, rot, outline = true }: Solid & { size: Vec3 }) {
   const geometry = useShared(geometryKey('block', size, LIT_BEVEL), () => fromMeshData(chamferedBox(size, LIT_BEVEL)))
@@ -340,6 +352,57 @@ export function Lit({ size, color, at, rot, outline = true }: Solid & { size: Ve
   )
 }
 
+/** A pane's small bevel. */
+const GLASS_BEVEL = 0.01
+
+/**
+ * A window pane, centred on `at`: by day cool glass with the sky and one soft
+ * highlight band in it, warming through dusk into the lit glow at night (as
+ * `Lit`, it blooms then). `day` is the glass colour, `lit` the glow; both come
+ * from the palette. For lamps and signs that should glow, use `Lit`.
+ */
+export function Glass({
+  size,
+  at,
+  rot,
+  day = landmark.glass,
+  lit = landmark.lit,
+  outline = true,
+}: Placed & { size: Vec3; day?: string; lit?: string; outline?: boolean }) {
+  const geometry = useShared(geometryKey('glass', size, GLASS_BEVEL), () => {
+    const g = fromMeshData(chamferedBox(size, GLASS_BEVEL))
+    g.setAttribute('aPane', new BufferAttribute(paneCoords(g.getAttribute('position').array as Float32Array, [size[0], size[1]]), 2))
+    return g
+  })
+  return (
+    <mesh geometry={geometry} material={glassMaterial(day, landmark.offWhite, lit)} position={at} rotation={rot} userData={BATCH} dispose={null}>
+      {outline && <mesh geometry={geometry} material={outlineShellMaterial(OUTLINE.part)} userData={BATCH} dispose={null} />}
+    </mesh>
+  )
+}
+
+/** The planet's radius in model units, which the contact shadow bends to follow. */
+const PLANET_RADIUS = 1 / MODEL_SCALE
+
+/**
+ * The soft shadow a landmark casts on the ground under it, `radius` model
+ * units round (the footprint's by default): blue-violet by day, nearly gone at
+ * night, fading to nothing at its edge. `Places` draws one under every
+ * landmark; a model sets its own size, or none, with its `shadow` property
+ * (see `LandmarkComponent` in registry.ts).
+ */
+export function ContactShadow({ radius = SHADOW.radius }: { radius?: number }) {
+  const geometry = useShared(geometryKey('shadow', radius), () => {
+    const disc = shadowDisc(radius, SHADOW.segments, PLANET_RADIUS)
+    const g = new BufferGeometry()
+    g.setAttribute('position', new BufferAttribute(disc.positions, 3))
+    g.setAttribute('uv', new BufferAttribute(disc.uvs, 2))
+    g.setIndex(new BufferAttribute(disc.index, 1))
+    return g
+  })
+  return <mesh geometry={geometry} material={contactShadowMaterial()} renderOrder={1} dispose={null} />
+}
+
 /* ───────────── composites ───────────── */
 
 /** How a window is put together, in model units. */
@@ -347,8 +410,9 @@ const WINDOW = { border: 0.032, frameDepth: 0.05, pane: 0.02, bar: 0.022, sill: 
 
 /**
  * A framed window set on a wall: `at` is the middle of the opening on the
- * wall's surface and the window stands out toward its +Z. A frame, a lit pane,
- * glazing bars (`bars`: a cross, or none) and a sill.
+ * wall's surface and the window stands out toward its +Z. A frame, a pane of
+ * `Glass` (sky by day, lit at night; `glass` is its night glow), glazing bars
+ * (`bars`: a cross, or none) and a sill.
  */
 export function Window({
   size: [w, h],
@@ -364,7 +428,7 @@ export function Window({
   return (
     <group position={at} rotation={rot}>
       <Block size={[w + 2 * border, h + 2 * border, frameDepth]} at={[0, 0, frameDepth / 2 - 0.01]} color={frame} bevel={0.014} />
-      <Lit size={[w, h, pane]} at={[0, 0, front]} color={glass} />
+      <Glass size={[w, h, pane]} at={[0, 0, front]} lit={glass} />
       {bars && (
         <>
           <Block size={[bar, h, pane]} at={[0, 0, front + pane / 2]} color={frame} bevel={0.008} outline={false} />
@@ -567,28 +631,62 @@ function baked(geometry: BufferGeometry, matrix: Matrix4): BufferGeometry {
   const count = geometry.getAttribute('position').count
   out.setAttribute('position', geometry.getAttribute('position').clone())
   out.setAttribute('normal', geometry.getAttribute('normal').clone())
+  // Every merged geometry has the same attributes, or they cannot be merged.
   const bevel = geometry.getAttribute('aBevel')
   out.setAttribute('aBevel', bevel ? bevel.clone() : new BufferAttribute(new Float32Array(count), 1))
+  const pane = geometry.getAttribute('aPane')
+  out.setAttribute('aPane', pane ? pane.clone() : new BufferAttribute(new Float32Array(count * 2), 2))
   // Everything indexed, so shared vertices stay shared once merged.
   out.setIndex(geometry.index ? geometry.index.clone() : Array.from({ length: count }, (_, i) => i))
   out.applyMatrix4(matrix)
+  out.setAttribute('aHeight', heights(out))
   return out
+}
+
+/** Each vertex's height in the landmark's space, for the painted gradient: the y of positions already in that space. */
+function heights(geometry: BufferGeometry): BufferAttribute {
+  const position = geometry.getAttribute('position')
+  const out = new Float32Array(position.count)
+  for (let i = 0; i < position.count; i++) out[i] = position.getY(i)
+  return new BufferAttribute(out, 1)
+}
+
+/** A moving part's own copy of its geometry, with its heights in the landmark's space where it stands now. */
+function withHeights(geometry: BufferGeometry, matrix: Matrix4): BufferGeometry {
+  const copy = geometry.clone()
+  const placed = geometry.clone().applyMatrix4(matrix)
+  copy.setAttribute('aHeight', heights(placed))
+  placed.dispose()
+  return copy
 }
 
 /**
  * Merges the still kit meshes under `root` into one mesh per material, in
  * `root`'s own space, and hides the originals: a landmark of a hundred parts
  * and their outlines draws in about a dozen calls. Moving groups and anything
- * not flagged as a kit part (a picture) are left as they are. `undo` shows the
- * originals again and frees the merged geometry.
+ * not flagged as a kit part (a picture) are left as they are. Every kit vertex
+ * gets its height in the landmark (`aHeight`) for the painted gradient, moving
+ * parts included. `undo` shows the originals again and frees what it made.
  */
 export function batchStatic(root: Object3D): { meshes: Mesh[]; undo(): void } {
   root.updateWorldMatrix(true, true)
   const toRoot = root.matrixWorld.clone().invert()
   const byMaterial = new Map<Material, BufferGeometry[]>()
   const hidden: Mesh[] = []
+  // Moving parts stay as they are, but take their height in the landmark for the painted gradient.
+  const lifted: Array<{ mesh: Mesh; original: BufferGeometry }> = []
+  const lift = (object: Object3D) =>
+    object.traverse((child) => {
+      const mesh = child as Mesh
+      if (!mesh.isMesh || !mesh.userData.batch) return
+      lifted.push({ mesh, original: mesh.geometry })
+      mesh.geometry = withHeights(mesh.geometry, new Matrix4().multiplyMatrices(toRoot, mesh.matrixWorld))
+    })
   const visit = (object: Object3D) => {
-    if (object.userData.moving) return
+    if (object.userData.moving) {
+      lift(object)
+      return
+    }
     const mesh = object as Mesh
     if (mesh.isMesh && mesh.userData.batch && mesh.visible && !Array.isArray(mesh.material)) {
       const material = mesh.material as Material
@@ -620,6 +718,10 @@ export function batchStatic(root: Object3D): { meshes: Mesh[]; undo(): void } {
         mesh.geometry.dispose()
       }
       for (const mesh of hidden) mesh.visible = true
+      for (const { mesh, original } of lifted) {
+        mesh.geometry.dispose()
+        mesh.geometry = original
+      }
     },
   }
 }

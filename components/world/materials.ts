@@ -1,6 +1,18 @@
-import { BackSide, DataTexture, MeshBasicMaterial, MeshToonMaterial, NearestFilter, RedFormat } from 'three'
+import {
+  BackSide,
+  Color,
+  CustomBlending,
+  DataTexture,
+  MeshBasicMaterial,
+  MeshToonMaterial,
+  NearestFilter,
+  RedFormat,
+  SrcColorFactor,
+  ZeroFactor,
+} from 'three'
 import type { Material, Texture, WebGLProgramParametersWithUniforms } from 'three'
 import { terrain } from '@/content/sky'
+import { GLASS, PAINT, SHADOW } from '@/lib/world/kit'
 import { lookUniforms } from './lookUniforms'
 
 /**
@@ -55,9 +67,23 @@ diffuseColor.rgb *= mix(vec3(1.0), vec3(1.07, 1.06, 0.94), smoothstep(0.52, 0.56
  * surface past white, so the bloom is left to things that really shine.
  */
 const EDGE_LIFT = 0.42
-const EDGE_VERTEX_PARS = 'attribute float aBevel;\nvarying float vBevel;\n#include <common>'
-const EDGE_VERTEX = '#include <begin_vertex>\nvBevel = aBevel;'
-const EDGE_FRAGMENT_PARS = 'varying float vBevel;\nuniform vec3 uEdge;\n'
+const EDGE_VERTEX_PARS = 'attribute float aBevel;\nattribute float aHeight;\nvarying float vBevel;\nvarying float vHeight;\n#include <common>'
+const EDGE_VERTEX = '#include <begin_vertex>\nvBevel = aBevel;\nvHeight = aHeight;'
+const EDGE_FRAGMENT_PARS = 'varying float vBevel;\nvarying float vHeight;\nuniform vec3 uEdge;\n'
+
+/** A number as a GLSL float literal. */
+const glsl = (n: number) => n.toFixed(4)
+
+/*
+ * The kit's painted surfaces: a slight gradient with height in the landmark's
+ * own space (`aHeight`, written when a landmark is batched), a little deeper
+ * and cooler at the ground and a little lighter toward the top, as
+ * `paintColour` in lib/world/kit.ts. It works on the paint before the light, and
+ * only ever multiplies down or lifts toward white, so nothing passes white.
+ */
+const PAINT_FRAGMENT = `#include <color_fragment>
+float paintT = clamp(vHeight / ${glsl(PAINT.span)}, 0.0, 1.0);
+diffuseColor.rgb = mix(diffuseColor.rgb * vec3(${PAINT.low.map(glsl).join(', ')}), mix(diffuseColor.rgb, vec3(1.0), ${glsl(PAINT.high)}), paintT);`
 const EDGE_FRAGMENT = `#if NUM_DIR_LIGHTS > 0
 float edgeFacing = smoothstep(0.05, 0.55, dot(normalize(normal), directionalLights[0].direction));
 outgoingLight = mix(outgoingLight, max(outgoingLight, uEdge), clamp(vBevel, 0.0, 1.0) * edgeFacing * ${EDGE_LIFT.toFixed(2)});
@@ -70,6 +96,8 @@ export type CelVariant = 'default' | 'land' | 'kit'
 const celCache = new Map<string, MeshToonMaterial>()
 const glowCache = new Map<string, MeshBasicMaterial>()
 const shellCache = new Map<number, MeshBasicMaterial>()
+const glassCache = new Map<string, MeshBasicMaterial>()
+let shadow: MeshBasicMaterial | null = null
 
 /** A new cel material, owned by whoever asked for it. */
 function makeCel(opts: { color?: string; vertexColors?: boolean; map?: Texture }, variant: CelVariant): MeshToonMaterial {
@@ -96,6 +124,7 @@ function makeCel(opts: { color?: string; vertexColors?: boolean; map?: Texture }
         .replace('#include <begin_vertex>', EDGE_VERTEX)
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', `${EDGE_FRAGMENT_PARS}#include <common>`)
+        .replace('#include <color_fragment>', PAINT_FRAGMENT)
         .replace('#include <opaque_fragment>', `${EDGE_FRAGMENT}#include <opaque_fragment>`)
     }
   }
@@ -181,16 +210,115 @@ export function glowMaterial(color: string): MeshBasicMaterial {
   return material
 }
 
+/*
+ * Window glass. By day a pane is cool glass with the sky in it: the palette's
+ * glass colour, darker toward the bottom, one soft highlight band from corner
+ * to corner, all tinted by the look's lit colour (so it warms at sunset). As
+ * the look's `glow` rises through dusk it turns into the warm lit glow, which
+ * at night is brighter than white and blooms. By day nothing passes white.
+ * `aPane` is each vertex's place across its pane, -1..1 (`paneCoords`).
+ */
+const GLASS_VERTEX_PARS = 'attribute vec2 aPane;\nvarying vec2 vPane;\n#include <common>'
+const GLASS_VERTEX = '#include <begin_vertex>\nvPane = aPane;'
+const GLASS_FRAGMENT_PARS = 'uniform float uGlow;\nuniform vec3 uTint, uDay, uShine, uLit;\nvarying vec2 vPane;\n'
+const GLASS_FRAGMENT = `#include <color_fragment>
+float night = smoothstep(${glsl(GLASS.dayGlow)}, ${glsl(GLASS.nightGlow)}, uGlow);
+vec3 sky = uDay * mix(${glsl(GLASS.bottom)}, 1.0, clamp(vPane.y * 0.5 + 0.5, 0.0, 1.0));
+float band = 1.0 - smoothstep(0.0, ${glsl(GLASS.band.width)}, abs(vPane.x + vPane.y * 0.8 - ${glsl(GLASS.band.offset)}));
+sky = min(mix(sky, uShine, band * ${glsl(GLASS.band.strength)}) * uTint, vec3(1.0));
+diffuseColor.rgb = mix(sky, uLit * uGlow, night);`
+
+/**
+ * The material for window glass (see above): `day` is the glass colour by
+ * day, `shine` its highlight, `lit` the glow it turns to at night. One per
+ * set of colours, shared like `celMaterial`.
+ */
+export function glassMaterial(day: string, shine: string, lit: string): MeshBasicMaterial {
+  const key = `${day}|${shine}|${lit}`
+  const cached = glassCache.get(key)
+  if (cached) return cached
+
+  const material = new MeshBasicMaterial({ color: '#FFFFFF' })
+  const uniforms = { uDay: { value: new Color(day) }, uShine: { value: new Color(shine) }, uLit: { value: new Color(lit) } }
+  material.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms) => {
+    Object.assign(shader.uniforms, uniforms, { uGlow: lookUniforms.numbers.glow, uTint: lookUniforms.colors.lit })
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', GLASS_VERTEX_PARS)
+      .replace('#include <begin_vertex>', GLASS_VERTEX)
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `${GLASS_FRAGMENT_PARS}#include <common>`)
+      .replace('#include <color_fragment>', GLASS_FRAGMENT)
+  }
+  material.customProgramCacheKey = () => 'glass'
+  glassCache.set(key, material)
+  return material
+}
+
+/*
+ * The contact shadow under a landmark: it multiplies the ground by a tint
+ * that takes it from lit to shaded (the look's `shade` over its `lit`, so blue
+ * by day and violet at sunset), most in the middle and fading to nothing at the
+ * edge (`shadowFalloff`), and only faintly at night (`shadowStrength`). It can
+ * only darken, so it never feeds the bloom. The division is guarded so a black
+ * channel can never make it Inf or NaN.
+ */
+const SHADOW_VERTEX_PARS = 'varying vec2 vShadowUv;\n#include <common>'
+const SHADOW_VERTEX = '#include <begin_vertex>\nvShadowUv = uv;'
+const SHADOW_FRAGMENT_PARS = 'uniform vec3 uShade, uLitColour;\nuniform float uSunK;\nvarying vec2 vShadowUv;\n'
+const SHADOW_FRAGMENT = `#include <color_fragment>
+float shadowR = length(vShadowUv * 2.0 - 1.0);
+float shadowA = 1.0 - smoothstep(${glsl(SHADOW.inner)}, 1.0, shadowR);
+float shadowK = mix(${glsl(SHADOW.night)}, ${glsl(SHADOW.day)}, clamp(uSunK, 0.0, 1.0));
+vec3 shadowTint = clamp(uShade / max(uLitColour, vec3(0.001)), 0.0, 1.0);
+diffuseColor = vec4(mix(vec3(1.0), shadowTint, shadowA * shadowK), 1.0);`
+
+/**
+ * The one contact-shadow material: drawn after the opaque world, multiplied
+ * onto what is beneath it, never writing depth, pulled a little toward the
+ * camera so it never fights the ground. Shared like `celMaterial`.
+ */
+export function contactShadowMaterial(): MeshBasicMaterial {
+  if (shadow) return shadow
+  const material = new MeshBasicMaterial({
+    color: '#FFFFFF',
+    transparent: true,
+    depthWrite: false,
+    blending: CustomBlending,
+    blendSrc: ZeroFactor,
+    blendDst: SrcColorFactor,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -4,
+  })
+  material.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms) => {
+    shader.uniforms.uShade = lookUniforms.colors.shade
+    shader.uniforms.uLitColour = lookUniforms.colors.lit
+    shader.uniforms.uSunK = lookUniforms.numbers.sunK
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', SHADOW_VERTEX_PARS)
+      .replace('#include <begin_vertex>', SHADOW_VERTEX)
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `${SHADOW_FRAGMENT_PARS}#include <common>`)
+      .replace('#include <color_fragment>', SHADOW_FRAGMENT)
+  }
+  material.customProgramCacheKey = () => 'contact-shadow'
+  shadow = material
+  return material
+}
+
 /**
  * Frees every shared material's GPU resources and empties the caches. For when
  * the world goes away; materials still held elsewhere would simply be
  * uploaded again on their next use.
  */
 export function disposeMaterials(): void {
-  const all: Material[] = [...celCache.values(), ...glowCache.values(), ...shellCache.values(), outlineMaterial]
+  const all: Material[] = [...celCache.values(), ...glowCache.values(), ...shellCache.values(), ...glassCache.values(), outlineMaterial]
+  if (shadow) all.push(shadow)
   for (const material of all) material.dispose()
   celCache.clear()
   glowCache.clear()
   shellCache.clear()
+  glassCache.clear()
+  shadow = null
   gradient.dispose()
 }
