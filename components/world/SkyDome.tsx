@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { BackSide, ShaderMaterial, SphereGeometry, Vector2, Vector4 } from 'three'
+import { BackSide, Color, ShaderMaterial, SphereGeometry, Vector2, Vector4 } from 'three'
+import { celestial } from '@/content/sky'
 import { lookUniforms } from './lookUniforms'
 
 const vertexShader = 'void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }'
@@ -13,12 +14,13 @@ const vertexShader = 'void main() { gl_Position = projectionMatrix * modelViewMa
  * than a reversed `smoothstep(b, a, x)` (also undefined), and the tiny offset
  * that keeps `atan(0, 0)` off the sun's centre. Without them one NaN pixel is
  * smeared across the screen by the bloom blur and the sky goes black.
- * The one addition is `colorspace_fragment`: a no-op into the bloom pass's
+ * The additions are `colorspace_fragment` (a no-op into the bloom pass's
  * linear target, and the sRGB conversion when drawing straight to the screen
- * at low quality.
+ * at low quality) and the disc, halo and streak colours coming in as uniforms
+ * from the `celestial` palette rather than written in.
  */
 const fragmentShader = /* glsl */ `
-  uniform vec2 uRes, uSun; uniform vec3 uTop, uMid, uBot, uSunCol; uniform float uTime, uSunK, uMoonK, uShootT; uniform vec4 uShoot;
+  uniform vec2 uRes, uSun; uniform vec3 uTop, uMid, uBot, uSunCol, uSunDisc, uMoonHalo, uMoonDisc, uShootCol; uniform float uTime, uSunK, uMoonK, uShootT; uniform vec4 uShoot;
   void main() {
     vec2 uv = gl_FragCoord.xy / uRes; float asp = uRes.x / uRes.y;
     vec3 c = mix(uBot, uMid, smoothstep(0.0, 0.5, uv.y)); c = mix(c, uTop, smoothstep(0.42, 1.0, uv.y));
@@ -26,14 +28,14 @@ const fragmentShader = /* glsl */ `
     float halo = exp(-d * 4.6) * 0.26 + exp(-d * 14.0) * 0.5;
     float rays = pow(abs(sin(a * 4.0 + uTime * 0.04)), 16.0) * exp(-d * 2.6) * 0.15 + pow(abs(sin(a * 9.0 - uTime * 0.03)), 30.0) * exp(-d * 4.2) * 0.12;
     c += uSunCol * (halo + rays) * uSunK;
-    c = mix(c, vec3(2.0, 1.85, 1.5), (1.0 - smoothstep(0.044, 0.05, d)) * uSunK);
+    c = mix(c, uSunDisc, (1.0 - smoothstep(0.044, 0.05, d)) * uSunK);
     float moon = (1.0 - smoothstep(0.047, 0.05, d)) * smoothstep(0.04, 0.044, length(p - vec2(0.027, 0.012)));
-    c += vec3(0.5, 0.6, 1.0) * (exp(-d * 8.0) * 0.5 + exp(-d * 28.0) * 0.5) * uMoonK;
-    c = mix(c, vec3(2.3, 2.2, 1.75), moon * uMoonK);
+    c += uMoonHalo * (exp(-d * 8.0) * 0.5 + exp(-d * 28.0) * 0.5) * uMoonK;
+    c = mix(c, uMoonDisc, moon * uMoonK);
     vec2 q = (uv - uShoot.xy) * vec2(asp, 1.0), dir = normalize(uShoot.zw);
     float along = dot(q, dir), across = abs(dot(q, vec2(-dir.y, dir.x))), head = uShootT * 0.75;
     float streak = smoothstep(head - 0.24, head, along) * step(along, head) * (1.0 - smoothstep(0.0, 0.003, across)) * sin(3.14159 * clamp(uShootT, 0.0, 1.0));
-    c += vec3(2.0, 2.2, 3.0) * streak;
+    c += uShootCol * streak;
     gl_FragColor = vec4(c, 1.0);
     #include <colorspace_fragment>
   }`
@@ -63,6 +65,11 @@ export function SkyDome({ night, reducedMotion }: { night: boolean; reducedMotio
       uMoonK: lookUniforms.numbers.moonK,
       uShoot: { value: new Vector4(0.3, 0.8, 1, -0.4) },
       uShootT: { value: 2 },
+      // Linear values as they stand: `fromArray` does no sRGB conversion.
+      uSunDisc: { value: new Color().fromArray(celestial.sunDisc) },
+      uMoonHalo: { value: new Color().fromArray(celestial.moonHalo) },
+      uMoonDisc: { value: new Color().fromArray(celestial.moonDisc) },
+      uShootCol: { value: new Color().fromArray(celestial.shootingStar) },
     }),
     [],
   )

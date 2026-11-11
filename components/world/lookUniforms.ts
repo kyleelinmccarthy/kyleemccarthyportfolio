@@ -1,4 +1,4 @@
-import { Color, Vector2 } from 'three'
+import { Color, Vector2, Vector3 } from 'three'
 import { lookColorKeys, lookNumberKeys, type LookColorKey, type LookNumberKey } from '@/lib/world/look'
 
 export interface Uniform<T> {
@@ -24,4 +24,6 @@ export const lookUniforms = {
   sun: { value: new Vector2(0.8, 0.8) } as Uniform<Vector2>,
   /** Seconds of ambient animation. It stands still under reduced motion. */
   time: { value: 0 } as Uniform<number>,
+  /** The direction the sea's highlights, its cel bands and the clouds are lit from, in view space. Fixed. */
+  lightView: { value: new Vector3(0.55, 0.6, 0.58).normalize() } as Uniform<Vector3>,
 }

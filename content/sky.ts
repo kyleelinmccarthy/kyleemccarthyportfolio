@@ -36,6 +36,51 @@ export const landmark = {
   roofShade: 0.4,
 } as const
 
+/**
+ * A colour handed to a shader as it stands: red, green and blue in linear
+ * light, not parsed from sRGB. Values above 1 are brighter than white, for the
+ * bloom to catch.
+ */
+export type LinearRgb = readonly [number, number, number]
+
+/**
+ * The night sky's colours. The star tints are linear multipliers, as the star
+ * shader takes them (it brightens them further); dust is a random mix between
+ * its two ends, channel by channel. The comet's tails and the constellation
+ * lines are ordinary sRGB colours, and the label colour is for the page.
+ */
+export const night = {
+  /** Most scattered stars are cream; a quarter are cool white and a fifth warm. */
+  starCream: [1, 1, 0.95],
+  starWhite: [1, 1, 1],
+  starWarm: [1, 0.86, 0.7],
+  /** The Milky Way's band of small blue-white stars. */
+  starBand: [0.85, 0.9, 1],
+  /** The faint glow behind the band. */
+  dustFrom: [0.03, 0.035, 0.075],
+  dustTo: [0.05, 0.035, 0.105],
+  /** The stars at a constellation's corners, and the comet's head. */
+  figureStar: [1, 0.96, 0.78],
+  cometHead: [0.85, 1, 1],
+  /** The comet's long blue tail and its shorter pink one, both whitening into its core at the head. */
+  cometTail: '#7FD8FF',
+  cometTailShort: '#FF9AD5',
+  cometCore: [1, 1, 1],
+  constellationLine: '#CFE0FF',
+  constellationLabel: '#C9D4FF',
+} as const satisfies Record<string, LinearRgb | string>
+
+/**
+ * The sun, the moon and the shooting stars on the sky dome, as linear
+ * light. The discs are brighter than white, so they bloom.
+ */
+export const celestial = {
+  sunDisc: [2.0, 1.85, 1.5],
+  moonHalo: [0.5, 0.6, 1.0],
+  moonDisc: [2.3, 2.2, 1.75],
+  shootingStar: [2.0, 2.2, 3.0],
+} as const satisfies Record<string, LinearRgb>
+
 /** `from` is the first hour of each band; the small hours wrap round to the last. */
 export const greetings: Array<{ from: number; text: string }> = [
   { from: 5, text: 'Morning.' },

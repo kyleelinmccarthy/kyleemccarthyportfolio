@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest'
 import { Vector3 } from 'three'
 import { MODEL_SCALE } from '@/lib/world/camera'
 import { dirOf } from '@/lib/world/geo'
-import { districtAnchor, isOccluded, labelTier, placeAnchor } from '@/lib/world/labels'
+import { constellations } from '@/content/sky'
+import { constellationLabelId, districtAnchor, districtLabelId, isOccluded, labelId, labelTier, placeAnchor } from '@/lib/world/labels'
 import { groundOf } from '@/lib/world/terrain'
 import { districts, places } from '@/content/world'
 
@@ -65,5 +66,18 @@ describe('anchors', () => {
       expect(anchor.clone().normalize().angleTo(dirOf(d.center)), d.id).toBeLessThan(1e-6)
       expect(anchor.length(), d.id).toBeCloseTo(1.1)
     }
+  })
+})
+
+describe('label ids', () => {
+  it('gives each constellation its own id, apart from every place and district', () => {
+    expect(constellationLabelId('The Natural 20')).toBe('label-const-the-natural-20')
+    expect(constellationLabelId('Jimothy Major')).toBe('label-const-jimothy-major')
+    const ids = [
+      ...constellations.map((c) => constellationLabelId(c.name)),
+      ...places.map((p) => labelId(p.id)),
+      ...districts.map((d) => districtLabelId(d.id)),
+    ]
+    expect(new Set(ids).size).toBe(ids.length)
   })
 })

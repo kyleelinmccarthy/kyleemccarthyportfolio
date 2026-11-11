@@ -21,6 +21,14 @@ export const LABELS_ID = 'labels'
 export const labelId = (placeId: string) => `label-${placeId}`
 /** The id of a district's label link. Apart from the places', as a place and a district may share a name. */
 export const districtLabelId = (districtId: string) => `label-district-${districtId}`
+/** The id of a constellation's name on the sky, from the name: `The Natural 20` is `label-const-the-natural-20`. */
+export const constellationLabelId = (name: string) =>
+  `label-const-${name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')}`
+/** The constellations are named only when the night is at least this far in (the look's `star` amount, 0 to 1). */
+export const CONSTELLATION_LABELS_FROM = 0.5
 
 const along = new Vector3()
 

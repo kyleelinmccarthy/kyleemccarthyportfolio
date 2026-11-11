@@ -1,7 +1,8 @@
 import Link from 'next/link'
 import type { CSSProperties, ReactNode } from 'react'
+import { constellations, night } from '@/content/sky'
 import type { District, Place } from '@/content/types'
-import { LABELS_ID, districtLabelId, labelId } from '@/lib/world/labels'
+import { LABELS_ID, constellationLabelId, districtLabelId, labelId } from '@/lib/world/labels'
 import { districtHref, placeHref } from '@/lib/world/route'
 
 /** One map callout: a pin on the anchor, a leader line up from it, and a tag with two lines. */
@@ -24,6 +25,15 @@ function Callout({ id, href, color, district, name, note }: { id: string; href: 
   )
 }
 
+/** A constellation's name on the night sky: plain text, not a link, so never focused or pressed. */
+function SkyName({ id, name }: { id: string; name: string }) {
+  return (
+    <span id={id} className="lm lm-const" style={{ '--c': night.constellationLabel } as CSSProperties}>
+      <span className="lm-const-name">{name}</span>
+    </span>
+  )
+}
+
 /**
  * The map's labels, as real links: one per place, to its page, and one per
  * district, to its island. They sit over the canvas, and only while it runs;
@@ -31,6 +41,8 @@ function Callout({ id, href, color, district, name, note }: { id: string; href: 
  * Until then, every one is hidden. From afar a place's label is its pin alone,
  * not a link to press or tab to, until its landmark is hovered (see `.lm` in
  * globals.css); the districts' labels and the index are the way in from there.
+ * The constellations' names are here too, as plain text on the sky by night;
+ * hidden, like every label, they are out of the accessibility tree.
  */
 export function Labels({ districts, places }: { districts: District[]; places: Place[] }): ReactNode {
   const colorOf = (id: string) => districts.find((d) => d.id === id)?.color ?? ''
@@ -60,6 +72,9 @@ export function Labels({ districts, places }: { districts: District[]; places: P
           />
         )
       })}
+      {constellations.map((c) => (
+        <SkyName key={c.name} id={constellationLabelId(c.name)} name={c.name} />
+      ))}
     </nav>
   )
 }

@@ -11,11 +11,13 @@ import { useTheme } from '@/components/hud/ThemeProvider'
 import { DOWNGRADE_SAMPLES, shouldDowngrade, type Quality } from '@/lib/world/quality'
 import { districtFromSearch, placeHref, placeIdFromPath } from '@/lib/world/route'
 import { CameraRig, type RigReport } from './CameraRig'
+import { Clouds } from './Clouds'
 import { Effects } from './Effects'
 import { LabelProjector } from './LabelProjector'
 import { Lights } from './Lights'
 import { LookDriver } from './LookDriver'
 import { disposeMaterials } from './materials'
+import { NightSky } from './NightSky'
 import { Places } from './Places'
 import { Planet } from './Planet'
 import { SkyDome } from './SkyDome'
@@ -172,6 +174,8 @@ export function WorldCanvas({ districts, places, quality: initialQuality, reduce
           <LabelProjector places={places} districts={districts} placeId={placeId} rig={rigNow} />
           <Lights />
           <SkyDome night={look === 'night'} reducedMotion={reducedMotion} />
+          <NightSky quality={quality} />
+          <Clouds quality={quality} />
           <Planet districts={districts} quality={quality} />
           <Places places={places} districts={districts} onVisit={visit} />
           {quality === 'high' ? <Effects /> : null}

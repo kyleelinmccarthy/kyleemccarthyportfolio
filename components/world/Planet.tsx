@@ -118,9 +118,6 @@ function Land({ geometry }: { geometry: BufferGeometry }) {
   )
 }
 
-/** The direction the sea's highlights and cel bands are lit from, in view space. */
-const LIGHT_VIEW = new Vector3(0.55, 0.6, 0.58).normalize()
-
 const seaVertexShader = /* glsl */ `
   attribute float aShore; varying float vShore; varying vec3 vN, vView, vObj;
   void main() { vShore = aShore; vObj = position; vN = normalize(normalMatrix * normal); vec4 mv = modelViewMatrix * vec4(position, 1.0); vView = -mv.xyz; gl_Position = projectionMatrix * mv; }`
@@ -170,7 +167,7 @@ function Sea({ geometry }: { geometry: BufferGeometry }) {
           uShade: lookUniforms.colors.shade,
           uKey: lookUniforms.key,
           uRim: lookUniforms.colors.rim,
-          uLight: { value: LIGHT_VIEW },
+          uLight: lookUniforms.lightView,
           uGlint: lookUniforms.colors.glint,
           uFoam: { value: new Color(terrain.foam) },
         },

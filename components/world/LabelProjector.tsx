@@ -3,12 +3,15 @@
 import { useEffect, useMemo, useRef, type RefObject } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { Vector3, type Camera } from 'three'
+import { constellations } from '@/content/sky'
 import type { District, Place } from '@/content/types'
 import { overviewDistance } from '@/lib/world/camera'
 import { formatCoord, latLonOf } from '@/lib/world/geo'
 import {
+  CONSTELLATION_LABELS_FROM,
   COVERS_LABELS,
   LABELS_ID,
+  constellationLabelId,
   districtAnchor,
   districtLabelId,
   isOccluded,
@@ -16,7 +19,9 @@ import {
   labelTier,
   placeAnchor,
 } from '@/lib/world/labels'
+import { SKY_RADIUS, constellationAnchor } from '@/lib/world/starfield'
 import type { RigReport } from './CameraRig'
+import { lookUniforms } from './lookUniforms'
 
 /** The map readout in the frame (see `Frame`). */
 const READOUT_ID = 'view-readout'
@@ -25,8 +30,8 @@ const READOUT_EVERY = 0.1
 /** A label is drawn only while its anchor is on the screen. */
 const ON_SCREEN = 1
 
-/** How a label is drawn: dot is a place's pin alone, seen from afar. */
-type Form = 'place' | 'dot' | 'district'
+/** How a label is drawn: dot is a place's pin alone, seen from afar; constellation is a name on the sky. */
+type Form = 'place' | 'dot' | 'district' | 'constellation'
 
 interface Written {
   on: boolean
@@ -53,6 +58,8 @@ const ndc = new Vector3()
  * `data-on`, which the stylesheet turns into visibility (a hidden label leaves
  * the tab order and the accessibility tree). It writes only what changed, and
  * never sets React state. The labels fade out while the camera flies.
+ * The constellations' names show only well into the night, and, like the
+ * rest, only where the planet does not hide them.
  *
  * It also keeps the map readout in the frame up to date.
  */
@@ -61,6 +68,7 @@ export function LabelProjector({ places, districts, placeId, rig }: LabelProject
     () => ({
       places: places.map((place) => ({ id: labelId(place.id), placeId: place.id, at: placeAnchor(place, districts) })),
       districts: districts.map((district) => ({ id: districtLabelId(district.id), at: districtAnchor(district) })),
+      constellations: constellations.map((c) => ({ id: constellationLabelId(c.name), at: constellationAnchor(c, SKY_RADIUS) })),
     }),
     [places, districts],
   )
@@ -106,6 +114,8 @@ export function LabelProjector({ places, districts, placeId, rig }: LabelProject
       draw(label.id, label.at, label.placeId !== placeId, tier === 'place' ? 'place' : 'dot')
     }
     for (const label of anchors.districts) draw(label.id, label.at, tier === 'district', 'district')
+    const starry = lookUniforms.numbers.star.value > CONSTELLATION_LABELS_FROM
+    for (const label of anchors.constellations) draw(label.id, label.at, starry, 'constellation')
 
     const out = readout.current
     if (out) {
