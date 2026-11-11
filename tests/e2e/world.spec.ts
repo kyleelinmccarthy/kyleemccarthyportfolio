@@ -4,7 +4,7 @@ import { PerspectiveCamera, type Vector3 } from 'three'
 import { districts, places } from '../../content/world'
 import { MODEL_SCALE, orbitPose, overviewDistance } from '../../lib/world/camera'
 import { angleDeg, dirOf } from '../../lib/world/geo'
-import { coversLandmark, landmarkBox, landmarkTop } from '../../lib/world/labels'
+import { landmarkBox, landmarkTop, tagOverLandmark } from '../../lib/world/labels'
 import { groundOf, isLand } from '../../lib/world/terrain'
 
 /**
@@ -398,6 +398,9 @@ test('the hint shows on the planet until the visitor first touches it', async ({
   await expect(hint).toHaveCount(0)
 })
 
+/** Whether a label's tag has been opened by a tap. */
+const isOpen = (label: ReturnType<Page['locator']>) => label.evaluate((el) => el.hasAttribute('data-open'))
+
 /** The opacity the stylesheet has settled on for an element. */
 const opacityOf = (page: Page, selector: string) => page.locator(selector).first().evaluate((el) => Number(getComputedStyle(el).opacity))
 
@@ -411,8 +414,11 @@ test('in close, the headline, greeting and legend give way, and come back for fo
   await expect(page.locator('html')).toHaveAttribute('data-hud-away', '')
   await expect.poll(() => opacityOf(page, 'header [data-gives-way]')).toBe(0)
   await expect.poll(() => opacityOf(page, 'main [data-gives-way]')).toBe(0)
-  // The name and the controls never fade.
+  // The role line goes with them (R31).
+  expect(await page.getByText('Director of Technology Operations · Builder · Artist').evaluate((el) => el.closest('[data-gives-way]') !== null)).toBe(true)
+  // The name and the controls never fade, and the name stands on its plate.
   expect(await page.getByRole('heading', { level: 1 }).evaluate((el) => Number(getComputedStyle(el).opacity))).toBe(1)
+  await expect.poll(() => page.locator('.hud-name').evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)')
   await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible()
   // A faded legend lets the pointer through to the planet.
   const legendLink = page.locator('main [data-gives-way] a').first()
@@ -422,9 +428,25 @@ test('in close, the headline, greeting and legend give way, and come back for fo
     box.y + box.height / 2,
   ])
   expect(under).toBeNull()
-  // Focus inside it brings it back to full strength while focus stays there, so no focused link is ever invisible.
+  // Focus inside it brings it back to full strength while focus stays there, so no focused link is ever invisible,
+  // and while it is back no map label shows under it.
   await legendLink.focus()
   await expect.poll(() => opacityOf(page, 'main [data-gives-way]')).toBe(1)
+  const legend = (await page.locator('main [data-gives-way]').boundingBox())!
+  await expect
+    .poll(() =>
+      page.locator('#labels a[data-on] .lm-pin').evaluateAll(
+        (pins, r) =>
+          pins.filter((p) => {
+            const b = p.getBoundingClientRect()
+            const x = b.left + b.width / 2
+            const y = b.top + b.height / 2
+            return getComputedStyle(p).visibility === 'visible' && x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.height
+          }).length,
+        legend,
+      ),
+    )
+    .toBe(0)
   await legendLink.blur()
   await expect.poll(() => opacityOf(page, 'main [data-gives-way]')).toBe(0)
   // Back out at the overview, everything is there again.
@@ -463,25 +485,49 @@ test('every label tag that shows stays wholly on the screen', async ({ page }) =
   }
 })
 
-test('the labels are a landmark only while some label shows', async ({ page }) => {
-  drivesTheCanvas()
-  await page.goto('/')
-  await expect(page.locator('canvas')).toBeVisible({ timeout: 15000 })
-  await page.waitForTimeout(1000)
-  const state = () =>
-    page.evaluate(() => {
-      const layer = document.getElementById('labels')!
-      return { role: layer.getAttribute('role'), shown: layer.querySelectorAll('[data-on]:not([data-tier="dot"])').length }
-    })
-  const now = await state()
-  expect(now.shown).toBeGreaterThan(0)
-  await expect(page.getByRole('navigation', { name: 'Places on the map' })).toHaveCount(1)
-  // At a place on a phone-sized window with no neighbour in view the layer can empty; whatever it holds, the role follows.
-  await page.goto('/places/beacon')
-  await expect(rig(page)).toHaveAttribute('data-rig-mode', 'focus', { timeout: 15000 })
-  await page.waitForTimeout(500)
-  const there = await state()
-  expect(there.role === 'navigation').toBe(there.shown > 0)
+test.describe('the labels landmark', () => {
+  // The empty view below is worked out for a desktop window.
+  test.use({ viewport: { width: 1280, height: 720 } })
+
+  test('is a landmark only while a link in it shows; constellation names alone do not count', async ({ page }) => {
+    drivesTheCanvas()
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    // By night, so the constellations' names are up whenever the planet and the clouds leave them be.
+    await page.clock.setFixedTime(new Date('2026-11-10T23:00:00'))
+    await page.goto('/')
+    await expect(page.locator('canvas')).toBeVisible({ timeout: 15000 })
+    await expect(rig(page)).toHaveAttribute('data-rig-autorotate', 'false')
+    const state = () =>
+      page.evaluate(() => {
+        const layer = document.getElementById('labels')!
+        return { role: layer.getAttribute('role'), links: layer.querySelectorAll('a[data-on]:not([data-tier="dot"])').length }
+      })
+    await expect.poll(async () => (await state()).links).toBeGreaterThan(0)
+    await expect(page.getByRole('navigation', { name: 'Places on the map' })).toHaveCount(1)
+    // Turn the planet 132 degrees west, to open sea between the islands, and come in as close as the controls allow:
+    // no district label (too close) and no place on screen.
+    const { width, height } = page.viewportSize()!
+    const dx = -((132 / 360) * height) / 0.55
+    const from = await canvasPointNear(page, width * 0.7, height * 0.5)
+    await page.mouse.move(from.x, from.y)
+    await page.mouse.down()
+    await page.mouse.move(from.x + dx, from.y, { steps: 12 })
+    await page.mouse.up()
+    // Zoom in over the canvas itself, not over a label.
+    const middle = await canvasPointNear(page, width * 0.5, height * 0.5)
+    await page.mouse.move(middle.x, middle.y)
+    // Wheel until the controls stop at their nearest (the readout's zoom stops growing at 2.1×).
+    for (let i = 0; i < 60 && !/2\.1×/.test((await page.locator('#view-readout').textContent()) ?? ''); i++) {
+      await page.mouse.wheel(0, -200)
+      await page.waitForTimeout(80)
+    }
+    await expect(page.locator('#view-readout')).toContainText(/2\.1×/, { timeout: 20000 })
+    await expect.poll(async () => (await state()).links, { timeout: 20000 }).toBe(0)
+    expect((await state()).role).toBeNull()
+    await expect(page.getByRole('navigation', { name: 'Places on the map' })).toHaveCount(0)
+    // Whatever is on the sky, nothing in the layer is a link the visitor could reach.
+    await expect(page.locator('#labels a:visible')).toHaveCount(0)
+  })
 })
 
 test.describe('with reduced motion, from afar', () => {
@@ -543,7 +589,9 @@ test.describe('with reduced motion, from afar', () => {
     await expect(tag).toBeHidden({ timeout: 5000 })
   })
 
-  test('a district’s label over a landmark lets the pointer through to it, and the keyboard still reaches it', async ({ page }) => {
+  test('a district’s tag never stands over a landmark: it rises clear or collapses to its pin, and a live tag takes its own clicks (R33)', async ({
+    page,
+  }) => {
     drivesTheCanvas()
     const onScreen = await overview(page)
     // Every landmark on the near side, as a box on the screen from its ground to its top.
@@ -551,26 +599,77 @@ test.describe('with reduced motion, from afar', () => {
       .filter((p) => angleDeg(dirOf(p.at), dirOf({ lat: 8, lon: -6 })) < 70)
       .map((p) => landmarkBox(onScreen(groundOf(p.at, districts)), onScreen(landmarkTop(p, districts))))
     const districtLabels = page.locator('#labels a.lm-district[data-on]')
+    await expect.poll(() => districtLabels.count()).toBeGreaterThan(0)
     const count = await districtLabels.count()
-    expect(count).toBeGreaterThan(0)
     for (let i = 0; i < count; i++) {
       const link = districtLabels.nth(i)
-      const tag = (await link.locator('.lm-tag').boundingBox())!
-      // Where it covers a fair share of a landmark, the pointer goes through it to the landmark.
-      if (coversLandmark({ left: tag.x, top: tag.y, right: tag.x + tag.width, bottom: tag.y + tag.height }, boxes)) {
-        expect(await link.evaluate((el) => getComputedStyle(el).pointerEvents)).toBe('none')
+      const tag = link.locator('.lm-tag')
+      const collapsed = (await link.getAttribute('data-tagless')) !== null
+      if (collapsed) {
+        expect(await tag.evaluate((el) => Number(getComputedStyle(el).opacity))).toBe(0)
+        expect(await tag.evaluate((el) => getComputedStyle(el).pointerEvents)).toBe('none')
+      } else {
+        const r = (await tag.boundingBox())!
+        expect(tagOverLandmark({ left: r.x, top: r.y, right: r.x + r.width, bottom: r.y + r.height }, boxes), (await link.getAttribute('id'))!).toBe(false)
+        // A tag that can be seen takes the click itself: nothing under it gets it.
+        for (const [fx, fy] of [[0.5, 0.5], [0.15, 0.3], [0.85, 0.7]]) {
+          const owner = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('.lm')?.id ?? null, {
+            x: r.x + r.width * fx!,
+            y: r.y + r.height * fy!,
+          })
+          expect(owner).toBe(await link.getAttribute('id'))
+        }
       }
-      // Focused, its tag shows in full, whether or not it had given way to a nearer one.
+      // Focused, its tag shows in full, collapsed or not.
       await link.focus()
       await expect(link).toBeFocused()
-      await expect(link.locator('.lm-tag')).toBeVisible()
-      await expect.poll(() => link.locator('.lm-tag').evaluate((el) => Number(getComputedStyle(el).opacity))).toBe(1)
+      await expect.poll(() => tag.evaluate((el) => Number(getComputedStyle(el).opacity))).toBe(1)
+      await link.blur()
     }
   })
 })
 
+test.describe('on a phone, from afar', () => {
+  test.use({ viewport: { width: 412, height: 915 }, hasTouch: true })
+
+  test('a district’s tag that would stand over a landmark collapses to a named pin; a tap shows it, the next goes there (R33)', async ({
+    page,
+  }) => {
+    drivesTheCanvas()
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto('/')
+    await expect(page.locator('canvas')).toBeVisible({ timeout: 15000 })
+    await expect(rig(page)).toHaveAttribute('data-rig-autorotate', 'false')
+    const collapsed = page.locator('#labels a.lm-district[data-on][data-tagless]')
+    // This view is known to crowd at least one district: zero would mean the rule was never reached.
+    await expect.poll(() => collapsed.count()).toBeGreaterThan(0)
+    const id = (await collapsed.first().getAttribute('id'))!
+    // By its id: once opened it is held, and no longer collapsed.
+    const link = page.locator(`#${id}`)
+    const district = districts.find((d) => id === `label-district-${d.id}`)!
+    // Collapsed, it keeps its name for a screen reader.
+    await expect(page.locator('#labels').getByRole('link', { name: new RegExp(`^${district.name}`) })).toHaveAttribute('id', id)
+    const tag = link.locator('.lm-tag')
+    expect(await tag.evaluate((el) => Number(getComputedStyle(el).opacity))).toBe(0)
+    await link.locator('.lm-pin').tap()
+    await expect.poll(() => isOpen(link)).toBe(true)
+    await expect(page).toHaveURL('/')
+    await expect.poll(() => tag.evaluate((el) => Number(getComputedStyle(el).opacity))).toBe(1)
+    // A tap elsewhere closes it.
+    const away = await canvasPointNear(page, 40, 600)
+    await page.touchscreen.tap(away.x, away.y)
+    await expect.poll(() => isOpen(link)).toBe(false)
+    // A moment between taps, as a hand takes: two quick taps are a double tap to a phone.
+    await page.waitForTimeout(500)
+    await link.locator('.lm-pin').tap()
+    await expect.poll(() => isOpen(link)).toBe(true)
+    await tag.tap()
+    await expect(page).toHaveURL(`/?district=${district.id}`)
+  })
+})
+
 test.describe('on a phone, at a place', () => {
-  test.use({ viewport: { width: 412, height: 915 } })
+  test.use({ viewport: { width: 412, height: 915 }, hasTouch: true })
 
   test('the nearest places show as pins in the open view; a tap shows the tag and the next goes there', async ({ page }) => {
     drivesTheCanvas()
@@ -592,13 +691,28 @@ test.describe('on a phone, at a place', () => {
     expect(ids.sort()).toEqual(['label-ember-tattoo', 'label-the-budget'])
     const first = pins.first()
     const href = (await first.getAttribute('href'))!
+    // A finger finds the pin across 44px, though it is drawn small.
+    const pin = (await first.locator('.lm-pin').boundingBox())!
+    const centre = { x: pin.x + pin.width / 2, y: pin.y + pin.height / 2 }
+    for (const [ox, oy] of [[-20, 0], [20, 0], [0, -20], [0, 20]]) {
+      expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('.lm')?.id ?? null, { x: centre.x + ox!, y: centre.y + oy! })).toBe(
+        await first.getAttribute('id'),
+      )
+    }
     // The tag waits for a tap.
     expect(await first.locator('.lm-tag').evaluate((el) => Number(getComputedStyle(el).opacity))).toBe(0)
-    await first.locator('.lm-pin').click()
-    await expect(first).toHaveAttribute('data-open', '')
+    await first.locator('.lm-pin').tap()
+    await expect.poll(() => isOpen(first)).toBe(true)
     await expect(page).toHaveURL('/places/kingdoms-and-crowns')
     await expect.poll(() => first.locator('.lm-tag').evaluate((el) => Number(getComputedStyle(el).opacity))).toBe(1)
-    await first.locator('.lm-tag').click()
+    // A tap elsewhere closes it; the next tap opens it again, and a tap on the tag goes there.
+    const elsewhere = await canvasPointNear(page, 206, 180)
+    await page.touchscreen.tap(elsewhere.x, elsewhere.y)
+    await expect.poll(() => isOpen(first)).toBe(false)
+    await page.waitForTimeout(500)
+    await first.locator('.lm-pin').tap()
+    await expect.poll(() => isOpen(first)).toBe(true)
+    await first.locator('.lm-tag').tap()
     await expect(page).toHaveURL(href)
   })
 })

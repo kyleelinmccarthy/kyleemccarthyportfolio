@@ -27,8 +27,11 @@ export function Header({ home }: { home: boolean }) {
           home ? 'max-[820px]:left-[26px] max-[820px]:top-[26px]' : 'max-[820px]:left-3.5 max-[820px]:top-[68px]'
         }`}
       >
-        {/* The name and the role line stay put; no map label shows under them. */}
-        <div data-covers-labels>
+        {/*
+          The name stays put, on a plate while the planet is behind it (`.hud-name`, globals.css); no map label shows
+          under it. The role line, headline and greeting give way to the planet when the camera comes in close (R31).
+        */}
+        <div data-covers-labels className="hud-name">
           {home ? (
             <h1 className={wordmark}>{site.name}</h1>
           ) : (
@@ -38,6 +41,8 @@ export function Header({ home }: { home: boolean }) {
               </Link>
             </p>
           )}
+        </div>
+        <div data-covers-labels data-gives-way>
           <p
             className={`mt-[9px] font-mono text-[10.5px] uppercase tracking-[0.13em] text-muted ${
               home ? '' : 'max-[820px]:hidden'
@@ -45,16 +50,15 @@ export function Header({ home }: { home: boolean }) {
           >
             {site.roleLine}
           </p>
+          {home ? (
+            <>
+              <p className="mb-2.5 mt-6 font-display text-[21px] font-medium leading-[1.24] text-ink max-[820px]:mt-3 max-[820px]:text-base">
+                {hero.headline}
+              </p>
+              <Greeting />
+            </>
+          ) : null}
         </div>
-        {/* The headline and the greeting give way to the planet when the camera comes in close (see globals.css). */}
-        {home ? (
-          <div data-covers-labels data-gives-way>
-            <p className="mb-2.5 mt-6 font-display text-[21px] font-medium leading-[1.24] text-ink max-[820px]:mt-3 max-[820px]:text-base">
-              {hero.headline}
-            </p>
-            <Greeting />
-          </div>
-        ) : null}
       </div>
 
       <nav

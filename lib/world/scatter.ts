@@ -198,7 +198,19 @@ const district = (districts: District[], id: DistrictId): District => {
  * place's allowed footprint.
  */
 export function clearOfPlaces(dir: Vector3, reachDeg: number, places: Place[], least: number): boolean {
-  return places.every((p) => angleDeg(dir, dirOf(p.at)) >= Math.max(least, footprintRadius(p.id, places) * MODEL_DEG + reachDeg))
+  for (const p of placeFootprints(places)) if (angleDeg(dir, p.dir) < Math.max(least, p.reachDeg + reachDeg)) return false
+  return true
+}
+
+/** Every place's direction and how far its allowed footprint reaches in degrees, worked out once per places array. */
+const footprintCache = new WeakMap<Place[], Array<{ dir: Vector3; reachDeg: number }>>()
+function placeFootprints(places: Place[]): Array<{ dir: Vector3; reachDeg: number }> {
+  let found = footprintCache.get(places)
+  if (!found) {
+    found = places.map((p) => ({ dir: dirOf(p.at), reachDeg: footprintRadius(p.id, places) * MODEL_DEG }))
+    footprintCache.set(places, found)
+  }
+  return found
 }
 
 /**
@@ -232,12 +244,15 @@ export function gridCells(districts: District[]): Vector3[] {
 export const ROUTE_HEADROOM = 0.02
 /** Points along each route that the headroom is checked at. */
 const ROUTE_SAMPLES = 240
-const routeCache = new WeakMap<District[], Vector3[]>()
+/** Every sampled point of every route, as its direction from the centre and its distance, worked out once per districts array. */
+const routeCache = new WeakMap<District[], Array<{ dir: Vector3; length: number }>>()
 
-function routePoints(districts: District[]): Vector3[] {
+function routePoints(districts: District[]): Array<{ dir: Vector3; length: number }> {
   let points = routeCache.get(districts)
   if (!points) {
-    points = routes(districts).flatMap((r) => Array.from({ length: ROUTE_SAMPLES + 1 }, (_, k) => r.at(k / ROUTE_SAMPLES)))
+    points = routes(districts)
+      .flatMap((r) => Array.from({ length: ROUTE_SAMPLES + 1 }, (_, k) => r.at(k / ROUTE_SAMPLES)))
+      .map((p) => ({ length: p.length(), dir: p.clone().normalize() }))
     routeCache.set(districts, points)
   }
   return points
@@ -250,9 +265,10 @@ function routePoints(districts: District[]): Vector3[] {
  */
 export function routeCeiling(dir: Vector3, reachDeg: number, districts: District[]): number {
   let lowest = Infinity
+  // Within the angle is the same as a dot product of at least its cosine, which needs no arc-cosine per point.
+  const least = Math.cos(Math.min(180, reachDeg + 1) * D2R)
   for (const p of routePoints(districts)) {
-    const length = p.length()
-    if (length < lowest && angleDeg(dir, p.clone().divideScalar(length)) <= reachDeg + 1) lowest = length
+    if (p.length < lowest && dir.dot(p.dir) >= least) lowest = p.length
   }
   return lowest
 }

@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import { looks } from '@/content/sky'
 import type { LookKey } from '@/content/types'
-import { textColors } from '@/lib/tokens'
-import { contrastRatio } from '@/lib/world/contrast'
+import { plates, textColors } from '@/lib/tokens'
+import { composite, contrastRatio } from '@/lib/world/contrast'
 
 const AA = 4.5
 
@@ -21,6 +21,32 @@ describe('contrastRatio', () => {
   it('rejects anything that is not #RRGGBB', () => {
     expect(() => contrastRatio('red', '#FFFFFF')).toThrow()
   })
+})
+
+describe('composite', () => {
+  it('lays a translucent colour over a backdrop as the browser does, channel by channel in sRGB', () => {
+    expect(composite('#FFFFFF', 0.5, '#000000').toUpperCase()).toBe('#808080')
+    expect(composite('#123456', 1, '#FFFFFF').toUpperCase()).toBe('#123456')
+    expect(composite('#123456', 0, '#ABCDEF').toUpperCase()).toBe('#ABCDEF')
+  })
+})
+
+/**
+ * The brightest and darkest things anything on the HUD can sit over: by day a
+ * white cloud or the sun's disc and the deepest outline indigo; at night a lit
+ * window or the moon and black space. Pure white and pure black bound them all.
+ */
+const EXTREMES = ['#FFFFFF', '#000000'] as const
+
+describe('the name on its plate, over the planet (R31)', () => {
+  for (const theme of ['day', 'night'] as const) {
+    for (const backdrop of EXTREMES) {
+      it(`${theme}: the name holds ${AA}:1 over its plate on ${backdrop}`, () => {
+        const plate = composite(plates[theme].color, plates[theme].alpha, backdrop)
+        expect(contrastRatio(textColors[theme].ink, plate)).toBeGreaterThanOrEqual(AA)
+      })
+    }
+  }
 })
 
 describe('text on the bare sky', () => {

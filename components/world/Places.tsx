@@ -10,6 +10,7 @@ import { footprintRadius, shadowRadius } from '@/lib/world/kit'
 import { HOVER_GRACE_MS, labelId } from '@/lib/world/labels'
 import { isClick } from '@/lib/world/rig'
 import { groundOf } from '@/lib/world/terrain'
+import { hoverGrace } from './hoverGrace'
 import { Batched, ContactShadow } from './models/kit'
 import { modelFor } from './models/registry'
 
@@ -35,33 +36,9 @@ export function OnGround({ at, districts, children }: { at: LatLon; districts: D
 /** The hit sphere round a landmark, in model units: wide enough to catch on a small one, as tall as a tall one. */
 const hitRadius = (place: Place) => Math.max(0.7, place.height * 0.62)
 
-/** Labels waiting out their grace before they go dark, by place. */
-const cooling = new Map<string, number>()
-
-/** Marks a place's label as hovered, or not, at once. */
-function setHot(id: string, hot: boolean) {
-  const pending = cooling.get(id)
-  if (pending !== undefined) {
-    window.clearTimeout(pending)
-    cooling.delete(id)
-  }
+/** Marks a place's label as hovered, or not. */
+function mark(id: string, hot: boolean) {
   document.getElementById(labelId(id))?.toggleAttribute('data-hot', hot)
-}
-
-/**
- * Lets a hovered landmark's label go dark only after `HOVER_GRACE_MS`, so the
- * pointer can travel from the landmark onto its tag; once there, the tag's own
- * hover keeps it.
- */
-function coolLater(id: string) {
-  if (cooling.has(id)) return
-  cooling.set(
-    id,
-    window.setTimeout(() => {
-      cooling.delete(id)
-      setHot(id, false)
-    }, HOVER_GRACE_MS),
-  )
 }
 
 interface PlacesProps {
@@ -80,6 +57,8 @@ interface PlacesProps {
  */
 export function Places({ places, districts, onVisit }: PlacesProps) {
   const canvas = useThree((state) => state.gl.domElement)
+  // A hovered landmark's label stays lit a while after the pointer leaves, so the pointer can reach its tag.
+  const grace = useMemo(() => hoverGrace(mark, HOVER_GRACE_MS), [])
   const hit = useMemo(
     () => ({ geometry: new SphereGeometry(1, 10, 8), material: new MeshBasicMaterial({ visible: false }) }),
     [],
@@ -91,13 +70,14 @@ export function Places({ places, districts, onVisit }: PlacesProps) {
     },
     [hit],
   )
-  // Nothing stays lit, and the pointer goes back to normal, when the landmarks go.
+  // Nothing stays lit, no grace timer is left running, and the pointer goes back to normal, when the landmarks go.
   useEffect(
     () => () => {
-      for (const place of places) setHot(place.id, false)
+      grace.clear()
+      for (const place of places) mark(place.id, false)
       canvas.style.cursor = ''
     },
-    [places, canvas],
+    [places, canvas, grace],
   )
 
   return (
@@ -110,11 +90,11 @@ export function Places({ places, districts, onVisit }: PlacesProps) {
         const allowed = footprintRadius(place.id, places)
         const over = (e: ThreeEvent<PointerEvent>) => {
           e.stopPropagation()
-          setHot(place.id, true)
+          grace.heat(place.id)
           canvas.style.cursor = 'pointer'
         }
         const out = () => {
-          coolLater(place.id)
+          grace.coolLater(place.id)
           canvas.style.cursor = ''
         }
         const click = (e: ThreeEvent<MouseEvent>) => {

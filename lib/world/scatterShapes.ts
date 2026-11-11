@@ -188,11 +188,17 @@ interface Lobe {
 
 /** Where a ray from the canopy's middle along `d` leaves `lobe`, or -Infinity if it never passes through it. */
 function leaves(lobe: Lobe, d: Vector3): number {
-  const o = lobe.centre.clone().negate().divide(lobe.radii)
-  const v = d.clone().divide(lobe.radii)
-  const a = v.dot(v)
-  const b = 2 * o.dot(v)
-  const c = o.dot(o) - 1
+  // In the lobe's own units (its radii scaled to 1), with no vectors made: this runs for every point of every canopy.
+  const { centre, radii } = lobe
+  const ox = -centre.x / radii.x
+  const oy = -centre.y / radii.y
+  const oz = -centre.z / radii.z
+  const vx = d.x / radii.x
+  const vy = d.y / radii.y
+  const vz = d.z / radii.z
+  const a = vx * vx + vy * vy + vz * vz
+  const b = 2 * (ox * vx + oy * vy + oz * vz)
+  const c = ox * ox + oy * oy + oz * oz - 1
   const disc = b * b - 4 * a * c
   if (disc < 0 || a < 1e-12) return -Infinity
   const t = (-b + Math.sqrt(disc)) / (2 * a)
@@ -531,40 +537,53 @@ function placement(dir: Vector3, districts: District[]): { matrix: Matrix4; turn
 }
 
 /** Accumulates world-placed solids into one mesh. */
+/** Merges world-placed solids into one mesh, written straight into arrays sized for all of them up front. */
 class PlacedBuilder {
-  position: number[] = []
-  normal: number[] = []
-  color: number[] = []
-  bevel: number[] = []
-  height: number[] = []
-  index: number[] = []
+  readonly mesh: PlacedMesh
+  private vertices = 0
+  private indices = 0
+  private readonly p = new Vector3()
+  private readonly n = new Vector3()
 
-  add(local: LocalMesh, matrix: Matrix4, turn: Matrix4): void {
-    const base = this.position.length / 3
-    const p = new Vector3()
-    const n = new Vector3()
-    for (let i = 0; i < local.position.length / 3; i++) {
-      p.fromArray(local.position, i * 3)
-      this.height.push(p.y)
-      p.applyMatrix4(matrix)
-      n.fromArray(local.normal, i * 3).transformDirection(turn)
-      this.position.push(p.x, p.y, p.z)
-      this.normal.push(n.x, n.y, n.z)
-      this.color.push(local.color[i * 3], local.color[i * 3 + 1], local.color[i * 3 + 2])
-      this.bevel.push(local.bevel[i])
+  constructor(locals: LocalMesh[]) {
+    const v = locals.reduce((sum, m) => sum + m.position.length / 3, 0)
+    const k = locals.reduce((sum, m) => sum + m.index.length, 0)
+    this.mesh = {
+      position: new Float32Array(v * 3),
+      normal: new Float32Array(v * 3),
+      color: new Float32Array(v * 3),
+      bevel: new Float32Array(v),
+      height: new Float32Array(v),
+      index: new Uint32Array(k),
     }
-    for (const i of local.index) this.index.push(base + i)
   }
 
-  done(): PlacedMesh {
-    return {
-      position: new Float32Array(this.position),
-      normal: new Float32Array(this.normal),
-      color: new Float32Array(this.color),
-      bevel: new Float32Array(this.bevel),
-      height: new Float32Array(this.height),
-      index: new Uint32Array(this.index),
+  /** Adds one, placed by `matrix` (its normals turned by `turn`), and returns how far into the index it ends. */
+  add(local: LocalMesh, matrix: Matrix4, turn: Matrix4): number {
+    const { p, n, mesh } = this
+    const base = this.vertices
+    const count = local.position.length / 3
+    for (let i = 0; i < count; i++) {
+      const o = (base + i) * 3
+      p.fromArray(local.position, i * 3)
+      mesh.height[base + i] = p.y
+      p.applyMatrix4(matrix)
+      n.fromArray(local.normal, i * 3).transformDirection(turn)
+      mesh.position[o] = p.x
+      mesh.position[o + 1] = p.y
+      mesh.position[o + 2] = p.z
+      mesh.normal[o] = n.x
+      mesh.normal[o + 1] = n.y
+      mesh.normal[o + 2] = n.z
+      mesh.color[o] = local.color[i * 3]!
+      mesh.color[o + 1] = local.color[i * 3 + 1]!
+      mesh.color[o + 2] = local.color[i * 3 + 2]!
+      mesh.bevel[base + i] = local.bevel[i]!
     }
+    for (let j = 0; j < local.index.length; j++) mesh.index[this.indices + j] = base + local.index[j]!
+    this.vertices += count
+    this.indices += local.index.length
+    return this.indices
   }
 }
 
@@ -576,19 +595,20 @@ class PlacedBuilder {
  * half of the index draws the first half of the trees.
  */
 export function scatterMeshes(trees: Tree[], buildings: Building[], districts: District[]): ScatterMeshes {
-  const treeOut = new PlacedBuilder()
+  const treeShapes = trees.map(treeMesh)
+  const treeOut = new PlacedBuilder(treeShapes)
   const treeEnds: number[] = []
-  for (const tree of trees) {
+  trees.forEach((tree, i) => {
     const { matrix, turn } = placement(tree.dir, districts)
-    treeOut.add(treeMesh(tree), matrix, turn)
-    treeEnds.push(treeOut.index.length)
-  }
+    treeEnds.push(treeOut.add(treeShapes[i]!, matrix, turn))
+  })
 
-  const buildingOut = new PlacedBuilder()
+  const buildingShapes = buildings.map(buildingMesh)
+  const buildingOut = new PlacedBuilder(buildingShapes.map((s) => s.body))
   const glass = { position: [] as number[], pane: [] as number[], index: [] as number[] }
-  for (const b of buildings) {
+  buildings.forEach((b, k) => {
     const { matrix, turn } = placement(b.dir, districts)
-    const shape = buildingMesh(b)
+    const shape = buildingShapes[k]!
     buildingOut.add(shape.body, matrix, turn)
     const base = glass.position.length / 3
     const p = new Vector3()
@@ -598,7 +618,7 @@ export function scatterMeshes(trees: Tree[], buildings: Building[], districts: D
     }
     glass.pane.push(...shape.glass.pane)
     for (const i of shape.glass.index) glass.index.push(base + i)
-  }
+  })
 
   // The shadows: a 2 x 2 patch under each, every vertex dropped onto the ground and lifted a hair, as a landmark's is.
   const disc = shadowDisc(1, 2, Infinity)
@@ -622,8 +642,8 @@ export function scatterMeshes(trees: Tree[], buildings: Building[], districts: D
   const half = Math.floor(trees.length / 2)
   const perShadow = disc.index.length
   return {
-    trees: treeOut.done(),
-    buildings: buildingOut.done(),
+    trees: treeOut.mesh,
+    buildings: buildingOut.mesh,
     glass: { position: new Float32Array(glass.position), pane: new Float32Array(glass.pane), index: new Uint32Array(glass.index) },
     shadows: { position: new Float32Array(shadow.position), uv: new Float32Array(shadow.uv), index: new Uint32Array(shadow.index) },
     treeEnds,

@@ -70,9 +70,33 @@ export function labelTier(distance: number, focused: boolean): LabelTier {
  */
 export const HUD_FADE_DISTANCE = PLACE_TIER_DISTANCE
 
-/** True when the camera is close enough that the headline, greeting and legend should fade out. */
-export function hudGivesWay(distance: number): boolean {
-  return distance < HUD_FADE_DISTANCE
+/** Once faded, the HUD comes back only when the camera is this much further out than `HUD_FADE_DISTANCE`. */
+export const HUD_FADE_BAND = 0.1
+
+/**
+ * True when the camera is close enough that the headline, greeting and legend
+ * should fade out. `wasAway` is whether they are faded now: once faded they
+ * come back only past `HUD_FADE_BAND` further out, so a camera resting at the
+ * threshold cannot make them flicker.
+ */
+export function hudGivesWay(distance: number, wasAway = false): boolean {
+  return distance < HUD_FADE_DISTANCE + (wasAway ? HUD_FADE_BAND : 0)
+}
+
+/** A part of the page that covers the map, as last measured, and whether it is one that gives way and holds the focus now. */
+export interface Cover {
+  rect: ScreenRect
+  givesWay: boolean
+  holdsFocus: boolean
+}
+
+/**
+ * Which parts of the page cover the map this frame: all of them, except those
+ * that have given way to the planet (`away`), unless focus has brought one
+ * back, when it covers the map again.
+ */
+export function coversInForce(covers: Cover[], away: boolean): ScreenRect[] {
+  return covers.filter((c) => !(away && c.givesWay && !c.holdsFocus)).map((c) => c.rect)
 }
 
 /** After the pointer leaves a landmark, its label stays lit this long, so the pointer can travel onto its tag. */
@@ -104,6 +128,12 @@ export type TagKind = 'place' | 'district'
  * district's 34px.
  */
 export const TAG_GEOMETRY = { side: 1, rise: { place: 30, district: 38 } } as const
+/**
+ * The leader-line lengths a district's tag may take, shortest first: it rises
+ * further from its pin when that keeps it off the landmarks and the places'
+ * pins round the island's middle, before it would collapse to its pin.
+ */
+export const DISTRICT_RISES = [38, 86, 134] as const
 /** A tag keeps at least this far inside the screen's edges. */
 const SCREEN_MARGIN = 6
 
@@ -114,6 +144,8 @@ export interface TagPlacement {
   flipY: boolean
   /** How far the tag is slid across, in pixels, to fit the screen. */
   shift: number
+  /** How far its near edge stands from the pin's centre, up (or down when flipped): the leader line's reach. */
+  rise: number
   /** Where the tag then is on the screen. */
   rect: ScreenRect
 }
@@ -127,7 +159,12 @@ export function overlaps(a: ScreenRect, b: ScreenRect): boolean {
   return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
 }
 
-/** Running into another tag costs this many times what running into anything else in the way does. */
+/**
+ * How much each pixel of a tag costs where it lands: off the screen worst of
+ * all (a tag there cannot be read, where one that gives way still has its
+ * pin), on another tag next, on anything else in the way least.
+ */
+const OFF_SCREEN_WEIGHT = 8
 const AVOID_WEIGHT = 4
 
 /**
@@ -136,26 +173,36 @@ const AVOID_WEIGHT = 4
  * both) keeps it on the screen and out of `keepOut` (the header, the tour
  * bar, for a district the landmarks) and, more than anything, out of `avoid`
  * (tags already placed). A tag too wide for either side slides across to fit
- * the screen, never so far that it leaves its pin's column. Where nothing
- * fits, the placement that hides least of it.
+ * the screen, never so far that it leaves its pin's column. A tag may also
+ * stand further from its pin (`rises`, shortest first and preferred). Where
+ * nothing fits, the placement that hides least of it.
  */
-export function placeTag(pin: ScreenPoint, size: TagSize, kind: TagKind, view: TagSize, keepOut: ScreenRect[], avoid: ScreenRect[] = []): TagPlacement {
+export function placeTag(
+  pin: ScreenPoint,
+  size: TagSize,
+  kind: TagKind,
+  view: TagSize,
+  keepOut: ScreenRect[],
+  avoid: ScreenRect[] = [],
+  rises: readonly number[] = [TAG_GEOMETRY.rise[kind]],
+): TagPlacement {
   const { x, y } = pin
   const { width: w, height: h } = size
-  const rise = TAG_GEOMETRY.rise[kind]
   const side = TAG_GEOMETRY.side
-  const plain: TagPlacement = { flipX: false, flipY: false, shift: 0, rect: { left: x - side, right: x - side + w, top: y - rise - h, bottom: y - rise } }
+  const first = rises[0] ?? TAG_GEOMETRY.rise[kind]
+  const plain: TagPlacement = { flipX: false, flipY: false, shift: 0, rise: first, rect: { left: x - side, right: x - side + w, top: y - first - h, bottom: y - first } }
   if (![x, y, w, h, view.width, view.height].every(Number.isFinite)) return plain
   const screen = { left: SCREEN_MARGIN, top: SCREEN_MARGIN, right: view.width - SCREEN_MARGIN, bottom: view.height - SCREEN_MARGIN }
 
   let best = { placement: plain, cost: Infinity }
-  const options = [
+  const sides = [
     [false, false],
     [true, false],
     [false, true],
     [true, true],
   ] as const
-  for (const [order, [flipX, flipY]] of options.entries()) {
+  const options = rises.flatMap((rise, reach) => sides.map(([flipX, flipY]) => [flipX, flipY, rise, reach] as const))
+  for (const [order, [flipX, flipY, rise, reach]] of options.entries()) {
     const left = flipX ? x + side - w : x - side
     const top = flipY ? y + rise : y - rise - h
     // Slide it to fit across the screen, but never off its pin's column.
@@ -165,13 +212,12 @@ export function placeTag(pin: ScreenPoint, size: TagSize, kind: TagKind, view: T
     shift = Math.min(Math.max(shift, x - (left + w)), x - left)
     const rect = { left: left + shift, right: left + shift + w, top, bottom: top + h }
     const hidden =
-      area(rect) -
-      overlapArea(rect, screen) +
+      OFF_SCREEN_WEIGHT * (area(rect) - overlapArea(rect, screen)) +
       keepOut.reduce((sum, k) => sum + overlapArea(rect, k), 0) +
       avoid.reduce((sum, k) => sum + AVOID_WEIGHT * overlapArea(rect, k), 0)
-    // What it hides first; then a slide is worse than a flip; then the order above.
-    const cost = hidden * 1e3 + (shift !== 0 ? 10 : 0) + order
-    if (cost < best.cost) best = { placement: { flipX, flipY, shift, rect }, cost }
+    // What it hides first; then a longer leader line is worse than a slide, a slide worse than a flip; then the order above.
+    const cost = hidden * 1e3 + reach * 100 + (shift !== 0 ? 10 : 0) + order
+    if (cost < best.cost) best = { placement: { flipX, flipY, shift, rise, rect }, cost }
   }
   return best.placement
 }
@@ -193,51 +239,149 @@ export function landmarkBox(foot: ScreenPoint, top: ScreenPoint): ScreenRect {
 }
 
 /**
- * A district's tag lets the pointer through once it hides at least this share
- * of a landmark's box on the screen. Less than that, enough of the landmark
- * shows to be clicked, and the tag stays a link to press: a tag that looks
- * like a link but is not one would be the worse trap.
+ * Each landmark on the near side and in front of the camera, as a box on the
+ * screen (`landmarkBox`). `project` puts a point in the world on the screen
+ * and says whether it is behind the camera.
  */
-export const LANDMARK_COVER = 0.5
-
-/**
- * True when a district's tag (or its pin) stands over enough of a landmark to
- * get in the way of clicking it: at least `LANDMARK_COVER` of the landmark's
- * box. A tag brushing past one does not count.
- */
-export function coversLandmark(rect: ScreenRect, landmarks: ScreenRect[]): boolean {
-  return landmarks.some((l) => area(l) > 0 && overlapArea(rect, l) >= LANDMARK_COVER * area(l))
-}
-
-/** A tag in the running for space, with how near it is to the camera's focus (lower wins). */
-export interface TagClaim {
-  id: string
-  rect: ScreenRect
-  priority: number
-}
-
-/**
- * Which tags give way when two would overlap: the one nearer the focus keeps
- * its tag, the other shows only its dot. Taken nearest first, each tag is kept
- * unless it overlaps one already kept. Returns the ids of the tags to hide.
- */
-export function resolveOverlaps(claims: TagClaim[]): Set<string> {
-  const kept: ScreenRect[] = []
-  const hidden = new Set<string>()
-  const order = [...claims].sort((a, b) => a.priority - b.priority || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-  for (const claim of order) {
-    if (kept.some((r) => overlaps(r, claim.rect))) hidden.add(claim.id)
-    else kept.push(claim.rect)
+export function landmarkBoxes(
+  anchors: ReadonlyArray<{ top: Vector3; ground: Vector3 }>,
+  eye: Vector3,
+  project: (v: Vector3) => ScreenPoint & { behind: boolean },
+): ScreenRect[] {
+  const boxes: ScreenRect[] = []
+  for (const { top, ground } of anchors) {
+    if (isOccluded(eye, top)) continue
+    const head = project(top)
+    const foot = project(ground)
+    if (!head.behind && !foot.behind) boxes.push(landmarkBox(foot, head))
   }
-  return hidden
+  return boxes
+}
+
+/**
+ * A tag only brushing a landmark's box by this many pixels or fewer is not
+ * over it: the boxes are a little larger than the landmarks they stand for.
+ */
+export const LANDMARK_TOLERANCE = 4
+
+/**
+ * True when a tag stands over a landmark (R33): its box overlaps a
+ * landmark's box on the screen by more than `LANDMARK_TOLERANCE` pixels.
+ */
+export function tagOverLandmark(rect: ScreenRect, landmarks: ScreenRect[]): boolean {
+  const t = LANDMARK_TOLERANCE
+  return landmarks.some((l) => overlaps(rect, { left: l.left + t, top: l.top + t, right: l.right - t, bottom: l.bottom - t }))
+}
+
+/* ───────────── laying out every tag ───────────── */
+
+/**
+ * How a label is drawn: a place's whole callout, a place's pin alone (seen
+ * from afar), a district's, a neighbour's pin on a phone at a place, or a
+ * constellation's name on the sky.
+ */
+export type LabelForm = 'place' | 'dot' | 'district' | 'nearby' | 'constellation'
+
+/**
+ * One label as the layout sees it this frame: whether it shows, where its pin
+ * is, whether the visitor holds it (hovers, focuses or has opened it) and its
+ * tag's size. `layoutTags` fills in the rest: the tag's slide and flips, and
+ * whether it gives way to its pin alone (`tagless`).
+ */
+export interface TagItem {
+  id: string
+  form: LabelForm
+  on: boolean
+  at: ScreenPoint
+  held: boolean
+  size: TagSize
+  shift: number
+  /** The leader line's reach, from the pin's centre to the tag's near edge. */
+  rise: number
+  flipX: boolean
+  flipY: boolean
+  tagless: boolean
+}
+
+/** What the tags are laid out in: the screen, what covers the map, the landmarks on it, and the middle of the view. */
+export interface TagContext {
+  view: TagSize
+  covers: ScreenRect[]
+  landmarks: ScreenRect[]
+  focus: ScreenPoint
+}
+
+/** A place's pin with the ring round it, as a square on the screen, in pixels. */
+const PIN_BOX = 18
+
+const pinBox = (p: ScreenPoint): ScreenRect => ({ left: p.x - PIN_BOX / 2, top: p.y - PIN_BOX / 2, right: p.x + PIN_BOX / 2, bottom: p.y + PIN_BOX / 2 })
+
+/** Whether a label's tag is placed this frame: a shown place, district or neighbour, or a dot while it is held. Never a constellation name. */
+const isPlaced = (i: TagItem) => i.on && (i.form === 'place' || i.form === 'district' || i.form === 'nearby' || (i.form === 'dot' && i.held))
+
+/**
+ * Lays out every label's tag for this frame, filling in each item. The rules:
+ *
+ * - Only shown places, districts and neighbours are placed, and a dot only
+ *   while it is held; a constellation's name never is. Anything not placed is
+ *   reset (no slide, no flips, not tagless).
+ * - Held tags go first, then the rest by their pin's distance from the middle
+ *   of the view, so the one nearer the focus wins (ties by id, so the order
+ *   the labels come in does not matter).
+ * - Every tag keeps out of what covers the map (`placeTag`); a district's also
+ *   keeps off the landmarks and every place's pin.
+ * - Places' and districts' tags claim room: each keeps clear of those placed
+ *   before it, and one that still lands on a kept one gives way to its pin.
+ *   A tag that gave way claims no room. Dots' and neighbours' tags show on
+ *   demand and claim none.
+ * - A district's tag that still stands over a landmark or a place's pin
+ *   collapses to its pin (R33), unless it is held.
+ *
+ * Returns how many links show (places, districts, neighbours, a dot while
+ * held; never a constellation name), for the labels' landmark role.
+ */
+export function layoutTags(items: TagItem[], ctx: TagContext): { links: number } {
+  let links = 0
+  const placed: TagItem[] = []
+  const pins: ScreenRect[] = []
+  for (const i of items) {
+    i.shift = 0
+    i.rise = TAG_GEOMETRY.rise[i.form === 'district' ? 'district' : 'place']
+    i.flipX = false
+    i.flipY = false
+    i.tagless = false
+    if (!i.on) continue
+    if (i.form === 'place' || i.form === 'dot' || i.form === 'nearby') pins.push(pinBox(i.at))
+    if (isPlaced(i)) placed.push(i)
+    if (i.form === 'place' || i.form === 'district' || i.form === 'nearby' || (i.form === 'dot' && i.held)) links++
+  }
+  const rank = (i: TagItem) => (i.held ? -1 : Math.hypot(i.at.x - ctx.focus.x, i.at.y - ctx.focus.y))
+  placed.sort((a, b) => rank(a) - rank(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+
+  const kept: ScreenRect[] = []
+  for (const i of placed) {
+    const district = i.form === 'district'
+    const keepOut = district ? [...ctx.covers, ...ctx.landmarks, ...pins] : ctx.covers
+    const p = placeTag(i.at, i.size, district ? 'district' : 'place', ctx.view, keepOut, kept, district ? DISTRICT_RISES : undefined)
+    i.shift = p.shift
+    i.rise = p.rise
+    i.flipX = p.flipX
+    i.flipY = p.flipY
+    if (i.form === 'dot' || i.form === 'nearby') continue
+    const crowded = !i.held && kept.some((r) => overlaps(r, p.rect))
+    const overLandmark = district && !i.held && (tagOverLandmark(p.rect, ctx.landmarks) || pins.some((r) => overlaps(r, p.rect)))
+    i.tagless = crowded || overLandmark
+    if (!i.tagless) kept.push(p.rect)
+  }
+  return { links }
 }
 
 /* ───────────── a phone at a place ───────────── */
 
 /** A phone at a place points to at most `count` of the nearest places, those within `within` degrees: its neighbours. */
 export const NEARBY = { count: 3, within: 20 } as const
-/** An edge pin keeps this far inside the open view. */
-export const EDGE_PIN_MARGIN = 18
+/** An edge pin keeps this far inside the open view: far enough that its whole 44px tap target is on the screen. */
+export const EDGE_PIN_MARGIN = 24
 
 /**
  * The part of the screen left open between what covers the top (the tour
@@ -255,20 +399,29 @@ export function openBand(view: TagSize, covers: ScreenRect[]): ScreenRect {
   return { left: 0, top, right: view.width, bottom: Math.max(top, bottom) }
 }
 
-/**
- * Where a neighbour's pin goes in the open view: where it is, if that is in
- * the band; otherwise on the band's edge, on the line from the band's middle
- * toward it, so it points the way to go. A point behind the camera projects
- * mirrored through the middle, so it is mirrored back and always sent to the
- * edge.
- */
-export function edgePin(point: ScreenPoint, behind: boolean, band: ScreenRect): ScreenPoint & { edge: boolean } {
-  const inner = {
+/** Two neighbours' pins on the same edge keep at least this far apart: the size of a finger's tap target. */
+export const EDGE_PIN_GAP = 44
+
+/** The open band drawn in by the edge pins' margin: the box their middles may stand in. */
+function pinArea(band: ScreenRect): ScreenRect {
+  return {
     left: band.left + EDGE_PIN_MARGIN,
     top: band.top + EDGE_PIN_MARGIN,
     right: Math.max(band.left + EDGE_PIN_MARGIN, band.right - EDGE_PIN_MARGIN),
     bottom: Math.max(band.top + EDGE_PIN_MARGIN, band.bottom - EDGE_PIN_MARGIN),
   }
+}
+
+/**
+ * Where a neighbour's pin goes in the open view: where it is, if that is in
+ * the band; otherwise on the band's edge, on the line from the band's middle
+ * toward it, so it points the way to go. A point behind the camera projects
+ * mirrored through the middle, so it is mirrored back and always sent to the
+ * edge; so is one over the horizon (`hidden`), which would otherwise be drawn
+ * on the planet's face.
+ */
+export function edgePin(point: ScreenPoint, behind: boolean, band: ScreenRect, hidden = false): ScreenPoint & { edge: boolean } {
+  const inner = pinArea(band)
   const cx = (inner.left + inner.right) / 2
   const cy = (inner.top + inner.bottom) / 2
   let dx = point.x - cx
@@ -278,14 +431,46 @@ export function edgePin(point: ScreenPoint, behind: boolean, band: ScreenRect): 
     dx = -dx
     dy = -dy
   }
-  const isInside = !behind && point.x >= inner.left && point.x <= inner.right && point.y >= inner.top && point.y <= inner.bottom
+  const isInside = !behind && !hidden && point.x >= inner.left && point.x <= inner.right && point.y >= inner.top && point.y <= inner.bottom
   if (isInside) return { x: point.x, y: point.y, edge: false }
+  // Straight above or below the middle, with nothing to steer by: it goes to the nearer side edge.
+  if (Math.abs(dx) < 1e-9 && Math.abs(dy) < 1e-9) dx = -1
   // Out along the line from the middle until it meets the band's edge.
   const hx = inner.right - cx
   const hy = inner.bottom - cy
   const k = Math.min(dx === 0 ? Infinity : hx / Math.abs(dx), dy === 0 ? Infinity : hy / Math.abs(dy))
   if (!Number.isFinite(k)) return { x: cx, y: cy, edge: true }
   return { x: cx + dx * k, y: cy + dy * k, edge: true }
+}
+
+/**
+ * Spreads neighbours' pins that landed on the same edge of the open view so
+ * no two stack: along that edge, each at least `EDGE_PIN_GAP` from the next,
+ * kept within the edge. Pins in the open are left where they are. Returns new
+ * points in the same order.
+ */
+export function spreadEdgePins<T extends ScreenPoint & { edge: boolean }>(pins: T[], band: ScreenRect): T[] {
+  const inner = pinArea(band)
+  const out = pins.map((p) => ({ ...p }))
+  const near = (a: number, b: number) => Math.abs(a - b) < 1e-6
+  const sides: Array<{ on: (p: T) => boolean; axis: 'x' | 'y'; lo: number; hi: number }> = [
+    { on: (p) => near(p.x, inner.left), axis: 'y', lo: inner.top, hi: inner.bottom },
+    { on: (p) => near(p.x, inner.right), axis: 'y', lo: inner.top, hi: inner.bottom },
+    { on: (p) => near(p.y, inner.top), axis: 'x', lo: inner.left, hi: inner.right },
+    { on: (p) => near(p.y, inner.bottom), axis: 'x', lo: inner.left, hi: inner.right },
+  ]
+  const done = new Set<number>()
+  for (const side of sides) {
+    const group = out.map((p, i) => ({ p, i })).filter(({ p, i }) => p.edge && !done.has(i) && side.on(p))
+    if (group.length < 2) continue
+    group.sort((a, b) => a.p[side.axis] - b.p[side.axis])
+    // Push each on from the one before, then back from the far end if the run spilled over it.
+    for (let k = 1; k < group.length; k++) group[k]!.p[side.axis] = Math.max(group[k]!.p[side.axis], group[k - 1]!.p[side.axis] + EDGE_PIN_GAP)
+    const spill = group[group.length - 1]!.p[side.axis] - side.hi
+    if (spill > 0) for (const g of group) g.p[side.axis] = Math.max(side.lo, g.p[side.axis] - spill)
+    for (const g of group) done.add(g.i)
+  }
+  return out
 }
 
 /** The `count` places nearest to `id` across the ground and within `within` degrees of it, nearest first; none if there is no such place. */
@@ -326,6 +511,24 @@ export function sightBlocked(from: Vector3, to: Vector3, spheres: ReadonlyArray<
     if (t > 0 && t < 1 && dx * dx + dy * dy + dz * dz < radius * radius) return true
   }
   return false
+}
+
+const UP = new Vector3(0, 1, 0)
+const turnedEye = new Vector3()
+const turnedStar = new Vector3()
+
+/**
+ * The share of a constellation's `stars` that a far cloud stands in front of,
+ * seen from `eye`. The far clouds have turned `turn` radians about the world's
+ * up since they were laid out, so the eye and the stars are turned back by as
+ * much into the clouds' own frame. Neither argument is changed.
+ */
+export function cloudedShare(stars: Vector3[], eye: Vector3, turn: number, clouds: ReadonlyArray<{ centre: Vector3; radius: number }>): number {
+  if (stars.length === 0) return 0
+  turnedEye.copy(eye).applyAxisAngle(UP, -turn)
+  let hidden = 0
+  for (const s of stars) if (sightBlocked(turnedEye, turnedStar.copy(s).applyAxisAngle(UP, -turn), clouds)) hidden++
+  return hidden / stars.length
 }
 
 /** Where a place's label is pinned: straight up from its ground, a little above the top of its landmark. */

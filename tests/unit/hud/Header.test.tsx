@@ -30,13 +30,15 @@ describe('Header', () => {
     expect(screen.getByText(hero.headline)).toBeInTheDocument()
   })
 
-  it('lets the headline and greeting give way when the camera comes close, never the name, role line or controls', () => {
+  it('lets the role line, headline and greeting give way when the camera comes close, never the name or the controls (R31)', () => {
     renderHeader(true)
     const away = (el: Element) => el.closest('[data-gives-way]') !== null
     expect(away(screen.getByText(hero.headline))).toBe(true)
     expect(away(screen.getByText('Come have a look around.'))).toBe(true)
+    expect(away(screen.getByText('Director of Technology Operations · Builder · Artist'))).toBe(true)
     expect(away(screen.getByRole('heading', { level: 1 }))).toBe(false)
-    expect(away(screen.getByText('Director of Technology Operations · Builder · Artist'))).toBe(false)
+    // The name has its plate for when the planet is behind it.
+    expect(screen.getByRole('heading', { level: 1 }).closest('.hud-name')).not.toBeNull()
     for (const control of screen.getByRole('navigation', { name: 'Main' }).querySelectorAll('a, button')) expect(away(control)).toBe(false)
     // What gives way, and what stays, each keeps map labels out from under it.
     expect(screen.getByText(hero.headline).closest('[data-covers-labels]')).not.toBeNull()

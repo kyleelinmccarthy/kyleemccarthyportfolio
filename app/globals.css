@@ -13,6 +13,8 @@
   --on-ink: #FFFFFF;
   --accent: #FF5C8A;
   --glass: rgba(255, 255, 255, 0.72);
+  /* Behind HUD text that can have anything behind it: the name over the planet, the legend. See lib/tokens.ts. */
+  --plate: rgba(255, 255, 255, 0.8);
   --edge: rgba(255, 255, 255, 0.95);
   --line: rgba(22, 25, 58, 0.16);
   --shadow: 0 14px 44px rgba(20, 35, 90, 0.2);
@@ -26,6 +28,7 @@
   --muted: #BAC1EE;
   --on-ink: #12163A;
   --glass: rgba(13, 17, 46, 0.62);
+  --plate: rgba(13, 17, 46, 0.8);
   --edge: rgba(170, 185, 255, 0.3);
   --line: rgba(240, 240, 255, 0.17);
   --shadow: 0 14px 44px rgba(0, 0, 0, 0.5);
@@ -164,6 +167,24 @@
   [data-gives-way] {
     transition: opacity 300ms;
   }
+  /*
+   * The name stays when the rest gives way, with the planet behind it, so it
+   * stands on a plate then: opaque enough to hold AA over anything (R31; the
+   * contrast test checks it over pure white and pure black). The plate's
+   * padding is taken back by a negative margin, so the name does not move.
+   */
+  .hud-name {
+    width: fit-content;
+    margin: -6px -12px;
+    padding: 6px 12px;
+    border-radius: 4px;
+    transition: background-color 300ms;
+  }
+  [data-hud-away] .hud-name {
+    background: var(--plate);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+  }
   [data-hud-away] [data-gives-way]:not(:focus-within),
   [data-hud-away] [data-gives-way]:not(:focus-within) * {
     pointer-events: none;
@@ -229,19 +250,31 @@
       0 0 0 2px var(--label-line),
       0 0 0 5px var(--label-halo);
   }
+  /*
+   * --tag-rise is the leader line's reach, from the pin's centre to the tag's
+   * near edge (`TAG_GEOMETRY`, `DISTRICT_RISES`): 30px for a place, 38px for a
+   * district, longer where the canvas lifts a district's tag clear of the island.
+   * The pin's centre is 12px into the label's box.
+   */
+  .lm {
+    --tag-rise: 30px;
+  }
+  .lm-district {
+    --tag-rise: 38px;
+  }
   .lm-stem {
     position: absolute;
     left: 12px;
     bottom: 17px;
     width: 1px;
-    height: 26px;
+    height: calc(var(--tag-rise) - 4px);
     background: var(--label-line);
     opacity: 0.85;
   }
   .lm-tag {
     position: absolute;
     left: 11px;
-    bottom: 42px;
+    bottom: calc(var(--tag-rise) + 12px);
     display: grid;
     gap: 1px;
     padding: 5px 9px 6px;
@@ -282,14 +315,6 @@
     outline-offset: 3px;
   }
   /*
-   * From afar a place is its pin alone: a mark on the map, not a link, as the
-   * places crowd too close to press one by one (the districts' labels and the
-   * index are the way in). The link stays hidden while its pin shows, until
-   * the pointer finds the landmark on the planet; then it is a whole label,
-   * and stays one while the pointer is on it. Only its tag takes the pointer,
-   * so the pin never comes between the pointer and the landmark under it.
-   */
-  /*
    * Where its tag would cross the screen's edge, the header or the tour bar,
    * the canvas turns it to the other side of its pin (data-flip-x: to the
    * left; data-flip-y: below) or slides it across (--tag-shift), as
@@ -304,45 +329,47 @@
   }
   .lm[data-flip-y] .lm-tag {
     bottom: auto;
-    top: 42px;
-  }
-  .lm-district[data-flip-y] .lm-tag {
-    top: 50px;
+    top: calc(var(--tag-rise) + 12px);
   }
   .lm[data-flip-y] .lm-stem {
     bottom: auto;
     top: 17px;
   }
   /*
-   * A tag that would overlap one nearer the focus shows only its pin
-   * (data-tagless), until it is hovered or focused. It is faded, not hidden,
-   * so the link keeps its name for a screen reader.
+   * A tag that would overlap one nearer the focus, or a district's that would
+   * stand over a landmark or a place's pin (R33), collapses to its pin
+   * (data-tagless) until it is hovered, focused or opened by a tap. Its tag is
+   * faded, not hidden, so the link keeps its name for a screen reader, and it
+   * takes no pointer while faded, so nothing that cannot be seen catches a
+   * click.
    */
-  .lm[data-tagless]:not(:hover, :focus, [data-hot]) :is(.lm-tag, .lm-stem) {
+  .lm[data-tagless]:not(:hover, :focus, [data-hot], [data-open]) :is(.lm-tag, .lm-stem) {
     opacity: 0;
     pointer-events: none;
   }
   /*
-   * A district's label over a landmark lets the pointer through to it: the
-   * whole label where its tag hides the landmark (data-pass), just the pin
-   * where only the pin stands on it (data-pass-pin). The keyboard still
-   * reaches it either way.
-   */
-  .lm[data-on]:is([data-pass], [data-pass-pin]) {
-    pointer-events: none;
-  }
-  .lm[data-on][data-pass-pin]:not([data-pass]) .lm-tag {
-    pointer-events: auto;
-  }
-  /*
    * On a phone at a place, the nearest places are pins on the open view, at its
    * edge when they are off it (data-tier nearby). A tap shows the tag
-   * (data-open) and a second goes there; focus shows it too.
+   * (data-open) and a second goes there; focus shows it too. The pin takes a
+   * finger's tap across 44px, though it is drawn small.
    */
   .lm[data-on][data-tier='nearby']:not([data-open], :focus) :is(.lm-tag, .lm-stem) {
     opacity: 0;
     pointer-events: none;
   }
+  .lm[data-tier='nearby']::before {
+    content: '';
+    position: absolute;
+    inset: -10px;
+  }
+  /*
+   * From afar a place is its pin alone: a mark on the map, not a link, as the
+   * places crowd too close to press one by one (the districts' labels and the
+   * index are the way in). The link stays hidden while its pin shows, until
+   * the pointer finds the landmark on the planet; then it is a whole label,
+   * and stays one while the pointer is on it. Only its tag takes the pointer,
+   * so the pin never comes between the pointer and the landmark under it.
+   */
   .lm[data-on][data-tier='dot'] {
     pointer-events: none;
   }
@@ -356,7 +383,6 @@
     pointer-events: auto;
   }
   .lm-district .lm-tag {
-    bottom: 50px;
     padding: 7px 11px 8px;
     border-left: 3px solid var(--c);
   }
@@ -366,9 +392,6 @@
     font-size: 15px;
     letter-spacing: 0.015em;
     text-transform: none;
-  }
-  .lm-district .lm-stem {
-    height: 34px;
   }
   /*
    * A constellation's name: small, widely spaced mono caps in a pale star

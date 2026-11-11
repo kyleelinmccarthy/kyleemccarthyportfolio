@@ -54,6 +54,8 @@ declare global {
     __worldRenderScale?: number
     /** A test hook: the number of frames the world has drawn. Counted only in an e2e build. */
     __worldFrames?: number
+    /** A test hook: how many times the map labels have measured the page's layout. Counted only in an e2e build. */
+    __labelMeasures?: number
   }
 }
 

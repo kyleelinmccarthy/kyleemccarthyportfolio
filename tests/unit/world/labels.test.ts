@@ -4,29 +4,40 @@ import { MODEL_SCALE } from '@/lib/world/camera'
 import { dirOf } from '@/lib/world/geo'
 import { constellations } from '@/content/sky'
 import {
+  DISTRICT_RISES,
+  EDGE_PIN_GAP,
   EDGE_PIN_MARGIN,
+  HUD_FADE_BAND,
   HUD_FADE_DISTANCE,
-  LANDMARK_COVER,
+  LANDMARK_TOLERANCE,
   NEARBY,
-  coversLandmark,
-  landmarkBox,
-  landmarkTop,
   TAG_GEOMETRY,
-  hudGivesWay,
+  cloudedShare,
   constellationLabelId,
+  coversInForce,
   districtAnchor,
   districtLabelId,
   edgePin,
+  hudGivesWay,
   isOccluded,
   labelId,
   labelTier,
+  labelsLandmark,
+  landmarkBox,
+  landmarkBoxes,
+  landmarkTop,
+  layoutTags,
   nearestPlaces,
   openBand,
   placeAnchor,
   placeTag,
-  resolveOverlaps,
   sightBlocked,
+  spreadEdgePins,
+  tagOverLandmark,
+  type LabelForm,
   type ScreenRect,
+  type TagContext,
+  type TagItem,
 } from '@/lib/world/labels'
 import { groundOf } from '@/lib/world/terrain'
 import { districts, places } from '@/content/world'
@@ -79,6 +90,31 @@ describe('the HUD giving way', () => {
     // The overview, at any shape of window.
     expect(hudGivesWay(4.5)).toBe(false)
     expect(hudGivesWay(NaN)).toBe(false)
+  })
+
+  it('does not flicker for a camera resting at the threshold: once faded, it comes back only past a small band', () => {
+    expect(HUD_FADE_BAND).toBeGreaterThan(0)
+    expect(HUD_FADE_BAND).toBeLessThanOrEqual(0.2)
+    // Faded, the camera drifts just past 3.25: still faded.
+    expect(hudGivesWay(3.26, true)).toBe(true)
+    expect(hudGivesWay(HUD_FADE_DISTANCE + HUD_FADE_BAND - 0.001, true)).toBe(true)
+    expect(hudGivesWay(HUD_FADE_DISTANCE + HUD_FADE_BAND + 0.001, true)).toBe(false)
+    // Not faded, it needs to come inside 3.25 to fade.
+    expect(hudGivesWay(3.26, false)).toBe(false)
+    expect(hudGivesWay(3.24, false)).toBe(true)
+    expect(hudGivesWay(NaN, true)).toBe(false)
+  })
+
+  it('treats a faded part of the page as covering the map only while focus is inside it', () => {
+    const legend = { left: 40, top: 800, right: 400, bottom: 880 }
+    const name = { left: 40, top: 30, right: 400, bottom: 80 }
+    const covers = [
+      { rect: name, givesWay: false, holdsFocus: false },
+      { rect: legend, givesWay: true, holdsFocus: false },
+    ]
+    expect(coversInForce(covers, false)).toEqual([name, legend])
+    expect(coversInForce(covers, true)).toEqual([name])
+    expect(coversInForce([covers[0]!, { ...covers[1]!, holdsFocus: true }], true)).toEqual([name, legend])
   })
 })
 
@@ -196,19 +232,7 @@ describe('tag placement', () => {
   })
 })
 
-describe('a district tag over a landmark', () => {
-  const landmark = { left: 100, top: 100, right: 140, bottom: 160 }
-
-  it('counts as in the way once it hides half the landmark, not when it brushes past it', () => {
-    expect(LANDMARK_COVER).toBe(0.5)
-    expect(coversLandmark({ left: 90, top: 90, right: 300, bottom: 140 }, [landmark])).toBe(true)
-    expect(coversLandmark({ left: 90, top: 90, right: 300, bottom: 115 }, [landmark])).toBe(false)
-    expect(coversLandmark({ left: 135, top: 150, right: 300, bottom: 200 }, [landmark])).toBe(false)
-    expect(coversLandmark({ left: 300, top: 300, right: 400, bottom: 340 }, [landmark])).toBe(false)
-    expect(coversLandmark({ left: 90, top: 90, right: 300, bottom: 140 }, [])).toBe(false)
-    expect(coversLandmark(landmark, [{ left: 5, top: 5, right: 5, bottom: 5 }])).toBe(false)
-  })
-
+describe('landmarks on the screen', () => {
   it('sees a landmark as a box as wide as it stands, from its ground to its top', () => {
     expect(landmarkBox({ x: 100, y: 200 }, { x: 100, y: 150 })).toEqual({ left: 75, right: 125, top: 150, bottom: 200 })
     // Seen from right overhead, it is still a few pixels across.
@@ -220,37 +244,179 @@ describe('a district tag over a landmark', () => {
       expect(top.length() - groundOf(p.at, districts).length(), p.id).toBeCloseTo(p.height * MODEL_SCALE, 6)
     }
   })
+
+  it('boxes only the landmarks on the near side and in front of the camera', () => {
+    const anchors = [
+      { top: new Vector3(1.1, 0, 0), ground: new Vector3(1, 0, 0) },
+      { top: new Vector3(-1.1, 0, 0), ground: new Vector3(-1, 0, 0) },
+    ]
+    const eye = new Vector3(4, 0, 0)
+    // A plain projection looking down -X: screen x from z, screen y from y.
+    const project = (v: Vector3) => ({ x: 500 + v.z * 100, y: 400 - v.y * 100, behind: v.x > eye.x })
+    const boxes = landmarkBoxes(anchors, eye, project)
+    expect(boxes).toHaveLength(1)
+    expect(boxes[0]!.left).toBeLessThan(500)
+    expect(boxes[0]!.right).toBeGreaterThan(500)
+  })
+
+  it('counts a tag as over a landmark when the boxes overlap by more than a few pixels', () => {
+    const landmark = { left: 100, top: 100, right: 140, bottom: 160 }
+    expect(LANDMARK_TOLERANCE).toBeGreaterThan(0)
+    expect(LANDMARK_TOLERANCE).toBeLessThanOrEqual(6)
+    expect(tagOverLandmark({ left: 130, top: 90, right: 300, bottom: 120 }, [landmark])).toBe(true)
+    // Brushing the box's edge within the tolerance is not over it.
+    expect(tagOverLandmark({ left: 140 - LANDMARK_TOLERANCE + 1, top: 90, right: 300, bottom: 120 }, [landmark])).toBe(false)
+    expect(tagOverLandmark({ left: 300, top: 300, right: 400, bottom: 340 }, [landmark])).toBe(false)
+    expect(tagOverLandmark(landmark, [])).toBe(false)
+  })
 })
 
-describe('overlapping tags', () => {
-  const r = (left: number, top: number): ScreenRect => ({ left, top, right: left + 100, bottom: top + 40 })
+/** A label as `layoutTags` takes it, with the placement it fills in left at rest. */
+function item(id: string, form: LabelForm, x: number, y: number, extra: Partial<TagItem> = {}): TagItem {
+  return { id, form, on: true, at: { x, y }, held: false, size: { width: 160, height: 40 }, shift: 0, rise: 30, flipX: false, flipY: false, tagless: false, ...extra }
+}
+const context = (extra: Partial<TagContext> = {}): TagContext => ({
+  view: { width: 1440, height: 900 },
+  covers: [],
+  landmarks: [],
+  focus: { x: 720, y: 450 },
+  ...extra,
+})
 
-  it('lets the one nearer the focus keep its tag; the other shows only its dot', () => {
-    const hidden = resolveOverlaps([
-      { id: 'far', rect: r(0, 0), priority: 300 },
-      { id: 'near', rect: r(50, 20), priority: 10 },
-      { id: 'apart', rect: r(400, 400), priority: 500 },
-    ])
-    expect([...hidden]).toEqual(['far'])
+describe('laying out the tags', () => {
+  // Pins at the foot of the screen, where a tag cannot drop below: two close together cannot both keep a tag.
+  const FOOT = 880
+
+  it('lets the tag nearer the middle of the view keep its place; the other shows only its pin', () => {
+    const near = item('near', 'place', 700, FOOT)
+    const far = item('far', 'place', 760, FOOT)
+    layoutTags([far, near], context({ focus: { x: 720, y: FOOT } }))
+    expect(near.tagless).toBe(false)
+    expect(far.tagless).toBe(true)
   })
 
-  it('chains: a tag hidden by one never hides another', () => {
-    const hidden = resolveOverlaps([
-      { id: 'a', rect: r(0, 0), priority: 1 },
-      { id: 'b', rect: r(60, 0), priority: 2 },
-      { id: 'c', rect: r(120, 0), priority: 3 },
-    ])
-    // b loses to a; c overlaps only b, which is hidden, so c keeps its tag.
-    expect([...hidden]).toEqual(['b'])
+  it('moves a tag to a free side rather than giving way, where there is one', () => {
+    const near = item('near', 'place', 700, 500)
+    const far = item('far', 'place', 760, 500)
+    layoutTags([far, near], context())
+    expect(near.tagless).toBe(false)
+    expect(far.tagless).toBe(false)
+    expect(far.flipX || far.flipY).toBe(true)
   })
 
-  it('hides nothing when nothing overlaps, and is the same whatever the order given', () => {
-    expect(resolveOverlaps([{ id: 'a', rect: r(0, 0), priority: 1 }]).size).toBe(0)
-    const items = [
-      { id: 'x', rect: r(0, 0), priority: 2 },
-      { id: 'y', rect: r(10, 10), priority: 1 },
+  it('puts a hovered, focused or opened tag first, whatever its distance', () => {
+    const near = item('near', 'place', 760, FOOT)
+    const held = item('held', 'place', 700, FOOT, { held: true })
+    layoutTags([near, held], context({ focus: { x: 780, y: FOOT } }))
+    expect(held.tagless).toBe(false)
+    expect(near.tagless).toBe(true)
+  })
+
+  it('places a dot’s tag only while it is held, and never lets a dot or a neighbour’s pin claim room', () => {
+    const dot = item('dot', 'dot', 700, 500)
+    layoutTags([dot], context({ view: { width: 1440, height: 900 } }))
+    expect(dot).toMatchObject({ shift: 0, flipX: false, flipY: false, tagless: false })
+    // A held dot at the right edge is placed (flipped in) ...
+    const heldDot = item('dot', 'dot', 1430, 500, { held: true })
+    const nearby = item('nb', 'nearby', 700, 500)
+    const place = item('place', 'place', 705, 505)
+    layoutTags([heldDot, nearby, place], context())
+    expect(heldDot.flipX).toBe(true)
+    // ... and neither it nor the neighbour's pin hides the place's tag.
+    expect(place.tagless).toBe(false)
+    expect(nearby.tagless).toBe(false)
+  })
+
+  it('does not let a tag that gave way take room from the next', () => {
+    // b, between a and c, gives way to a; its tag would have run over c's.
+    const a = item('a', 'place', 500, FOOT)
+    const b = item('b', 'place', 600, FOOT)
+    const c = item('c', 'place', 700, FOOT)
+    layoutTags([a, b, c], context({ focus: { x: 400, y: FOOT } }))
+    expect(a.tagless).toBe(false)
+    expect(b.tagless).toBe(true)
+    expect(b.flipX).toBe(false)
+    // c keeps its tag, in its usual place.
+    expect(c.tagless).toBe(false)
+    expect(c.flipX).toBe(false)
+  })
+
+  it('keeps every tag out of what covers the map, and a district’s also off the landmarks and the place pins', () => {
+    const header = { left: 0, top: 0, right: 1440, bottom: 200 }
+    const p = item('p', 'place', 700, 240)
+    layoutTags([p], context({ covers: [header] }))
+    expect(p.flipY).toBe(true)
+    // A district whose tag would sit on a landmark above-right turns away from it.
+    const landmark = { left: 690, top: 420, right: 760, bottom: 470 }
+    const d = item('d', 'district', 700, 500)
+    layoutTags([d], context({ landmarks: [landmark] }))
+    expect(d.tagless).toBe(false)
+    expect(d.flipX || d.flipY).toBe(true)
+  })
+
+  it('lets a district’s tag rise further from its pin to clear the island, rather than collapse', () => {
+    // A landmark right above the pin and to either side of it, within the first reach.
+    const ring = { left: 560, top: 400, right: 860, bottom: 470 }
+    const d = item('d', 'district', 700, 500, { size: { width: 160, height: 40 } })
+    layoutTags([d], context({ landmarks: [ring], focus: { x: 700, y: 880 } }))
+    expect(d.tagless).toBe(false)
+    expect(DISTRICT_RISES[0]).toBe(TAG_GEOMETRY.rise.district)
+    // Below would do as well as further up; either way it is not on the landmark.
+    const rect = d.flipY ? { top: 500 + d.rise, bottom: 540 + d.rise } : { top: 500 - d.rise - 40, bottom: 500 - d.rise }
+    expect(rect.bottom <= ring.top + LANDMARK_TOLERANCE || rect.top >= ring.bottom - LANDMARK_TOLERANCE).toBe(true)
+    // A place's tag keeps its usual leader line.
+    const p = item('p', 'place', 300, 300)
+    layoutTags([p], context())
+    expect(p.rise).toBe(TAG_GEOMETRY.rise.place)
+  })
+
+  it('collapses a district tag that cannot keep off a landmark or a place pin to its pin, unless it is held (R33)', () => {
+    // Landmarks on every side of the pin, further than any leader line reaches: there is nowhere to go.
+    const around = [
+      { left: 300, top: 200, right: 1100, bottom: 800 },
     ]
-    expect([...resolveOverlaps(items)]).toEqual([...resolveOverlaps([...items].reverse())])
+    const d = item('d', 'district', 700, 500)
+    layoutTags([d], context({ landmarks: around }))
+    expect(d.tagless).toBe(true)
+    const held = item('d', 'district', 700, 500, { held: true })
+    layoutTags([held], context({ landmarks: around }))
+    expect(held.tagless).toBe(false)
+    // Places' pins wherever the tag could go collapse it the same way.
+    const pins = Array.from({ length: 15 * 14 }, (_, i) => item(`p${i}`, 'dot', 400 + (i % 15) * 44, 300 + Math.floor(i / 15) * 30))
+    const d2 = item('d2', 'district', 700, 500)
+    layoutTags([d2, ...pins], context())
+    expect(d2.tagless).toBe(true)
+  })
+
+  it('counts the links that show: places, districts and neighbours, a dot only while held, never a constellation name', () => {
+    const items = [
+      item('a', 'place', 100, 300),
+      item('b', 'district', 900, 300),
+      item('c', 'nearby', 500, 600),
+      item('d', 'dot', 300, 700),
+      item('e', 'dot', 1200, 700, { held: true }),
+      item('f', 'constellation', 700, 100),
+      item('g', 'place', 400, 400, { on: false }),
+    ]
+    expect(layoutTags(items, context()).links).toBe(4)
+    expect(layoutTags([item('f', 'constellation', 700, 100)], context()).links).toBe(0)
+    expect(labelsLandmark(layoutTags([item('f', 'constellation', 700, 100)], context()).links)).toBeNull()
+  })
+
+  it('resets a label that is not shown', () => {
+    const off = item('off', 'place', 700, 500, { on: false, shift: 12, flipX: true, flipY: true, tagless: true })
+    layoutTags([off], context())
+    expect(off).toMatchObject({ shift: 0, flipX: false, flipY: false, tagless: false })
+  })
+
+  it('gives the same answer whatever order the labels come in', () => {
+    const make = () => [item('x', 'place', 700, 500), item('y', 'place', 740, 510), item('z', 'district', 300, 300)]
+    const one = make()
+    const two = make().reverse()
+    layoutTags(one, context())
+    layoutTags(two, context())
+    const byId = (list: TagItem[]) => Object.fromEntries(list.map((i) => [i.id, [i.tagless, i.flipX, i.flipY, i.shift]]))
+    expect(byId(one)).toEqual(byId(two))
   })
 })
 
@@ -283,6 +449,44 @@ describe('the open view on a phone at a place', () => {
     expect(behind.x).toBe(band.left + EDGE_PIN_MARGIN)
   })
 
+  it('sends a neighbour over the horizon to the edge, never onto the planet’s face', () => {
+    const band = openBand(phone, covers)
+    const over = edgePin({ x: 230, y: 240 }, false, band, true)
+    expect(over.edge).toBe(true)
+    const onEdge =
+      Math.abs(over.x - (band.left + EDGE_PIN_MARGIN)) < 1e-9 ||
+      Math.abs(over.x - (band.right - EDGE_PIN_MARGIN)) < 1e-9 ||
+      Math.abs(over.y - (band.top + EDGE_PIN_MARGIN)) < 1e-9 ||
+      Math.abs(over.y - (band.bottom - EDGE_PIN_MARGIN)) < 1e-9
+    expect(onEdge).toBe(true)
+  })
+
+  it('spreads pins that land on the same edge so they never stack', () => {
+    const band = openBand(phone, covers)
+    const x = band.left + EDGE_PIN_MARGIN
+    const pins = [
+      { x, y: 230, edge: true },
+      { x, y: 236, edge: true },
+      { x: 200, y: 200, edge: false },
+    ]
+    const spread = spreadEdgePins(pins, band)
+    expect(Math.abs(spread[0]!.y - spread[1]!.y)).toBeGreaterThanOrEqual(EDGE_PIN_GAP)
+    for (const p of spread.slice(0, 2)) {
+      expect(p.x).toBe(x)
+      expect(p.y).toBeGreaterThanOrEqual(band.top + EDGE_PIN_MARGIN)
+      expect(p.y).toBeLessThanOrEqual(band.bottom - EDGE_PIN_MARGIN)
+    }
+    // A pin in the open is left where it is.
+    expect(spread[2]).toEqual(pins[2])
+    // Two at the bottom edge spread across.
+    const y = band.bottom - EDGE_PIN_MARGIN
+    const bottom = spreadEdgePins([{ x: 300, y, edge: true }, { x: 302, y, edge: true }], band)
+    expect(Math.abs(bottom[0]!.x - bottom[1]!.x)).toBeGreaterThanOrEqual(EDGE_PIN_GAP)
+    expect(EDGE_PIN_GAP).toBeGreaterThanOrEqual(44)
+    // An edge pin's whole 44px tap target is on the screen.
+    expect(EDGE_PIN_MARGIN).toBeGreaterThanOrEqual(22)
+  })
+
   it('takes the nearest places, not the place itself', () => {
     const near = nearestPlaces('kingdoms-and-crowns', places, 2)
     expect(near.map((p) => p.id)).toEqual(['the-budget', 'ember-tattoo'])
@@ -302,6 +506,19 @@ describe('constellation names and the far clouds', () => {
     // A cloud behind the eye, or beyond the target, does not block.
     expect(sightBlocked(new Vector3(0, 0, 20), new Vector3(0, 0, 40), puffs)).toBe(false)
     expect(sightBlocked(eye, new Vector3(0, 0, 10), puffs)).toBe(false)
+  })
+
+  it('measures the share of a figure’s stars behind the clouds, with the clouds turned by their drift', () => {
+    const puffs = [{ centre: new Vector3(0, 0, 14), radius: 1.2 }]
+    const stars = [new Vector3(0, 0, 40), new Vector3(0, 30, 30)]
+    const eye = new Vector3(0, 0, 4)
+    expect(cloudedShare(stars, eye, 0, puffs)).toBe(0.5)
+    // Turned half way round, the cloud is behind the eye and hides nothing.
+    expect(cloudedShare(stars, eye, Math.PI, puffs)).toBe(0)
+    expect(cloudedShare([], eye, 0, puffs)).toBe(0)
+    // Its arguments are left as they were.
+    expect(eye.toArray()).toEqual([0, 0, 4])
+    expect(stars[0]!.toArray()).toEqual([0, 0, 40])
   })
 })
 
