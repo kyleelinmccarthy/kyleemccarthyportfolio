@@ -16,6 +16,7 @@ The kit makes the better result the easy one; these rules keep it that way.
 - `OnGround` (in `Places.tsx`) scales a landmark by `MODEL_SCALE` (0.088 world
   units per model unit) and stands it on its place.
 - **Footprint:** stay within your place's **allowed radius** of the origin
+  (solid geometry only: light, such as a `Beam`, is exempt)
   across the ground, and no taller than **2.6** (`FOOTPRINT` in the kit). The
   allowed radius is 1.3 model units, or half the distance to the nearest
   neighbouring place where that is less (`footprintRadius`), so no two
@@ -109,17 +110,17 @@ halve it with `outline={false}`); it is what the budget below counts.
 | `Block({ size, bevel? })` | walls, slabs, trim, posts, steps: anything boxy | centre | 88 |
 | `Tube({ top, bottom, height, sides? })` | towers, columns, posts, pipes, drums; `sides` ≤ 8 makes a faceted prism with a face to the front | base centre | 720 at 0.2 round, 1,300 at 0.6; 520 faceted (6 sides) |
 | `Peak({ radius, height, sides? })` | spires, turret roofs, cones, peaks; `sides` 4 is a pyramid | base centre | 790 at 0.25 round; 280 as a pyramid |
-| `Blob({ radius, squash? })` | shrubs, heads, knobs, foliage, rounded bodies | centre | 420 for a knob, 600 at 0.075, 1,040 at 0.2, 2,400 at 0.45 |
+| `Blob({ radius, squash? })` | shrubs, heads, knobs, foliage, rounded bodies. Drawn at a detail that suits its size (`blobSegments`): a small one is 8 by 8 | centre | 224 for a knob (112 without its line), 500 at 0.05, 800 at 0.075, 1,040 at 0.2, 2,400 at 0.45 |
 | `Turned({ profile, sides? })` | anything round and shaped: vases, pots, bells, domes, finials. `profile` is (distance from the axis, height) pairs from bottom to top, starting and ending on the axis; every corner is softened for you. Always smooth (at least 9 sides); for a faceted shape use `Tube` or `Peak` | axis at y = 0 | 720 for a small pot, 1,700 for a vase |
-| `Roof({ size, style?, overhang?, courses?, ridge? })` | pitched roofs over a rectangle `[width, rise, depth]`: `gable` (ridge left–right, the default), `hip`, `shed` (lean-to rising to the back). Gable and shed roofs get tile courses (`courses={0}` for none) and a gable gets a ridge cap (`ridge={false}` for none); the two are independent | middle of the underside (the wall top) | 450 for the body; 1,600 for a 1-unit gable with its courses and ridge |
+| `Roof({ size, style?, overhang?, courses?, ridge?, gable? })` | pitched roofs over a rectangle `[width, rise, depth]`: `gable` (ridge left–right, the default), `hip`, `shed` (lean-to rising to the back). Gable and shed roofs get tile courses (`courses={0}` for none) and a gable gets a ridge cap (`ridge={false}` for none); the two are independent. Give a gable roof `gable={wallColour}` and it is built hollow, two slabs over a gable wall in that colour, so its ends read as wall under the overhang (`gableRoofParts`) | middle of the underside (the wall top) | 450 for the body; 1,600 for a 1-unit gable with its courses and ridge; about 500 more with gable walls |
 | `Extruded({ shape, depth })` | shaped plates: stars, crowns, signs, awnings' scalloped edges, letters. `shape` is an outline in XY; `starOutline`, `roundedRectOutline`, `archOutline` (a round-headed door or gate, standing on y = 0) and `ellipseOutline` (an oval, or with a `notch` a lily pad) make common ones. (Named `shape`, not `outline`, because `outline` is the line switch on every part.) | centre, facing +Z | 230 for a star |
 | `Ring({ radius, thickness, sides?, around? })` | hoops: a gallery's rail, a well's rim, a lifebuoy, a barrel's hoops. `radius` is to the middle of the tube; lies flat round the upright axis (turn it with `rot` to hang it on a wall) | middle of the hoop | 1,000 at 0.3 round; 580 with `sides={6} around={24}`; 380 for a small hoop at 6 by 16 |
-| `Flag({ size: [w, h], color, segments? })` | a flag, pennant or banner that ripples: cut into strips, each swaying a beat behind the one before (it is made of `Sway`s, so it stays live and holds still under reduced motion) | the top of its hoist, on the pole; the cloth runs along +X and hangs down | 88 a strip (3 strips: 264) |
-| `Beam({ length, near, far, color })` | a lighthouse's beam, a searchlight: a soft open cone, a pale shaft by day and blooming at night, fading where seen edge on (so it never flashes when it points at the camera). Sweep it in a `Spin` | the lamp; it runs along +Z | 32 |
+| `Flag({ size: [w, h], color, amount?, speed? })` | a flag, pennant or banner: one thin slab of cloth rippled in its vertex shader (`clothMesh`, `clothOffset`), still at the hoist, waves running out to the fly end `amount` of its width deep, from the shared clock (so it holds still under reduced motion). Its line is a grown copy that ripples with it. It stays live | the top of its hoist, on the pole; the cloth runs along +X and hangs down | 136 |
+| `Beam({ length, near, far, color })` | a lighthouse's beam, a searchlight: a soft open cone, a pale shaft by day and blooming at night, fading where seen edge on (so it never flashes when it points at the camera) and to nothing at its end. Sweep it in a `Spin`. It is light, not solid: marked as such, it is exempt from the footprint (its triangles still count) | the lamp; it runs along +Z | 32 |
 | `Water({ shape, rings?, tint? })` | a pond, a basin, a puddle: the look's sea colours, deeper in the middle and turning to the shallows at the bank, with faint rings drifting out. A `tint` from the palette is mixed in, lit by the look, for water that is not the sea (a garden pond's green). `shape` is its outline seen from above, as (x, z) pairs (`ellipseOutline`); star-shaped about its middle. Set it in a rim of stones or a `Ring` | the middle of its surface | 170 for a 24-point oval |
 | `Glass({ size, day?, lit? })` | a window pane: by day the palette's cool `glass` with the sky in it (darker toward the bottom, one soft diagonal highlight, tinted warm at sunset), warming through dusk into the `lit` glow at night, which blooms | centre | 88 |
 | `Lit({ size, day?, always? })` | a lamp, a lit sign or a screen: switched off by day (pale `day` glass), coming on through dusk into its `color` glow at night, as `Glass` does. `always` keeps it lit at every hour (a neon sign, a screen). Use `landmark.lit` for lamps | centre | 88 |
-| `Window({ size: [w, h], frame?, glass?, bars?, sill? })` | a framed `Glass` pane with glazing bars and a sill; `glass` is its night glow | middle of the opening on the wall's face; stands out toward its +Z | 350 |
+| `Window({ size: [w, h], frame?, glass?, bars?, sill?, border? })` | a framed `Glass` pane with glazing bars and a sill; `glass` is its night glow, `border` the frame's width (0.032; slimmer for a cottage's small windows) | middle of the opening on the wall's face; stands out toward its +Z | 350 |
 | `Door({ size: [w, h], color, frame? })` | a panelled door in a frame with a knob and a step | middle of the threshold on the wall's face | 860 |
 | `Picture({ src, size: [w, h], lit? })` | a real image on a surface (capsule art, a painting). Shows a neutral plate until it loads, or if it never does. `lit` for a backlit sign | centre, facing +Z | 2 |
 | `ContactShadow` | drawn for you under every landmark (see below) | the landmark's origin | 288 |
@@ -149,15 +150,23 @@ bevels scale with it. Give the part its real size instead.
 ## Outlines
 
 Lines are thin and dark indigo (`terrain.outline`), never black, never thick.
-Every part draws its own: a copy of the part drawn on its back faces, a fixed
-width (`OUTLINE.part`, 0.009 units, about a pixel and a half at a place)
-outside the surface. Where two parts meet, the line shows the seam.
+Every part draws its own: a copy of the part drawn on its back faces, a set
+width outside the surface. Where two parts meet, the line shows the seam.
+
+The width follows the part's size (`lineWidth`): a part at least `LINE.fullAt`
+(0.1) across, by its middle extent, gets the full line (`OUTLINE.part`, 0.009
+units, about a pixel and a half at a place); a smaller one a thinner line, in
+proportion, down to `LINE.floor` (0.4) of it, in `LINE.steps` (4) steps so a
+landmark's lines share a few materials. A knob, a rail post or a cat is not
+drawn as heavily as a wall, which is much of what reads as a toy. Every part
+does this for itself; nothing to set.
 
 | Parts | How the line is made |
 | --- | --- |
 | `Block`, `Tube`, `Peak`, `Turned`, `Roof`, `Ring`, `Lit`, `Glass` | the part's own geometry pushed out along its normals in the vertex shader (`outlineShellMaterial`). Exactly even, for long, thin, flat or hollow parts too, because every edge is bevelled and the normals are continuous (a `Block` is a chamfered box whose chamfers carry its faces' normals, `chamferedBox`) |
 | `Blob` | a scaled copy, `outlineScale(radius, width)` per axis: a sphere's offset is a bigger sphere |
 | `Extruded` | a second extrusion grown by the line's width: its flat-shaded sides would crack a pushed line |
+| `Flag` | a grown copy of the cloth on its back faces, rippled by the same vertex shader |
 | `Picture` | none (it sits on a frame you build) |
 | `Beam`, `Water` | none: light has no edge, and water sits in a rim you build |
 
@@ -192,7 +201,8 @@ and faces set flush into another part: a line on everything turns into noise.
 ## Motion
 
 Wrap moving parts in `Bob` (float up and down), `Spin` (turn about the
-upright) or `Sway` (rock about an axis: flags, tails, signs). Each turns its
+upright) or `Sway` (rock about an axis: tails, hanging signs; a flag is a
+`Flag`). Each turns its
 children about its own origin, placed by its `at`, so build the children
 around the pivot. They run from the shared clock, `lookUniforms.time`, which
 stands still under reduced motion, so they stop with it. For any other
@@ -204,8 +214,8 @@ own.
 `Places` wraps every landmark in `Batched`: its still kit parts are merged
 into one mesh per material, so a landmark of a hundred parts and their
 outlines draws in about twenty calls. Anything inside `Bob`, `Spin` or `Sway`
-(and so a `Flag`) stays live, and so do a `Picture`, a `Beam` and `Water`,
-which carry attributes of their own. Each kit part tells the batch when it
+stays live, and so do a `Flag`, a `Picture`, a `Beam` and `Water`, which
+have shaders or attributes of their own. Each kit part tells the batch when it
 mounts, changes (its geometry, colour, place or outline) or unmounts, and so
 do the composites (`Roof`, `Window`, `Door`) and the motion helpers when
 their own `at` or `rot` changes; the batch is merged again after that commit
@@ -218,10 +228,13 @@ mesh the same marker object, so a write to one is a write to all; the markers
 are frozen so that a write throws.
 
 The world is drawn on phones and in software in the tests, and nineteen
-landmarks add up. The budget is **20,000 triangles per landmark**, outlines
-included (`TRIANGLE_BUDGET`); the generic building is 9,000 to 16,000 (one to four storeys). In
-development every landmark logs its count once in the console, and warns if
-it is over. Spend triangles where the camera looks (the front, the
+landmarks add up. The budget is **380,000 triangles for all nineteen
+landmarks together** (`PLANET_TRIANGLE_BUDGET`, counted over whatever each
+place shows now, stand-ins included) and **at most 24,000 for any one**,
+outlines included (`TRIANGLE_BUDGET`); both are tested over the registry. The
+generic building is 9,000 to 16,000 (one to four storeys). In development
+every landmark logs its count once in the console, and warns if it is over
+the cap. Spend triangles where the camera looks (the front, the
 silhouette), use `outline={false}` on tiny details, and prefer one
 well-proportioned part over three small ones. The part table above says
 roughly what each costs.

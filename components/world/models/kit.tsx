@@ -32,8 +32,13 @@ import {
   SharedCache,
   TRIANGLE_BUDGET,
   beamMesh,
+  blobSegments,
   blockMesh,
-  flagStrips,
+  lineWidth,
+  CLOTH,
+  clothMesh,
+  clothWave,
+  gableRoofParts,
   ringMesh,
   waterMesh,
   geometryKey,
@@ -60,6 +65,8 @@ import { lookUniforms } from '../lookUniforms'
 import {
   beamMaterial,
   celMaterial,
+  clothMaterial,
+  clothOutlineMaterial,
   contactShadowMaterial,
   glassMaterial,
   glowMaterial,
@@ -108,6 +115,12 @@ const LIT_BEVEL = 0.012
 const BATCH = Object.freeze({ batch: true })
 /** Marks a moving group (`Bob`, `Spin`, `Sway`): `Batched` leaves it and all inside it alone. Shared and frozen, as `BATCH`. */
 const MOVING = Object.freeze({ moving: true })
+/**
+ * Marks a part that is light, not solid (a `Beam`): the footprint holds
+ * solid geometry only, so the check leaves it out (its triangles still count).
+ * Shared and frozen, as `BATCH`.
+ */
+const LIGHT = Object.freeze({ light: true })
 
 /* ───────────── shared geometry ───────────── */
 
@@ -159,12 +172,20 @@ interface Solid extends Placed {
   outline?: boolean
 }
 
-/** A cel-shaded part with an outline pushed out along its normals. */
+/** The three extents of a geometry's bounding box, for its line width (`lineWidth`). */
+function extentsOf(geometry: BufferGeometry): number[] {
+  if (!geometry.boundingBox) geometry.computeBoundingBox()
+  const box = geometry.boundingBox!
+  return [box.max.x - box.min.x, box.max.y - box.min.y, box.max.z - box.min.z]
+}
+
+/** A cel-shaded part with an outline pushed out along its normals, thinner on a small part (`lineWidth`). */
 function Inked({ geometry, color, at, rot, outline = true }: Solid & { geometry: BufferGeometry }) {
+  const line = useMemo(() => lineWidth(extentsOf(geometry)), [geometry])
   useRebatch(`${geometry.id}|${color}|${at}|${rot}|${outline}`)
   return (
     <mesh geometry={geometry} material={celMaterial({ color }, 'kit')} position={at} rotation={rot} userData={BATCH} dispose={null}>
-      {outline && <mesh geometry={geometry} material={outlineShellMaterial(OUTLINE.part)} userData={BATCH} dispose={null} />}
+      {outline && <mesh geometry={geometry} material={outlineShellMaterial(line)} userData={BATCH} dispose={null} />}
     </mesh>
   )
 }
@@ -226,7 +247,10 @@ export function Turned({ profile, sides = roundSides(Math.max(...profile.map(([r
  * fascia board at the eaves. A gable's ridge runs left to right; `hip` slopes
  * on all four sides; `shed` (a lean-to) rises from the front to the back.
  * Gable and lean-to roofs get tile courses (`courses`, 0 for none) and a gable
- * gets a ridge cap (`ridge={false}` for none); the two are independent.
+ * gets a ridge cap (`ridge={false}` for none); the two are independent. A
+ * gable roof given `gable` (the walls' colour) is built hollow, as two sloped
+ * slabs, with a gable wall in that colour under them (`gableRoofParts`), so
+ * its ends read as wall under the overhang rather than as solid roof.
  */
 export function Roof({
   size,
@@ -236,17 +260,26 @@ export function Roof({
   bevel = BEVEL.round,
   courses,
   ridge = true,
+  gable,
   color,
   at,
   rot,
   outline = true,
-}: Solid & { size: Vec3; style?: RoofStyle; overhang?: number; fascia?: number; bevel?: number; courses?: number; ridge?: boolean }) {
+}: Solid & { size: Vec3; style?: RoofStyle; overhang?: number; fascia?: number; bevel?: number; courses?: number; ridge?: boolean; gable?: string }) {
   const parts = roofParts(style, size, overhang, fascia, bevel, courses, ridge)
-  const geometry = useShared(geometryKey('roof', style, size, overhang, fascia, bevel), () => fromMeshData(parts.body))
+  const open = gable !== undefined && style === 'gable'
+  const geometry = useShared(geometryKey('roof', style, size, overhang, fascia, bevel, open), () =>
+    fromMeshData(open ? gableRoofParts(size, overhang, fascia, bevel).slabs : parts.body),
+  )
+  // Hooks run whatever the props, so a roof without gable walls shares one empty attic.
+  const attic = useShared(open ? geometryKey('attic', size, overhang, fascia, bevel) : 'attic|none', () =>
+    open ? fromMeshData(gableRoofParts(size, overhang, fascia, bevel).attic) : emptyGeometry(),
+  )
   useRebatch(`roof|${at}|${rot}`)
   return (
     <group position={at} rotation={rot}>
       <Inked geometry={geometry} color={color} outline={outline} />
+      {open && <Inked geometry={attic} color={gable} outline={outline} />}
       {parts.tiles.map((tile, i) => (
         <Block key={i} size={tile.size} at={tile.at} rot={tile.rot} color={color} bevel={0.01} outline={outline} />
       ))}
@@ -318,7 +351,9 @@ export function Extruded({
 }: Solid & { shape: Point2[]; depth: number; bevel?: number }) {
   const key = geometryKey('extruded', shape.flat(), depth, bevel)
   const body = useShared(key, () => extrudedGeometry(shape, depth, bevel, 0))
-  const shell = useShared(`${key}|shell`, () => extrudedGeometry(shape, depth, bevel, OUTLINE.part))
+  // Its line by its size, as every part's (`lineWidth`).
+  const line = useMemo(() => lineWidth(extentsOf(body)), [body])
+  const shell = useShared(`${key}|shell|${line}`, () => extrudedGeometry(shape, depth, bevel, line))
   useRebatch(`${body.id}|${color}|${at}|${rot}|${outline}`)
   return (
     <group position={at} rotation={rot}>
@@ -328,23 +363,26 @@ export function Extruded({
   )
 }
 
-/** A unit sphere with `across` segments round and about two thirds as many down, with no bevel on it. */
-function sphere(across: number): BufferGeometry {
-  const geometry = new SphereGeometry(1, across, Math.max(8, Math.round(across * 0.7)))
+/** A unit sphere with `across` segments round and `down` from pole to pole, with no bevel on it. */
+function sphere(across: number, down: number): BufferGeometry {
+  const geometry = new SphereGeometry(1, across, down)
   geometry.setAttribute('aBevel', new BufferAttribute(new Float32Array(geometry.getAttribute('position').count), 1))
   return geometry
 }
 
 /**
  * A ball centred on `at`, stretched by `squash` on each axis: shrubs, heads,
- * knobs, clouds of foliage. Its outline is a scaled shell (`outlineScale`), the
- * same width on every axis.
+ * knobs, clouds of foliage. It is drawn at a detail that suits its size
+ * (`blobSegments`: a small one is 8 by 8). Its outline is a scaled shell
+ * (`outlineScale`), the same width on every axis, and thinner on a small ball
+ * (`lineWidth`).
  */
 export function Blob({ radius, squash = [1, 1, 1], color, at, rot, outline = true }: Solid & { radius: number; squash?: Vec3 }) {
   // A ball with no size on some axis draws nothing: its shading would have no normals to work from.
-  const axes = blobAxes(radius, squash)
-  const across = roundSides(axes ? Math.max(...axes.body) : 0)
-  const geometry = useShared(geometryKey('blob', across), () => sphere(across))
+  const size = blobAxes(radius, squash)
+  const axes = size ? blobAxes(radius, squash, lineWidth(size.body.map((a) => a * 2))) : null
+  const { across, down } = blobSegments(axes ? Math.max(...axes.body) : 0)
+  const geometry = useShared(geometryKey('blob', across, down), () => sphere(across, down))
   useRebatch(`${geometry.id}|${color}|${axes?.body}|${at}|${rot}|${outline}`)
   if (!axes) return null
   return (
@@ -378,7 +416,7 @@ export function Lit({
   useRebatch(`${geometry.id}|${material.id}|${at}|${rot}|${outline}`)
   return (
     <mesh geometry={geometry} material={material} position={at} rotation={rot} userData={BATCH} dispose={null}>
-      {outline && <mesh geometry={geometry} material={outlineShellMaterial(OUTLINE.part)} userData={BATCH} dispose={null} />}
+      {outline && <mesh geometry={geometry} material={outlineShellMaterial(lineWidth(size))} userData={BATCH} dispose={null} />}
     </mesh>
   )
 }
@@ -408,7 +446,7 @@ export function Glass({
   useRebatch(`${geometry.id}|${day}|${lit}|${at}|${rot}|${outline}`)
   return (
     <mesh geometry={geometry} material={glassMaterial(day, landmark.offWhite, lit)} position={at} rotation={rot} userData={BATCH} dispose={null}>
-      {outline && <mesh geometry={geometry} material={outlineShellMaterial(OUTLINE.part)} userData={BATCH} dispose={null} />}
+      {outline && <mesh geometry={geometry} material={outlineShellMaterial(lineWidth(size))} userData={BATCH} dispose={null} />}
     </mesh>
   )
 }
@@ -427,7 +465,7 @@ export function Beam({ length, near, far, color, sides = 16, at, rot }: Placed &
     g.setAttribute('aAlong', new BufferAttribute(data.along, 1))
     return g
   })
-  return <mesh geometry={geometry} material={beamMaterial(color)} position={at} rotation={rot} renderOrder={2} dispose={null} />
+  return <mesh geometry={geometry} material={beamMaterial(color)} position={at} rotation={rot} renderOrder={2} userData={LIGHT} dispose={null} />
 }
 
 /**
@@ -481,7 +519,8 @@ const WINDOW = { border: 0.032, frameDepth: 0.05, pane: 0.02, bar: 0.022, sill: 
  * A framed window set on a wall: `at` is the middle of the opening on the
  * wall's surface and the window stands out toward its +Z. A frame, a pane of
  * `Glass` (sky by day, lit at night; `glass` is its night glow), glazing bars
- * (`bars`: a cross, or none) and a sill.
+ * (`bars`: a cross, or none) and a sill. `border` is the frame's width round
+ * the pane (slimmer for a cottage's small windows).
  */
 export function Window({
   size: [w, h],
@@ -491,9 +530,10 @@ export function Window({
   glass = landmark.lit,
   bars = true,
   sill = true,
-}: Placed & { size: [number, number]; frame?: string; glass?: string; bars?: boolean; sill?: boolean }) {
+  border = WINDOW.border,
+}: Placed & { size: [number, number]; frame?: string; glass?: string; bars?: boolean; sill?: boolean; border?: number }) {
   useRebatch(`window|${at}|${rot}`)
-  const { border, frameDepth, pane, bar } = WINDOW
+  const { frameDepth, pane, bar } = WINDOW
   const front = frameDepth - 0.01
   return (
     <group position={at} rotation={rot}>
@@ -673,43 +713,35 @@ export function Sway({
 }
 
 /**
- * A flag flying from a pole: `at` is the top of its hoist (where it meets the
- * pole), and the cloth, `size` [width, height], runs out along its +X and
- * hangs down. It is cut into `segments` strips, each turning a little about
- * the end of the one before (`flagStrips`), a beat behind it, so a ripple runs
- * out along the cloth from the shared clock and stands still under reduced
- * motion. `amount` is how far each strip turns either way, in radians.
+ * A flag of cloth flying from a pole: `at` is the top of its hoist (where it
+ * meets the pole), and the cloth, `size` [width, height], runs out along its
+ * +X and hangs down. One thin slab rippled in its vertex shader (`clothMesh`,
+ * `clothMaterial`): still at the hoist, waves running out to the fly end
+ * `amount` of its width deep at `speed`, from the shared clock, so it holds
+ * still under reduced motion. Its outline is a grown copy that ripples with
+ * it. It stays live (never batched).
  */
 export function Flag({
-  size,
+  size: [width, height],
   color,
-  segments = 3,
-  amount = 0.1,
-  speed = 1.6,
+  amount = 0.09,
+  speed = 1.8,
   at,
   rot,
-}: Placed & { size: [number, number]; color: string; segments?: number; amount?: number; speed?: number }) {
-  useRebatch(`flag|${at}|${rot}`)
-  const strips = flagStrips(size, segments)
-  const cloth = strips.reduceRight<ReactNode>(
-    (rest, strip, k) => (
-      <Sway at={strip.joint} axis="y" amount={amount} speed={speed} phase={-k * FLAG_LAG}>
-        {/* No line: the strips overlap, and a line round each would stripe the cloth. */}
-        <Block size={strip.size} at={strip.at} color={color} bevel={0.004} outline={false} />
-        {rest}
-      </Sway>
-    ),
-    null,
-  )
+  outline = true,
+}: Placed & { size: [number, number]; color: string; amount?: number; speed?: number; outline?: boolean }) {
+  const wave = clothWave(width, amount, speed)
+  const line = lineWidth([width, height, CLOTH.thickness])
+  const body = useShared(geometryKey('cloth', width, height, 0), () => fromMeshData(clothMesh(width, height, CLOTH.columns, 0)))
+  const shell = useShared(geometryKey('cloth', width, height, line), () => fromMeshData(clothMesh(width, height, CLOTH.columns, line)))
+  // It bends out of its bounds as it ripples, so it is never culled for leaving them.
   return (
     <group position={at} rotation={rot}>
-      {cloth}
+      <mesh geometry={body} material={clothMaterial(color, wave)} frustumCulled={false} dispose={null} />
+      {outline && <mesh geometry={shell} material={clothOutlineMaterial(wave)} frustumCulled={false} dispose={null} />}
     </group>
   )
 }
-
-/** How far each strip of a flag runs behind the one before it, in radians of its sway. */
-const FLAG_LAG = 0.6
 
 /* ───────────── the footprint check ───────────── */
 
@@ -718,7 +750,7 @@ const reported = new Map<string, string>()
 
 /**
  * The development check of a landmark (`root`, in its own model units): warns
- * if any of it leaves its footprint (`radius` round, the place's allowed
+ * if any solid part of it (light, such as a `Beam`, is exempt) leaves its footprint (`radius` round, the place's allowed
  * radius, and 2.6 tall), and logs how many triangles it draws, warning above
  * the budget (`TRIANGLE_BUDGET`). It speaks only when the result differs from
  * what it last said for `name`, so a landmark is reported once per change,
@@ -732,7 +764,8 @@ export function checkFootprint(root: Object3D, name: string, radius: number = FO
   let outside: Vector3 | null = null
   root.traverse((object) => {
     const mesh = object as Mesh
-    if (outside || !mesh.isMesh) return
+    // Light (a beam) is not solid: only solid geometry is held to the footprint.
+    if (outside || !mesh.isMesh || mesh.userData.light) return
     const position = mesh.geometry.getAttribute('position')
     for (let i = 0; i < position.count && !outside; i++) {
       v.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld).applyMatrix4(toLocal)

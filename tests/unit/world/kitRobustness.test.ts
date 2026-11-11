@@ -8,8 +8,11 @@ import { MODEL_SCALE } from '@/lib/world/camera'
 import { angleDeg, dirOf } from '@/lib/world/geo'
 import {
   FOOTPRINT,
+  PLANET_TRIANGLE_BUDGET,
   TRIANGLE_BUDGET,
+  blobSegments,
   blockMesh,
+  roundSides,
   footprintRadius,
   footprintTable,
   peakMesh,
@@ -200,7 +203,39 @@ describe('the triangle budget', () => {
     merged.userData.batched = true
     root.add(box, merged, new Mesh(new SphereGeometry(1, 8, 6), material))
     expect(triangleCount(root)).toBe(12 + 12 + new SphereGeometry(1, 8, 6).index!.count / 3)
-    expect(TRIANGLE_BUDGET).toBe(20000)
+  })
+
+  it('is a planet total for all nineteen landmarks, with a cap on any one', () => {
+    expect(PLANET_TRIANGLE_BUDGET).toBe(380_000)
+    expect(TRIANGLE_BUDGET).toBe(24_000)
+    // The cap leaves room for one rich landmark without letting it take the planet's share of several.
+    expect(TRIANGLE_BUDGET * 19).toBeGreaterThan(PLANET_TRIANGLE_BUDGET)
+  })
+})
+
+describe('balls drawn at a detail that suits their size', () => {
+  const triangles = ({ across, down }: { across: number; down: number }) => 2 * across * (down - 1)
+
+  it('draws a small ball (a knob, a nose, a flower) at 8 by 8, 112 triangles', () => {
+    for (const r of [0.004, 0.012, 0.02]) {
+      expect(blobSegments(r)).toEqual({ across: 8, down: 8 })
+      expect(triangles(blobSegments(r))).toBe(112)
+    }
+  })
+
+  it('adds detail with size, up to the round parts’ own count, never fewer than 8 either way', () => {
+    let last = blobSegments(0)
+    for (let r = 0; r <= 0.6; r += 0.005) {
+      const s = blobSegments(r)
+      expect(s.across).toBeGreaterThanOrEqual(last.across)
+      expect(s.across).toBeGreaterThanOrEqual(8)
+      expect(s.down).toBeGreaterThanOrEqual(8)
+      expect(s.across).toBeLessThanOrEqual(roundSides(r))
+      last = s
+    }
+    // A big ball is as smooth as before.
+    expect(blobSegments(0.45).across).toBe(roundSides(0.45))
+    for (const bad of [NaN, -1, Infinity]) expect(blobSegments(bad)).toEqual({ across: 8, down: 8 })
   })
 })
 

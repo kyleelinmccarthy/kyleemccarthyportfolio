@@ -192,7 +192,7 @@ export function Castle({ place, district }: ModelProps) {
 
       {/* A pennant on a pole and lamps on posts by the huts, a cart of timber for building, stepping stones from the gate. */}
       <Tube top={0.007} bottom={0.009} height={0.5} at={[0.46, 0, 0.46]} bevel={0.003} color={colour.timber} />
-      <Flag size={[0.13, 0.07]} segments={3} at={[0.467, 0.49, 0.46]} rot={[0, -0.6, 0]} color={colour.banner} amount={0.1} speed={2} />
+      <Flag size={[0.13, 0.07]} at={[0.467, 0.49, 0.46]} rot={[0, -0.6, 0]} color={colour.banner} amount={0.1} speed={2} />
       {[
         [0.6, 0.62],
         [0.98, 0.06],

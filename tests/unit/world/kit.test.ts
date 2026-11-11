@@ -7,7 +7,9 @@ import {
   BEVEL,
   FOOTPRINT,
   GLASS,
+  LINE,
   PAINT,
+  lineWidth,
   SHADOW,
   chamferedBox,
   glassNight,
@@ -91,6 +93,49 @@ describe('outlines', () => {
     expect(OUTLINE.max).toBe(0.02)
     // A part the size of a landmark gets a line about a hundredth of its radius.
     expect(outlineScale(1.3) - 1).toBeLessThan(0.012)
+  })
+})
+
+describe('lines on small parts', () => {
+  it('are full width on a part at least LINE.fullAt across (by its middle extent), whatever its length or thickness', () => {
+    expect(lineWidth([1, 0.5, 0.5])).toBe(OUTLINE.part)
+    expect(lineWidth([LINE.fullAt, LINE.fullAt, LINE.fullAt])).toBe(OUTLINE.part)
+    // A roof's tile course is thin but broad: full width.
+    expect(lineWidth([1.0, 0.024, 0.13])).toBe(OUTLINE.part)
+  })
+
+  it('thin with a part’s breadth below that, down to a floor, so a knob or a rail post is not drawn as heavily as a wall', () => {
+    const post = lineWidth([0.016, 0.12, 0.016])
+    const knob = lineWidth([0.04, 0.04, 0.04])
+    const pet = lineWidth([0.07, 0.07, 0.08])
+    expect(post).toBeCloseTo(OUTLINE.part * LINE.floor)
+    expect(knob).toBeGreaterThanOrEqual(post)
+    expect(pet).toBeGreaterThan(knob)
+    expect(pet).toBeLessThan(OUTLINE.part)
+    // Never below the floor, however small.
+    expect(lineWidth([0.001, 0.001, 0.001])).toBeCloseTo(OUTLINE.part * LINE.floor)
+  })
+
+  it('come in a few steps only, so a landmark’s lines share a handful of materials', () => {
+    const widths = new Set<number>()
+    for (let b = 0; b <= 0.3; b += 0.001) widths.add(lineWidth([b, b, b]))
+    expect(widths.size).toBeLessThanOrEqual(LINE.steps)
+    // And never thicker as a part gets smaller.
+    let last = Infinity
+    for (let b = 0.3; b >= 0; b -= 0.001) {
+      const w = lineWidth([b, b, b])
+      expect(w).toBeLessThanOrEqual(last)
+      last = w
+    }
+  })
+
+  it('are full width for sizes that are not numbers, or missing', () => {
+    for (const bad of [[], [NaN, NaN, NaN], [Infinity, 1, 1], [-1, -1, -1]]) {
+      const w = lineWidth(bad)
+      expect(Number.isFinite(w)).toBe(true)
+      expect(w).toBeGreaterThanOrEqual(OUTLINE.part * LINE.floor)
+      expect(w).toBeLessThanOrEqual(OUTLINE.part)
+    }
   })
 })
 

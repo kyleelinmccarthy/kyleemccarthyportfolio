@@ -5,7 +5,7 @@ import { Batched } from '@/components/world/models/kit'
 import { MODELS } from '@/components/world/models/registry'
 import type { ModelKey } from '@/content/types'
 import { districts, places } from '@/content/world'
-import { FOOTPRINT, OUTLINE, TRIANGLE_BUDGET, footprintRadius, triangleCount, withinFootprint } from '@/lib/world/kit'
+import { FOOTPRINT, OUTLINE, PLANET_TRIANGLE_BUDGET, TRIANGLE_BUDGET, footprintRadius, triangleCount, withinFootprint } from '@/lib/world/kit'
 import { mount } from './r3f'
 
 /**
@@ -38,6 +38,8 @@ async function survey(place: (typeof places)[number]) {
     const mesh = o as Mesh
     // The batch's merged copies repeat parts already counted; their originals are checked instead.
     if (!mesh.isMesh || mesh.userData.batched) return
+    // Light (a beam) is not solid, and is held to no footprint (R37); its triangles are counted below all the same.
+    const light = Boolean(mesh.userData.light)
     found.meshes++
     const position = mesh.geometry.getAttribute('position')
     const normal = mesh.geometry.getAttribute('normal')
@@ -48,6 +50,7 @@ async function survey(place: (typeof places)[number]) {
         continue
       }
       v.applyMatrix4(mesh.matrixWorld)
+      if (light) continue
       if (!withinFootprint(v, radius) && found.outside.length < 3) found.outside.push(v.toArray().map((x) => +x.toFixed(3)))
       found.top = Math.max(found.top, v.y)
       found.bottom = Math.min(found.bottom, v.y)
@@ -81,5 +84,19 @@ describe('the built landmarks', () => {
     expect(s.triangles).toBeLessThanOrEqual(TRIANGLE_BUDGET)
     expect(s.nonFinite, 'non-finite positions').toBe(0)
     expect(s.zeroNormals, 'zero-length normals').toBe(0)
+  })
+})
+
+describe('the planet’s triangle budget (R36)', () => {
+  it('keeps every place’s landmark under the cap, and all nineteen together under the planet total', async () => {
+    let total = 0
+    const over: string[] = []
+    for (const place of places) {
+      const { triangles } = await survey(place)
+      if (triangles > TRIANGLE_BUDGET) over.push(`${place.id}: ${triangles}`)
+      total += triangles
+    }
+    expect(over).toEqual([])
+    expect(total).toBeLessThanOrEqual(PLANET_TRIANGLE_BUDGET)
   })
 })

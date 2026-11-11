@@ -7,8 +7,11 @@ import {
   blobAxes,
   blockMesh,
   cleanPlate,
+  clothMesh,
+  clothOffset,
+  clothWave,
   ellipseOutline,
-  flagStrips,
+  gableRoofParts,
   ringMesh,
   roofCourses,
   roofParts,
@@ -63,6 +66,21 @@ describe('a whole roof survives every prop', () => {
               }
             }
           }
+        }
+      }
+    }
+  })
+
+  it('a gabled roof with gable walls: slabs and attic sound or empty, for any size, overhang, fascia and bevel', () => {
+    const sizes: Vec3[] = [[1, 0.4, 0.8], [1, 0.4, 0], [0, 0.4, 0.8], [1, 0, 0.8], [0, 0, 0], [1, NaN, 0.8], [-1, 0.4, 0.8], [1, 0.01, 0.8]]
+    for (const size of sizes) {
+      for (const [overhang, fascia] of [[0.08, 0.06], [0, 0], [NaN, NaN], [-0.5, 2], [Infinity, 0.06], [0.08, 0.4]]) {
+        for (const bevel of [0.03, 0, -1, NaN, 5]) {
+          const label = `${size} overhang ${overhang} fascia ${fascia} bevel ${bevel}`
+          let parts: ReturnType<typeof gableRoofParts> | null = null
+          expect(() => (parts = gableRoofParts(size, overhang, fascia, bevel)), label).not.toThrow()
+          expect(soundMesh(parts!.slabs), label).toBeNull()
+          expect(soundMesh(parts!.attic), label).toBeNull()
         }
       }
     }
@@ -177,14 +195,21 @@ describe('a ring, a beam, water and a flag survive every prop', () => {
     }
   })
 
-  it('a flag gives finite, non-negative strips for any size and strip count', () => {
+  it('a flag’s cloth is a sound slab or nothing, and its ripple finite, for any size, columns, grow, amount and speed', () => {
     for (const w of values) {
       for (const h of values) {
         for (const n of counts) {
-          for (const strip of flagStrips([w, h], n)) {
-            expect(finite([...strip.joint, ...strip.at, ...strip.size]), `${w} ${h} ${n}`).toBe(true)
-            for (const s of strip.size) expect(s).toBeGreaterThanOrEqual(0)
-            expect(soundMesh(blockMesh(strip.size, 0.004)), `${w} ${h} ${n}`).toBeNull()
+          for (const grow of [0, 0.005, -1, NaN]) {
+            const label = `${w} ${h} ${n} ${grow}`
+            let mesh: MeshData | null = null
+            expect(() => (mesh = clothMesh(w, h, n, grow)), label).not.toThrow()
+            expect(soundMesh(mesh!), label).toBeNull()
+          }
+        }
+        for (const amount of values) {
+          for (const speed of values) {
+            const wave = clothWave(w, amount, speed)
+            expect(finite([wave.amplitude, wave.speed, wave.width, clothOffset(0.1, 2, wave), clothOffset(w, 1e6, wave)]), `${w} ${amount} ${speed}`).toBe(true)
           }
         }
       }

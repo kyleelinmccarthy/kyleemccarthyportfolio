@@ -2,13 +2,25 @@ import { describe, it, expect } from 'vitest'
 import { Vector3 } from 'three'
 import {
   BEAM,
+  CLOTH,
+  GABLE_SLAB_BEVEL,
   RING_EDGE,
   archOutline,
   beamMesh,
   beamStrength,
+  clothMesh,
+  clothOffset,
+  clothWave,
   ellipseOutline,
-  flagStrips,
+  gableRoofParts,
+  gableSoffit,
+  peakMesh,
+  peakTop,
   ringMesh,
+  roofParts,
+  roundSides,
+  turnedMesh,
+  turnedTop,
   waterMesh,
   type Point2,
 } from '@/lib/world/kit'
@@ -117,7 +129,8 @@ describe('a beam of light', () => {
     expect(night.alpha).toBeCloseTo(BEAM.night.alpha)
     expect(day.alpha).toBeLessThan(dusk.alpha)
     expect(dusk.alpha).toBeLessThan(night.alpha)
-    expect(day.alpha * day.gain).toBeLessThan(1)
+    // By day it never brightens what is behind it past its own colour, so it cannot bloom; at night it does.
+    expect(day.gain).toBeLessThanOrEqual(1)
     expect(night.gain).toBeGreaterThan(1)
     // A glow that is not a number is the day's.
     expect(beamStrength(NaN)).toEqual(day)
@@ -156,32 +169,112 @@ describe('water', () => {
   })
 })
 
-describe('a flag', () => {
-  it('is cut into strips from the pole outward, each hanging from its joint, together as wide as the flag', () => {
-    const strips = flagStrips([0.3, 0.18], 3)
-    expect(strips).toHaveLength(3)
-    // Each joint is a strip's width out from the one before it; the first is on the pole.
-    expect(strips[0].joint).toEqual([0, 0, 0])
-    for (const s of strips.slice(1)) expect(s.joint[0]).toBeCloseTo(0.1)
-    let reach = 0
-    for (const s of strips) {
-      reach += s.joint[0]
-      // The strip hangs below its joint, its top on the hoist line.
-      expect(s.at[1] + s.size[1] / 2).toBeCloseTo(0)
-    }
-    const last = strips[strips.length - 1]
-    expect(reach + last.at[0] + last.size[0] / 2).toBeCloseTo(0.3, 2)
+describe('a flag of cloth', () => {
+  it('is one thin slab running out from its hoist along +X and hanging down, its faces looking outward', () => {
+    const mesh = clothMesh(0.3, 0.18, 8, 0)
+    const { min, max } = bounds(mesh.positions)
+    expect(min.x).toBeCloseTo(0)
+    expect(max.x).toBeCloseTo(0.3)
+    expect(max.y).toBeCloseTo(0)
+    expect(min.y).toBeCloseTo(-0.18)
+    expect(max.z - min.z).toBeCloseTo(CLOTH.thickness)
+    expect(unitNormals(mesh.normals)).toBe(true)
+    expect(windsWithNormals(mesh)).toBe(true)
   })
 
-  it('makes any size and strip count usable', () => {
-    for (const size of [[0.3, 0.18], [0, 0.18], [NaN, 1], [-1, -1], [Infinity, 0.1]] as Array<[number, number]>) {
-      for (const n of [3, 0, -2, NaN, 2.5, 1e9]) {
-        const strips = flagStrips(size, n)
-        expect(strips.length).toBeGreaterThanOrEqual(1)
-        expect(strips.length).toBeLessThanOrEqual(8)
-        for (const s of strips) for (const v of [...s.joint, ...s.at, ...s.size]) expect(Number.isFinite(v)).toBe(true)
+  it('has its outline as a copy grown all round by the line’s width', () => {
+    const shell = bounds(clothMesh(0.3, 0.18, 8, 0.005).positions)
+    expect(shell.min.x).toBeCloseTo(-0.005)
+    expect(shell.max.x).toBeCloseTo(0.305)
+    expect(shell.min.y).toBeCloseTo(-0.185)
+    expect(shell.max.z - shell.min.z).toBeCloseTo(CLOTH.thickness + 0.01)
+  })
+
+  it('is cut into columns along its length, so it can bend in a ripple', () => {
+    const xs = new Set(Array.from({ length: clothMesh(0.3, 0.18, 8, 0).positions.length / 3 }, (_, i) => clothMesh(0.3, 0.18, 8, 0).positions[i * 3].toFixed(4)))
+    expect(xs.size).toBeGreaterThanOrEqual(9)
+  })
+
+  it('ripples from the shared clock: still at the hoist, growing toward the fly end, never past its amplitude', () => {
+    const wave = clothWave(0.3, 0.12, 1.6)
+    expect(wave.amplitude).toBeCloseTo(0.3 * 0.12)
+    for (const t of [0, 1.3, 7, 1000]) {
+      expect(clothOffset(0, t, wave)).toBeCloseTo(0)
+      for (let x = 0; x <= 0.3; x += 0.01) expect(Math.abs(clothOffset(x, t, wave))).toBeLessThanOrEqual(wave.amplitude + 1e-9)
+    }
+    // A clock that stands still (reduced motion) holds the cloth still.
+    expect(clothOffset(0.2, 5, wave)).toBe(clothOffset(0.2, 5, wave))
+    // And it does move as time passes.
+    expect(clothOffset(0.25, 0, wave)).not.toBeCloseTo(clothOffset(0.25, 1, wave), 4)
+  })
+
+  it('makes any amount and speed usable', () => {
+    for (const amount of [0.12, 0, -1, NaN, Infinity, 9]) {
+      for (const speed of [1.6, 0, -2, NaN, Infinity, 1e6]) {
+        const wave = clothWave(0.3, amount, speed)
+        expect(Number.isFinite(wave.amplitude) && wave.amplitude >= 0).toBe(true)
+        expect(wave.amplitude).toBeLessThanOrEqual(0.3 * CLOTH.maxAmount)
+        expect(Number.isFinite(wave.speed) && wave.speed >= 0 && wave.speed <= CLOTH.maxSpeed).toBe(true)
+        for (const x of [0, 0.1, 0.3]) expect(Number.isFinite(clothOffset(x, 3, wave))).toBe(true)
       }
     }
+  })
+})
+
+describe('a gabled roof with gable walls', () => {
+  const size: [number, number, number] = [0.72, 0.42, 0.5]
+  const [w, h, d] = size
+  const overhang = 0.07
+  const fascia = 0.06
+  /** Where the slabs' sloping underside meets the eave: the soffit's inner edge. */
+  const Z = d / 2 + overhang - gableSoffit(fascia, overhang)
+  /** The height of the slabs' underside `z` in from the ridge (flat under the soffit). */
+  const underside = (z: number) => Math.max(0, (h - fascia) * (1 - Math.abs(z) / Z))
+
+  it('is two sloped slabs as big overall as the solid roof, hollow underneath', () => {
+    const open = gableRoofParts(size, overhang, fascia, 0.03)
+    const solid = bounds(roofParts('gable', size, overhang, fascia, 0.03, 0, false).body.positions)
+    const slabs = bounds(open.slabs.positions)
+    expect(slabs.min.distanceTo(solid.min)).toBeLessThan(1e-4)
+    expect(slabs.max.distanceTo(solid.max)).toBeLessThan(1e-4)
+    // Nothing of the slabs comes down below their underside: the gable ends are open under them. (A rounded
+    // hull follows a slanted face to within about two of its rounding widths, GABLE_SLAB_BEVEL, so it may stray that little.)
+    for (let i = 0; i < open.slabs.positions.length / 3; i++) {
+      const p = at(open.slabs.positions, i)
+      expect(p.y).toBeGreaterThanOrEqual(underside(p.z) - 2 * GABLE_SLAB_BEVEL)
+    }
+    expect(windsWithNormals(open.slabs)).toBe(true)
+    expect(unitNormals(open.slabs.normals)).toBe(true)
+  })
+
+  it('has an attic in the walls’ plane under them: as wide and deep as the walls, standing on the wall top, inside the slabs', () => {
+    const { attic } = gableRoofParts(size, overhang, fascia, 0.03)
+    const b = bounds(attic.positions)
+    expect(b.min.x).toBeCloseTo(-w / 2, 4)
+    expect(b.max.x).toBeCloseTo(w / 2, 4)
+    expect(b.min.z).toBeCloseTo(-d / 2, 4)
+    expect(b.max.z).toBeCloseTo(d / 2, 4)
+    expect(b.min.y).toBeCloseTo(0, 4)
+    for (let i = 0; i < attic.positions.length / 3; i++) {
+      const p = at(attic.positions, i)
+      expect(p.y).toBeLessThanOrEqual(underside(p.z) + 0.002)
+    }
+    expect(windsWithNormals(attic)).toBe(true)
+  })
+})
+
+describe('what a part sits on', () => {
+  it('knows the true top of a cone, below its nominal height where its tip is rounded', () => {
+    const top = peakTop(0.13, 0.4, 0.03)
+    expect(top).toBeLessThan(0.4)
+    expect(top).toBeGreaterThan(0.4 - 0.1)
+    expect(top).toBeCloseTo(bounds(peakMesh(0.13, 0.4, roundSides(0.13), 0.03).positions).max.y, 6)
+  })
+
+  it('knows the true top of a turned part', () => {
+    const profile: Point2[] = [[0, 0], [0.17, 0], [0.16, 0.035], [0.12, 0.1], [0.06, 0.145], [0, 0.165]]
+    expect(turnedTop(profile, 0.018)).toBeCloseTo(bounds(turnedMesh(profile, roundSides(0.17), 0.018).positions).max.y, 6)
+    expect(turnedTop(profile, 0.018)).toBeLessThanOrEqual(0.165)
   })
 })
 

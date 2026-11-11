@@ -13,7 +13,7 @@ import {
 } from 'three'
 import type { Material, Texture, WebGLProgramParametersWithUniforms } from 'three'
 import { terrain } from '@/content/sky'
-import { BEAM, GLASS, PAINT, SHADOW, WATER } from '@/lib/world/kit'
+import { BEAM, CLOTH, GLASS, PAINT, SHADOW, WATER, type ClothWave } from '@/lib/world/kit'
 import { lookUniforms } from './lookUniforms'
 
 /**
@@ -100,6 +100,8 @@ const shellCache = new Map<number, MeshBasicMaterial>()
 const glassCache = new Map<string, MeshBasicMaterial>()
 const beamCache = new Map<string, MeshBasicMaterial>()
 const waterCache = new Map<string, MeshBasicMaterial>()
+const clothCache = new Map<string, MeshToonMaterial>()
+const clothOutlineCache = new Map<string, MeshBasicMaterial>()
 let shadow: MeshBasicMaterial | null = null
 
 /** A new cel material, owned by whoever asked for it. */
@@ -299,6 +301,79 @@ export function beamMaterial(color: string): MeshBasicMaterial {
 }
 
 /*
+ * A flag's cloth, rippled in the vertex shader as `clothOffset` in
+ * lib/world/kit.ts: still at the hoist, standing out of its plane more toward
+ * the fly end, waves running outward from the shared clock (so it holds still
+ * under reduced motion). The normal is tilted by the ripple's slope, so the
+ * light moves across the folds. Every division is guarded, and the tilted
+ * normal is never shorter than its unrippled self, so it never normalises zero.
+ */
+const CLOTH_GLSL = `uniform float uTime, uClothAmp, uClothSpeed, uClothWidth;
+float clothK(float x) { return clamp(x / max(uClothWidth, 0.0001), 0.0, 1.0); }
+float clothPhase(float k) { return ${glsl(Math.PI * 2 * CLOTH.waves)} * k - uTime * uClothSpeed; }
+float clothZ(float x) { float k = clothK(x); return uClothAmp * k * sin(clothPhase(k)); }
+float clothSlope(float x) {
+  float k = clothK(x);
+  float dk = step(0.0, x) * step(x, uClothWidth) / max(uClothWidth, 0.0001);
+  float ph = clothPhase(k);
+  return uClothAmp * dk * (sin(ph) + k * ${glsl(Math.PI * 2 * CLOTH.waves)} * cos(ph));
+}
+#include <common>`
+const CLOTH_NORMAL = `#include <beginnormal_vertex>
+{ vec3 clothN = vec3(objectNormal.x - clothSlope(position.x) * objectNormal.z, objectNormal.y, objectNormal.z);
+  objectNormal = clothN / max(length(clothN), 0.0001); }`
+const CLOTH_VERTEX = '#include <begin_vertex>\ntransformed.z += clothZ(position.x);'
+
+/** The ripple's uniforms for `wave`, shared by a flag's cloth and its outline. */
+function clothUniforms(wave: ClothWave) {
+  return { uClothAmp: { value: wave.amplitude }, uClothSpeed: { value: wave.speed }, uClothWidth: { value: wave.width }, uTime: lookUniforms.time }
+}
+
+const clothKey = (wave: ClothWave) => `${wave.amplitude}|${wave.speed}|${wave.width}`
+
+/**
+ * The cel material for a flag's cloth of `color`, rippling as `wave` says
+ * (see above). It shades as any cel surface, with the rim light; it carries no
+ * painted edge light, so the cloth reads as one piece of fabric. One per
+ * colour and ripple, shared like `celMaterial`.
+ */
+export function clothMaterial(color: string, wave: ClothWave): MeshToonMaterial {
+  const key = `${color}|${clothKey(wave)}`
+  const cached = clothCache.get(key)
+  if (cached) return cached
+  const material = makeCel({ color }, 'default')
+  const cel = material.onBeforeCompile
+  const uniforms = clothUniforms(wave)
+  material.onBeforeCompile = (shader, renderer) => {
+    cel(shader, renderer)
+    Object.assign(shader.uniforms, uniforms)
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', CLOTH_GLSL)
+      .replace('#include <beginnormal_vertex>', CLOTH_NORMAL)
+      .replace('#include <begin_vertex>', CLOTH_VERTEX)
+  }
+  material.customProgramCacheKey = () => 'cel-cloth'
+  clothCache.set(key, material)
+  return material
+}
+
+/** A flag's outline: its grown copy drawn on its back faces, rippling with it. One per ripple, shared. */
+export function clothOutlineMaterial(wave: ClothWave): MeshBasicMaterial {
+  const key = clothKey(wave)
+  const cached = clothOutlineCache.get(key)
+  if (cached) return cached
+  const material = new MeshBasicMaterial({ color: terrain.outline, side: BackSide })
+  const uniforms = clothUniforms(wave)
+  material.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms) => {
+    Object.assign(shader.uniforms, uniforms)
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', CLOTH_GLSL).replace('#include <begin_vertex>', CLOTH_VERTEX)
+  }
+  material.customProgramCacheKey = () => 'cloth-outline'
+  clothOutlineCache.set(key, material)
+  return material
+}
+
+/*
  * Still water: the look's own sea colours, so a pond is the sea's blue by
  * day, warmer at sunset and deep at night. Deeper in the middle and turning
  * to the shallows toward the bank (`aEdge`: 0 in the middle, 1 at the bank),
@@ -307,15 +382,17 @@ export function beamMaterial(color: string): MeshBasicMaterial {
  * the look's light) is mixed in, most in the middle, for water that is not
  * the open sea: a garden pond's green. Unlit, and never past white.
  */
-const WATER_VERTEX_PARS = 'attribute float aEdge;\nvarying float vEdge;\n#include <common>'
-const WATER_VERTEX = '#include <begin_vertex>\nvEdge = aEdge;'
-const WATER_FRAGMENT_PARS = 'uniform vec3 uSea, uShallow, uGlint, uTint, uLitColour;\nuniform float uTime, uTintK;\nvarying float vEdge;\n'
+const WATER_VERTEX_PARS = 'attribute float aEdge;\nvarying float vEdge;\nvarying vec2 vWaterP;\n#include <common>'
+const WATER_VERTEX = '#include <begin_vertex>\nvEdge = aEdge;\nvWaterP = position.xz;'
+const WATER_FRAGMENT_PARS = 'uniform vec3 uSea, uShallow, uGlint, uTint, uLitColour;\nuniform float uTime, uTintK;\nvarying float vEdge;\nvarying vec2 vWaterP;\n'
 const WATER_FRAGMENT = `#include <color_fragment>
 float waterE = clamp(vEdge, 0.0, 1.0);
 vec3 water = mix(uSea, uShallow, smoothstep(${glsl(WATER.shallows)}, 1.0, waterE));
 water = mix(water, uTint * uLitColour, clamp(uTintK, 0.0, 1.0) * (1.0 - 0.2 * waterE));
 float waterR = fract(waterE * ${glsl(WATER.rings)} - uTime * ${glsl(WATER.speed)});
 float waterRing = smoothstep(0.0, 0.06, waterR) * (1.0 - smoothstep(0.06, 0.2, waterR)) * (1.0 - waterE * 0.6);
+// Broken into arcs across the surface, so the rings never read as a target.
+waterRing *= smoothstep(0.35, 0.85, 0.5 + 0.5 * sin(dot(vWaterP, vec2(${glsl(WATER.breakup)}, ${glsl(WATER.breakup * 0.7)})) + uTime * 0.3));
 diffuseColor.rgb = min(mix(water, uGlint, waterRing * ${glsl(WATER.ripple)}), vec3(1.0));`
 
 /** The material for still water (see above), tinted by `tint` if given. One per tint, shared like `celMaterial`. */
@@ -402,7 +479,7 @@ export function contactShadowMaterial(): MeshBasicMaterial {
  * uploaded again on their next use.
  */
 export function disposeMaterials(): void {
-  const all: Material[] = [...celCache.values(), ...glowCache.values(), ...shellCache.values(), ...glassCache.values(), ...beamCache.values(), ...waterCache.values(), outlineMaterial]
+  const all: Material[] = [...celCache.values(), ...glowCache.values(), ...shellCache.values(), ...glassCache.values(), ...beamCache.values(), ...waterCache.values(), ...clothCache.values(), ...clothOutlineCache.values(), outlineMaterial]
   if (shadow) all.push(shadow)
   for (const material of all) material.dispose()
   celCache.clear()
@@ -411,6 +488,8 @@ export function disposeMaterials(): void {
   glassCache.clear()
   beamCache.clear()
   waterCache.clear()
+  clothCache.clear()
+  clothOutlineCache.clear()
   shadow = null
   gradient.dispose()
 }

@@ -46,6 +46,29 @@ export function outlineScale(radius: number, thickness: number = OUTLINE.thickne
 }
 
 /**
+ * Lines on small parts: a part at least `fullAt` across has the full line
+ * (`OUTLINE.part`); below that the line thins with the part's breadth, down to
+ * `floor` of it, in `steps` steps (so a landmark's lines share a few
+ * materials). A knob, a rail post or a cat is not drawn as heavily as a wall.
+ */
+export const LINE = { fullAt: 0.1, floor: 0.4, steps: 4 } as const
+
+/**
+ * The outline width for a part whose bounding box is `size` (its three
+ * extents): by its breadth, the middle extent, so a long thin post counts as
+ * thin and a broad thin slab as broad. Sizes that are not numbers give the
+ * full width.
+ */
+export function lineWidth(size: readonly number[]): number {
+  const extents = size.filter((s) => Number.isFinite(s)).map((s) => Math.max(0, s)).sort((a, b) => a - b)
+  if (extents.length === 0 || extents.length < size.length) return OUTLINE.part
+  const breadth = extents[Math.floor((extents.length - 1) / 2)]
+  const k = Math.min(1, Math.max(LINE.floor, breadth / LINE.fullAt))
+  const step = Math.round(((k - LINE.floor) / (1 - LINE.floor)) * (LINE.steps - 1)) / (LINE.steps - 1)
+  return OUTLINE.part * (LINE.floor + step * (1 - LINE.floor))
+}
+
+/**
  * True when `point`, in a landmark's own model units, is inside the footprint
  * rule: within its radius of the origin across the ground, between the ground
  * and its height. An outline's width over is allowed.
@@ -67,6 +90,22 @@ export function roundSides(radius: number): number {
   const r = Number.isFinite(radius) ? Math.max(radius, 0) : 0
   return Math.min(40, Math.max(12, Math.round(12 + r * 40)))
 }
+
+/**
+ * How finely a `Blob` of `radius` (its largest axis) is drawn: `across`
+ * segments round and `down` from pole to pole. A small ball (a knob, a nose,
+ * a flower) is 8 by 8, 112 triangles, which is as round as it looks at its
+ * size; detail grows with size up to `roundSides`, so a big ball is as smooth
+ * as any round part.
+ */
+export function blobSegments(radius: number): { across: number; down: number } {
+  const r = Number.isFinite(radius) ? Math.max(radius, 0) : 0
+  const across = Math.max(8, Math.min(roundSides(r), Math.round(8 + Math.max(0, r - BLOB_DETAIL.small) * BLOB_DETAIL.perUnit)))
+  return { across, down: Math.max(8, Math.round(across * 0.7)) }
+}
+
+/** Balls up to `small` round are drawn at the least detail; past it, `perUnit` more segments a model unit. */
+export const BLOB_DETAIL = { small: 0.02, perUnit: 120 } as const
 
 /* ───────────── painted surfaces, glass and the contact shadow ───────────── */
 
@@ -866,6 +905,91 @@ export function roofParts(
   }
 }
 
+/** Several meshes as one, each keeping its own vertices. */
+function joinMeshes(meshes: MeshData[]): MeshData {
+  const positions: number[] = []
+  const normals: number[] = []
+  const bevel: number[] = []
+  const index: number[] = []
+  for (const m of meshes) {
+    const base = positions.length / 3
+    const count = m.positions.length / 3
+    positions.push(...m.positions)
+    normals.push(...m.normals)
+    bevel.push(...m.bevel)
+    const ids = m.index ? Array.from(m.index) : Array.from({ length: count }, (_, i) => i)
+    index.push(...ids.map((i) => i + base))
+  }
+  return { positions: new Float32Array(positions), normals: new Float32Array(normals), bevel: new Float32Array(bevel), index: new Uint32Array(index) }
+}
+
+/** How far an attic's apex stands under the roof slabs' underside, so the two never touch. */
+const ATTIC_GAP = 0.006
+/** The most a gable roof's slabs are rounded. */
+export const GABLE_SLAB_BEVEL = 0.012
+
+/** How deep the flat soffit under a gable roof's eave is: most of the fascia's height, never past the overhang (so it stays clear of the walls). */
+export function gableSoffit(fascia: number, overhang: number): number {
+  return Math.min(nonNegative(fascia) * 0.8, nonNegative(overhang))
+}
+
+/**
+ * A gabled roof with gable walls (`Roof`'s `gable` option), over walls `size`
+ * [width, rise, depth], reaching `overhang` past them: as a solid gable roof
+ * outside, but built as two sloped `slabs`, each as thick as the `fascia`, so
+ * it is hollow underneath; and an `attic`, a triangular prism exactly as wide
+ * and deep as the walls, standing on their top and under the slabs, drawn in
+ * the walls' colour. Under the overhang the gable ends then show wall, not
+ * roof.
+ */
+export function gableRoofParts(size: Vec3, overhang: number, fascia: number, bevel: number): { slabs: MeshData; attic: MeshData } {
+  const [w, h, d] = size.map(nonNegative)
+  const o = nonNegative(overhang)
+  const f = Math.min(nonNegative(fascia), h)
+  const X = w / 2 + o
+  const Z = d / 2 + o
+  // A short flat soffit under each eave, so the eave's lower corner is not acute (rounding an acute corner pokes out of it).
+  const soffit = gableSoffit(f, o)
+  const slab = (side: number) =>
+    roundedHull(
+      [-X, X].flatMap((x) => [
+        new Vector3(x, 0, side * Z),
+        new Vector3(x, 0, side * (Z - soffit)),
+        new Vector3(x, f, side * Z),
+        new Vector3(x, h, 0),
+        new Vector3(x, h - f, 0),
+      ]),
+      // A hull's rounding strays from a slanted face by a share of itself: kept small, so the underside stays true.
+      Math.min(nonNegative(bevel), GABLE_SLAB_BEVEL),
+    )
+  const apex = Math.max(0, h - f - ATTIC_GAP)
+  const attic = roundedHull(
+    [-w / 2, w / 2].flatMap((x) => [new Vector3(x, 0, -d / 2), new Vector3(x, 0, d / 2), new Vector3(x, apex, 0)]),
+    Math.min(nonNegative(bevel), 0.01),
+  )
+  return { slabs: joinMeshes([slab(1), slab(-1)]), attic }
+}
+
+/** The highest point of a mesh: where the next part up stands. */
+function meshTop(mesh: MeshData): number {
+  let top = 0
+  for (let i = 1; i < mesh.positions.length; i += 3) top = Math.max(top, mesh.positions[i])
+  return top
+}
+
+/**
+ * The true top of a `Peak` with these props: a little under its `height`,
+ * since its tip is rounded. A pole, a spike or a finial stands on this.
+ */
+export function peakTop(radius: number, height: number, bevel: number = BEVEL.round, sides: number = roundSides(radius)): number {
+  return meshTop(peakMesh(radius, height, sides, bevel))
+}
+
+/** The true top of a `Turned` part with these props (its last corner is rounded too). */
+export function turnedTop(profile: Point2[], bevel: number = BEVEL.round * 0.6, sides: number = roundSides(Math.max(0, ...profile.map(([r]) => r)))): number {
+  return meshTop(turnedMesh(profile, sides, bevel))
+}
+
 /**
  * A shaped plate's outline, depth and bevel made usable, or `null` if there is
  * no plate to draw: points that are not numbers and repeated points are
@@ -893,15 +1017,15 @@ export function cleanPlate(shape: Point2[], depth: number, bevel: number): { sha
 }
 
 /**
- * A `Blob`'s three radii (`body`) and its outline shell's (`shell`), or
+ * A `Blob`'s three radii (`body`) and its outline shell's (`shell`, `line` wider all round), or
  * `null` if it has no size on some axis (a ball squashed flat, or a radius
  * that is not a positive number), which would leave its shading with no
  * normals to work from.
  */
-export function blobAxes(radius: number, squash: Vec3): { body: Vec3; shell: Vec3 } | null {
+export function blobAxes(radius: number, squash: Vec3, line: number = OUTLINE.part): { body: Vec3; shell: Vec3 } | null {
   const body = squash.map((s) => nonNegative(radius) * nonNegative(s)) as Vec3
   if (body.some((a) => !(a > 1e-6) || !Number.isFinite(a))) return null
-  return { body, shell: body.map((a) => a * outlineScale(a, OUTLINE.part)) as Vec3 }
+  return { body, shell: body.map((a) => a * outlineScale(a, line)) as Vec3 }
 }
 
 /* ───────────── each place's footprint and the triangle budget ───────────── */
@@ -939,8 +1063,14 @@ export function footprintTable(places: Place[]): string {
   return ['| Place | Allowed radius | Why |', '| --- | --- | --- |', ...rows].join('\n')
 }
 
-/** About how many triangles one landmark should draw at most, its outlines included. */
-export const TRIANGLE_BUDGET = 20_000
+/**
+ * The most triangles any one landmark may draw, its outlines included. The
+ * development check warns above it.
+ */
+export const TRIANGLE_BUDGET = 24_000
+
+/** The most all nineteen landmarks may draw together, whatever each place shows now (stand-ins included). */
+export const PLANET_TRIANGLE_BUDGET = 380_000
 
 /** Something with meshes in it, as three's scene graph has. */
 interface MeshTree {
@@ -1128,9 +1258,11 @@ export function beamMesh(length: number, near: number, far: number, sides: numbe
  * Still water's painting: the sea colour turns to the shallows from
  * `shallows` of the way to the bank, and `rings` faint rings of glint drift
  * out across it at `speed` (of the way to the bank a second), as strong as
- * `ripple`. Water given a tint takes this share of it in its middle.
+ * `ripple`, broken into arcs across the surface every `breakup` radians a
+ * model unit (so the rings never read as a target). Water given a tint takes
+ * this share of it in its middle.
  */
-export const WATER = { shallows: 0.3, rings: 2.5, speed: 0.08, ripple: 0.35, tint: 0.7 } as const
+export const WATER = { shallows: 0.3, rings: 2, speed: 0.08, ripple: 0.24, breakup: 55, tint: 0.7 } as const
 
 /**
  * A `Water` surface: the outline `shape` (seen from above, as x and z pairs)
@@ -1180,27 +1312,105 @@ export function waterMesh(shape: Point2[], rings: number): MeshData & { edge: Fl
   return { positions, normals, bevel: new Float32Array(count), index: new Uint32Array(index), edge }
 }
 
-/** A flag's cloth: how thick it is, and how far each strip reaches back under the one before, so no gap opens as they turn. */
-export const FLAG = { thickness: 0.012, overlap: 0.006, maxStrips: 8 } as const
+/**
+ * A flag's cloth: how thick it is, how many columns it is cut into along its
+ * length (so it can bend), how many waves run along it, and the most a
+ * ripple may be (`maxAmount` of its width deep) and how fast (`maxSpeed`,
+ * radians a second).
+ */
+export const CLOTH = { thickness: 0.01, columns: 8, waves: 1.2, maxAmount: 0.4, maxSpeed: 8 } as const
 
 /**
- * A `Flag` cut into `segments` strips from the pole outward, `size` [width,
- * height] in all, its hoist (top corner at the pole) at the origin and the
- * cloth running along +X and hanging down. Each strip turns about its
- * `joint`, which is relative to the joint before it (the first is on the
- * pole); `at` and `size` place the strip as a `Block` from its joint. Every
- * input is made usable: at least one strip, at most `FLAG.maxStrips`.
+ * A `Flag`'s cloth: a thin slab `width` long and `height` deep, its hoist (the
+ * top corner at the pole) at the origin, running along +X and hanging down,
+ * cut into `columns` columns so the vertex shader can ripple it, every face
+ * with its own flat normal. `grow` grows it all round, for its outline (drawn
+ * on its back faces, as a shaped plate's is). A cloth with no width or height
+ * draws nothing.
  */
-export function flagStrips(size: [number, number], segments: number): Array<{ joint: Vec3; at: Vec3; size: Vec3 }> {
-  const [w, h] = size.map((v) => (Number.isFinite(v) ? Math.max(0, v) : 0))
-  const n = Math.min(FLAG.maxStrips, Math.max(1, Math.round(finiteOr(segments, 3))))
-  const strip = w / n
-  const overlap = Math.min(FLAG.overlap, strip)
-  return Array.from({ length: n }, (_, k) => ({
-    joint: [k === 0 ? 0 : strip, 0, 0] as Vec3,
-    at: [(strip - overlap) / 2, -h / 2, 0] as Vec3,
-    size: [strip + overlap, h, FLAG.thickness] as Vec3,
-  }))
+export function clothMesh(width: number, height: number, columns: number, grow: number): MeshData {
+  const [W, H] = [width, height].map(nonNegative)
+  if (W < 1e-6 || H < 1e-6) return emptyMesh()
+  const n = Math.min(32, Math.max(1, Math.round(finiteOr(columns, CLOTH.columns))))
+  const g = nonNegative(grow)
+  const t = CLOTH.thickness / 2 + g
+  const xs = Array.from({ length: n + 1 }, (_, i) => -g + ((W + 2 * g) * i) / n)
+  const [top, bottom] = [g, -H - g]
+  const positions: number[] = []
+  const normals: number[] = []
+  const index: number[] = []
+  /** A strip of quads along the cloth's length: `corner(x, s)` for s = 0 and 1 is its two long edges. */
+  const strip = (normal: Vec3, corner: (x: number, s: number) => Vec3) => {
+    const base = positions.length / 3
+    for (const x of xs) {
+      for (const s of [0, 1]) {
+        positions.push(...corner(x, s))
+        normals.push(...normal)
+      }
+    }
+    for (let i = 0; i < n; i++) facingQuad([base + i * 2, base + i * 2 + 1, base + i * 2 + 3, base + i * 2 + 2], normal)
+  }
+  const quad = (normal: Vec3, corners: Vec3[]) => {
+    const base = positions.length / 3
+    for (const c of corners) {
+      positions.push(...c)
+      normals.push(...normal)
+    }
+    facingQuad([base, base + 1, base + 2, base + 3], normal)
+  }
+  const at = (i: number) => new Vector3(positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2])
+  /** Two triangles of a quad, wound to face along `normal`. */
+  const facingQuad = (ids: number[], normal: Vec3) => {
+    const [a, b, c] = ids.map(at)
+    const flip = b.clone().sub(a).cross(c.clone().sub(a)).dot(new Vector3(...normal)) < 0
+    const tri = (x: number, y: number, z: number) => index.push(...(flip ? [x, z, y] : [x, y, z]))
+    tri(ids[0], ids[1], ids[2])
+    tri(ids[0], ids[2], ids[3])
+  }
+  strip([0, 0, 1], (x, s) => [x, s ? bottom : top, t])
+  strip([0, 0, -1], (x, s) => [x, s ? bottom : top, -t])
+  strip([0, 1, 0], (x, s) => [x, top, s ? -t : t])
+  strip([0, -1, 0], (x, s) => [x, bottom, s ? -t : t])
+  quad([-1, 0, 0], [[xs[0], top, t], [xs[0], top, -t], [xs[0], bottom, -t], [xs[0], bottom, t]])
+  quad([1, 0, 0], [[xs[n], top, t], [xs[n], top, -t], [xs[n], bottom, -t], [xs[n], bottom, t]])
+  return {
+    positions: new Float32Array(positions),
+    normals: new Float32Array(normals),
+    bevel: new Float32Array(positions.length / 3),
+    index: new Uint32Array(index),
+  }
+}
+
+/** A cloth's ripple, made usable: `amplitude` (model units), `speed` (radians a second) and the cloth's `width`. */
+export interface ClothWave {
+  amplitude: number
+  speed: number
+  width: number
+}
+
+/**
+ * The ripple of a flag `width` long: `amount` of its width deep at the fly
+ * end (at most `CLOTH.maxAmount`), running at `speed` (at most
+ * `CLOTH.maxSpeed`). Anything that is not a usable number counts as none.
+ */
+export function clothWave(width: number, amount: number, speed: number): ClothWave {
+  const w = nonNegative(width)
+  const a = Math.min(CLOTH.maxAmount, Math.max(0, Number.isNaN(amount) ? 0 : amount))
+  const s = Math.min(CLOTH.maxSpeed, Math.max(0, Number.isNaN(speed) ? 0 : speed))
+  return { amplitude: w * a, speed: s, width: w }
+}
+
+/**
+ * How far the cloth stands out of its plane (along z) `x` along it at time
+ * `t`: nothing at the hoist, growing toward the fly end, `CLOTH.waves` waves
+ * along it running outward. The flag's vertex shader does the same sum; a
+ * clock that stands still holds it still.
+ */
+export function clothOffset(x: number, t: number, wave: ClothWave): number {
+  if (!(wave.width > 0)) return 0
+  const k = Math.min(1, Math.max(0, finiteOr(x, 0) / wave.width))
+  const phase = Math.PI * 2 * CLOTH.waves * k - finiteOr(t, 0) * wave.speed
+  return wave.amplitude * k * Math.sin(phase)
 }
 
 /* ───────────── colour and motion ───────────── */

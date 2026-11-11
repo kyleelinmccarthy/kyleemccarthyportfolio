@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { Box3, Vector3, type Material, type Mesh, type Object3D } from 'three'
 import { landmark } from '@/content/sky'
 import { celMaterial } from '@/components/world/materials'
-import { Batched, Block, Door, Roof, Sway, Window } from '@/components/world/models/kit'
+import { Batched, Beam, Block, Door, Roof, Sway, Window } from '@/components/world/models/kit'
 import { mount } from './r3f'
 
 /*
@@ -211,6 +211,39 @@ describe('the development check of a landmark', () => {
       const ours = warn.mock.calls.map((c) => String(c[0])).filter((m) => m.includes('test-landmark'))
       expect(ours).toHaveLength(1)
       expect(ours[0]).toContain('leaves its footprint')
+      await app.unmount()
+    } finally {
+      info.mockRestore()
+      warn.mockRestore()
+    }
+  })
+
+  it('holds light to no footprint: a beam may reach past it, a solid part may not (R37)', async () => {
+    const { checkFootprint } = await import('@/components/world/models/kit')
+    const info = vi.spyOn(console, 'info').mockImplementation(() => undefined)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const ours = () => warn.mock.calls.map((c) => String(c[0])).filter((m) => m.includes('beam-landmark'))
+    try {
+      const app = await mount(
+        <group name="lit">
+          <Block size={[0.2, 0.2, 0.2]} at={[0, 0.1, 0]} color={RED} />
+          <Beam length={2.4} near={0.05} far={0.3} at={[0, 1, 0]} color={RED} />
+        </group>,
+      )
+      const root = landmarkRoot(app.scene, 'lit')
+      checkFootprint(root, 'beam-landmark', 1.3)
+      expect(ours()).toEqual([])
+      // Its triangles still count.
+      expect(info.mock.calls.map((c) => String(c[0])).find((m) => m.includes('beam-landmark'))).toContain(`${44 * 2 + 32} triangles`)
+      // The same reach in solid geometry is a fault.
+      await app.rerender(
+        <group name="lit">
+          <Block size={[0.2, 0.2, 0.2]} at={[0, 0.1, 0]} color={RED} />
+          <Block size={[0.2, 0.2, 0.2]} at={[0, 1, 2.3]} color={RED} />
+        </group>,
+      )
+      checkFootprint(root, 'beam-landmark', 1.3)
+      expect(ours()).toHaveLength(1)
       await app.unmount()
     } finally {
       info.mockRestore()
