@@ -5,7 +5,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { MathUtils } from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import type { District, DistrictId, Place } from '@/content/types'
-import { flightSeconds, orbitPose, overviewDistance, type Pose } from '@/lib/world/camera'
+import { flightSeconds, maxDistance, orbitPose, overviewDistance, type Pose } from '@/lib/world/camera'
 import { dirOf } from '@/lib/world/geo'
 import {
   MAX_TICK,
@@ -21,14 +21,12 @@ import {
   type RigMode,
   type RigState,
 } from '@/lib/world/rig'
-import { PHONE_WIDTH } from './LookDriver'
+import { PHONE_WIDTH } from '@/lib/world/quality'
 
 /** The view on arrival: a little north of the equator, just west of the meridian. */
 const OVERVIEW_AT = { lat: 8, lon: -6 }
 /** The look test's orbit: no panning, light damping, a slow turn. */
 const ORBIT = { dampingFactor: 0.08, rotateSpeed: 0.55, zoomSpeed: 0.7, autoRotateSpeed: 0.55, minDistance: 2.1 }
-/** How much further out than the overview the visitor may zoom. */
-const ZOOM_OUT_ROOM = 2.5
 /** On a wide screen, an open place shifts the view this many pixels left, clear of the panel. */
 const VIEW_OFFSET = 215
 /** The shift eases by this fraction of what is left every second: the look test's rate. */
@@ -77,6 +75,8 @@ export function CameraRig({ placeId, district, places, districts, reducedMotion,
   const rig = useRef<RigState>(RIG_START)
   const controls = useRef<OrbitControls | null>(null)
   const overview = useRef(overviewDistance(aspect))
+  // The furthest the visitor may zoom out, for this shape of window.
+  const reach = useRef(maxDistance(aspect))
   const pending = useRef<Route | null>(null)
   const lastRoute = useRef('home')
   const leaving = useRef(false)
@@ -99,7 +99,7 @@ export function CameraRig({ placeId, district, places, districts, reducedMotion,
     const orbit = new OrbitControls(camera, canvas)
     Object.assign(orbit, ORBIT, {
       enablePan: false,
-      maxDistance: overview.current + ZOOM_OUT_ROOM,
+      maxDistance: reach.current,
       minPolarAngle: POLAR_LIMIT,
       maxPolarAngle: Math.PI - POLAR_LIMIT,
     })
@@ -128,9 +128,10 @@ export function CameraRig({ placeId, district, places, districts, reducedMotion,
   // orbit. A flight home lands at the new overview.
   useEffect(() => {
     const next = overviewDistance(aspect)
+    reach.current = maxDistance(aspect)
     const orbit = controls.current
     if (orbit) {
-      orbit.maxDistance = next + ZOOM_OUT_ROOM
+      orbit.maxDistance = reach.current
       if (rig.current.mode === 'orbit') {
         camera.position.multiplyScalar(next / overview.current)
         orbit.update()

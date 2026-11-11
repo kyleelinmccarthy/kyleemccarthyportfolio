@@ -209,6 +209,24 @@ export function farClouds(seed: number, quality: Quality): CloudLayout[] {
   })
 }
 
+/** The far clouds turn round the sky about the world's up this fast, in radians a second of the shared clock. */
+export const FAR_DRIFT = 0.005
+
+/**
+ * Every puff of every far cloud as a sphere round it (its centre, and its
+ * largest radius), as laid out before the drift turns them: what a far cloud
+ * can hide behind it.
+ */
+export function farCloudSpheres(seed: number, quality: Quality): Array<{ centre: Vector3; radius: number }> {
+  const m = new Matrix4()
+  return farClouds(seed, quality).flatMap((cloud) =>
+    cloud.puffs.map((puff) => {
+      puffMatrix(cloud.matrix, puff, m)
+      return { centre: new Vector3().setFromMatrixPosition(m), radius: m.getMaxScaleOnAxis() }
+    }),
+  )
+}
+
 /**
  * Small, flat-bottomed clouds just over the planet (1.19 to 1.24 from the
  * centre), lying on it with their puffs rising away from it. Each turns about

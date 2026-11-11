@@ -23,34 +23,37 @@ export function Header({ home }: { home: boolean }) {
   return (
     <header>
       <div
-        data-covers-labels
         className={`fixed left-10 top-9 z-[5] max-w-[440px] max-[820px]:max-w-[250px] ${
           home ? 'max-[820px]:left-[26px] max-[820px]:top-[26px]' : 'max-[820px]:left-3.5 max-[820px]:top-[68px]'
         }`}
       >
-        {home ? (
-          <h1 className={wordmark}>{site.name}</h1>
-        ) : (
-          <p className="m-0">
-            <Link href="/" className={wordmark}>
-              {site.name}
-            </Link>
+        {/* The name and the role line stay put; no map label shows under them. */}
+        <div data-covers-labels>
+          {home ? (
+            <h1 className={wordmark}>{site.name}</h1>
+          ) : (
+            <p className="m-0">
+              <Link href="/" className={wordmark}>
+                {site.name}
+              </Link>
+            </p>
+          )}
+          <p
+            className={`mt-[9px] font-mono text-[10.5px] uppercase tracking-[0.13em] text-muted ${
+              home ? '' : 'max-[820px]:hidden'
+            }`}
+          >
+            {site.roleLine}
           </p>
-        )}
-        <p
-          className={`mt-[9px] font-mono text-[10.5px] uppercase tracking-[0.13em] text-muted ${
-            home ? '' : 'max-[820px]:hidden'
-          }`}
-        >
-          {site.roleLine}
-        </p>
+        </div>
+        {/* The headline and the greeting give way to the planet when the camera comes in close (see globals.css). */}
         {home ? (
-          <>
+          <div data-covers-labels data-gives-way>
             <p className="mb-2.5 mt-6 font-display text-[21px] font-medium leading-[1.24] text-ink max-[820px]:mt-3 max-[820px]:text-base">
               {hero.headline}
             </p>
             <Greeting />
-          </>
+          </div>
         ) : null}
       </div>
 

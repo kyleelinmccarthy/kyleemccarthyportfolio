@@ -9,8 +9,16 @@ export default function HomePage() {
     <IndexDrawerProvider>
       <Header home />
       <main id="main">
-        {/* Districts link to their island once the canvas exists; without JavaScript there is no island to turn to. */}
-        <div data-covers-labels className="fixed bottom-9 left-10 z-[5] max-[820px]:bottom-[84px] max-[820px]:left-[26px] [html:not([data-js])_&]:hidden">
+        {/*
+          Districts link to their island once the canvas exists; without JavaScript there is no island to turn to.
+          It gives way to the planet when the camera comes in close (see globals.css). On the narrowest phones the
+          controls under it wrap onto two rows, so it stands higher.
+        */}
+        <div
+          data-covers-labels
+          data-gives-way
+          className="fixed bottom-9 left-10 z-[5] max-[820px]:bottom-[84px] max-[820px]:left-[26px] max-[380px]:bottom-[124px] [html:not([data-js])_&]:hidden"
+        >
           <Legend districts={districts} places={places} />
         </div>
         <IndexList districts={districts} places={places} tourOrder={tourOrder} />

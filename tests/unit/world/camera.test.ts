@@ -1,15 +1,20 @@
 import { describe, it, expect } from 'vitest'
 import { Quaternion, Vector3 } from 'three'
 import {
+  CAMERA_FOV,
+  FARTHEST,
   MODEL_SCALE,
+  ZOOM_OUT_ROOM,
   easeInOutCubic,
   flightAt,
   flightSeconds,
   focusPose,
+  maxDistance,
   orbitPose,
   overviewDistance,
   type Pose,
 } from '@/lib/world/camera'
+import { CLOUD_SEEDS, farClouds, puffMatrix } from '@/lib/world/starfield'
 import { dirOf, surfaceFrame } from '@/lib/world/geo'
 import { places } from '@/content/world'
 
@@ -46,6 +51,51 @@ describe('overview', () => {
   it('keeps the planet in frame on a narrow screen', () => {
     expect(overviewDistance(1.78)).toBeCloseTo(4.5)
     expect(overviewDistance(0.5)).toBeCloseTo(8.2)
+  })
+})
+
+describe('the furthest the camera goes', () => {
+  /** The nearest any far cloud's puff comes to the centre. */
+  const nearestCloud = Math.min(
+    ...(['high', 'low'] as const).flatMap((q) =>
+      farClouds(CLOUD_SEEDS.far, q).flatMap((c) =>
+        c.puffs.map((p) => {
+          const m = puffMatrix(c.matrix, p)
+          return new Vector3().setFromMatrixPosition(m).length() - m.getMaxScaleOnAxis()
+        }),
+      ),
+    ),
+  )
+  /** Half the planet's width as seen, its glow included, fits across the screen's narrower half-angle. */
+  const planetFits = (aspect: number, distance: number) => {
+    const half = Math.atan(Math.tan(((CAMERA_FOV / 2) * Math.PI) / 180) * Math.min(1, aspect))
+    return Math.asin(1.1 / distance) <= half
+  }
+
+  it.each([0.3, 0.37, 0.46, 1.6])('stays inside the far clouds and keeps the planet in frame at an aspect of %s', (aspect) => {
+    expect(maxDistance(aspect)).toBeLessThan(nearestCloud)
+    expect(maxDistance(aspect)).toBeLessThanOrEqual(FARTHEST)
+    expect(overviewDistance(aspect)).toBeLessThanOrEqual(maxDistance(aspect))
+    expect(planetFits(aspect, overviewDistance(aspect))).toBe(true)
+  })
+
+  it('leaves room to zoom out where the window allows it, and caps it in very narrow ones', () => {
+    expect(maxDistance(1.6)).toBeCloseTo(overviewDistance(1.6) + ZOOM_OUT_ROOM)
+    expect(maxDistance(0.46)).toBeCloseTo(overviewDistance(0.46) + ZOOM_OUT_ROOM)
+    // Below about 0.39 the room shrinks to the cap, and below about 0.32 the overview itself is held at it.
+    expect(maxDistance(0.37)).toBe(FARTHEST)
+    expect(maxDistance(0.3)).toBe(FARTHEST)
+    expect(overviewDistance(0.3)).toBe(FARTHEST)
+    expect(overviewDistance(0.37)).toBeLessThan(FARTHEST)
+    // Never shrinks as the window narrows.
+    for (let a = 0.2; a < 2; a += 0.01) expect(maxDistance(a)).toBeGreaterThanOrEqual(maxDistance(a + 0.01) - 1e-9)
+  })
+
+  it('copes with a window of no width or no height', () => {
+    for (const a of [0, NaN, Infinity, -1]) {
+      expect(Number.isFinite(maxDistance(a))).toBe(true)
+      expect(Number.isFinite(overviewDistance(a))).toBe(true)
+    }
   })
 })
 

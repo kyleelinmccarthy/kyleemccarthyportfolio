@@ -4,13 +4,9 @@ import { useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { looks } from '@/content/sky'
 import type { LookKey } from '@/content/types'
-import { easeAmount, easeLook, keyLight, lookColorKeys, lookNumberKeys, toLookState } from '@/lib/world/look'
+import { easeAmount, easeLook, keyLight, lookColorKeys, lookNumberKeys, sunPlacement, toLookState } from '@/lib/world/look'
 import { lookUniforms } from './lookUniforms'
 
-/** The phone layout ends here; wider, an open panel covers the right of the view. */
-export const PHONE_WIDTH = 820
-/** The sun's place across the screen: clear of the panel when one is open on a wide screen. */
-const SUN_X = { open: 0.56, clear: 0.8 }
 /** A long frame (a hidden tab, a hitch) eases no further than this many seconds would. */
 const MAX_STEP = 0.05
 
@@ -24,6 +20,7 @@ export function LookDriver({ look, placeOpen, reducedMotion }: { look: LookKey; 
   const current = useRef(toLookState(looks[look]))
   const first = useRef(true)
   const width = useThree((state) => state.size.width)
+  const height = useThree((state) => state.size.height)
 
   useFrame((_, delta) => {
     const step = Math.min(delta, MAX_STEP)
@@ -37,8 +34,9 @@ export function LookDriver({ look, placeOpen, reducedMotion }: { look: LookKey; 
     keyLight(now.colors.lit, now.colors.shade, lookUniforms.key.value)
 
     const sun = lookUniforms.sun.value
-    const sunX = placeOpen && width > PHONE_WIDTH ? SUN_X.open : SUN_X.clear
-    sun.set(sun.x + (sunX - sun.x) * k, now.numbers.sunY)
+    const place = sunPlacement({ width, height, placeOpen, sunY: now.numbers.sunY })
+    sun.set(sun.x + (place.x - sun.x) * k, place.y)
+    lookUniforms.sunSize.value = place.size
 
     if (!reducedMotion) lookUniforms.time.value += step
   })

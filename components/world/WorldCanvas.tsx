@@ -8,6 +8,7 @@ import type { District, Place } from '@/content/types'
 import { Hint } from '@/components/hud/Hint'
 import { Labels } from '@/components/hud/Labels'
 import { useTheme } from '@/components/hud/ThemeProvider'
+import { CAMERA_FOV } from '@/lib/world/camera'
 import { DOWNGRADE_SAMPLES, hookedRenderScale, postProcessing, shouldDowngrade, testHooksOn, type Quality } from '@/lib/world/quality'
 import { districtFromSearch, placeHref, placeIdFromPath } from '@/lib/world/route'
 import { Ambient } from './Ambient'
@@ -174,7 +175,7 @@ export function WorldCanvas({ districts, places, quality: initialQuality, reduce
           // The sky covers every pixel, so the canvas is opaque. At high quality multisampling is the bloom target's job; the
           // canvas cannot gain it later, so one that drops to low keeps drawing through that target without the bloom (`Effects`).
           gl={{ alpha: false, antialias: initialQuality === 'low' }}
-          camera={{ fov: 35, near: 0.05, far: 300 }}
+          camera={{ fov: CAMERA_FOV, near: 0.05, far: 300 }}
           onCreated={({ gl }) => setCanvas(gl.domElement)}
         >
           <FirstFrame
@@ -197,7 +198,7 @@ export function WorldCanvas({ districts, places, quality: initialQuality, reduce
             onLeave={leave}
             onReport={report}
           />
-          <LabelProjector places={places} districts={districts} placeId={placeId} rig={rigNow} />
+          <LabelProjector places={places} districts={districts} placeId={placeId} rig={rigNow} quality={quality} />
           <Lights />
           <SkyDome night={look === 'night'} reducedMotion={reducedMotion} />
           <NightSky quality={quality} />

@@ -22,6 +22,8 @@ export const lookUniforms = {
   key: { value: new Color() } as Uniform<Color>,
   /** Where the sun (or moon) sits, as a fraction of the screen from the bottom left. */
   sun: { value: new Vector2(0.8, 0.8) } as Uniform<Vector2>,
+  /** How big the sun (or moon) is drawn, 1 at full size (see `sunPlacement`). */
+  sunSize: { value: 1 } as Uniform<number>,
   /** Seconds of ambient animation. It stands still under reduced motion. */
   time: { value: 0 } as Uniform<number>,
   /** The direction the sea's highlights, its cel bands and the clouds are lit from, in view space. Fixed. */

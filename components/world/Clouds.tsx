@@ -4,11 +4,9 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { InstancedMesh, Matrix4, ShaderMaterial, SphereGeometry, type BufferGeometry } from 'three'
 import type { Quality } from '@/lib/world/quality'
-import { CLOUD_SEEDS, farClouds, lowClouds, puffMatrix, type CloudLayout } from '@/lib/world/starfield'
+import { CLOUD_SEEDS, FAR_DRIFT, farClouds, lowClouds, puffMatrix, type CloudLayout } from '@/lib/world/starfield'
 import { lookUniforms } from './lookUniforms'
 
-/** The far clouds turn round the sky this fast, in radians a second. */
-const FAR_DRIFT = 0.005
 /**
  * Every puff is this one sphere. Coarser than the look test's 22 x 16: far
  * puffs are 13 or more units away and low ones tiny, so the facets do not show.

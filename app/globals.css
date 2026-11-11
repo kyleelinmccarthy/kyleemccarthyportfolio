@@ -154,6 +154,24 @@
     transition-delay: 0s;
   }
   /*
+   * The headline, the greeting and the legend give way while the camera is in
+   * close (the canvas sets data-hud-away on <html>, see `hudGivesWay`): they
+   * fade out and let the pointer through to the planet. Focus brings one
+   * back to full strength for as long as it is inside it, so nothing that can
+   * be focused is ever invisible. The name, the role line and the controls
+   * never fade. Under reduced motion the change is immediate.
+   */
+  [data-gives-way] {
+    transition: opacity 300ms;
+  }
+  [data-hud-away] [data-gives-way]:not(:focus-within),
+  [data-hud-away] [data-gives-way]:not(:focus-within) * {
+    pointer-events: none;
+  }
+  [data-hud-away] [data-gives-way]:not(:focus-within) {
+    opacity: 0;
+  }
+  /*
    * Map labels, from the look test. Each is a link whose own box is a 24px
    * square on its anchor (room enough to press), with the pin at its middle
    * and the leader line and the tag above. The canvas moves it with a transform
@@ -271,10 +289,64 @@
    * and stays one while the pointer is on it. Only its tag takes the pointer,
    * so the pin never comes between the pointer and the landmark under it.
    */
+  /*
+   * Where its tag would cross the screen's edge, the header or the tour bar,
+   * the canvas turns it to the other side of its pin (data-flip-x: to the
+   * left; data-flip-y: below) or slides it across (--tag-shift), as
+   * `placeTag` decides.
+   */
+  .lm-tag {
+    translate: var(--tag-shift, 0px) 0;
+  }
+  .lm[data-flip-x] .lm-tag {
+    left: auto;
+    right: 11px;
+  }
+  .lm[data-flip-y] .lm-tag {
+    bottom: auto;
+    top: 42px;
+  }
+  .lm-district[data-flip-y] .lm-tag {
+    top: 50px;
+  }
+  .lm[data-flip-y] .lm-stem {
+    bottom: auto;
+    top: 17px;
+  }
+  /*
+   * A tag that would overlap one nearer the focus shows only its pin
+   * (data-tagless), until it is hovered or focused. It is faded, not hidden,
+   * so the link keeps its name for a screen reader.
+   */
+  .lm[data-tagless]:not(:hover, :focus, [data-hot]) :is(.lm-tag, .lm-stem) {
+    opacity: 0;
+    pointer-events: none;
+  }
+  /*
+   * A district's label over a landmark lets the pointer through to it: the
+   * whole label where its tag hides the landmark (data-pass), just the pin
+   * where only the pin stands on it (data-pass-pin). The keyboard still
+   * reaches it either way.
+   */
+  .lm[data-on]:is([data-pass], [data-pass-pin]) {
+    pointer-events: none;
+  }
+  .lm[data-on][data-pass-pin]:not([data-pass]) .lm-tag {
+    pointer-events: auto;
+  }
+  /*
+   * On a phone at a place, the nearest places are pins on the open view, at its
+   * edge when they are off it (data-tier nearby). A tap shows the tag
+   * (data-open) and a second goes there; focus shows it too.
+   */
+  .lm[data-on][data-tier='nearby']:not([data-open], :focus) :is(.lm-tag, .lm-stem) {
+    opacity: 0;
+    pointer-events: none;
+  }
   .lm[data-on][data-tier='dot'] {
     pointer-events: none;
   }
-  .lm[data-on][data-tier='dot']:not([data-hot], :hover) {
+  .lm[data-on][data-tier='dot']:not([data-hot], :hover, :focus-within) {
     visibility: hidden;
   }
   .lm[data-on][data-tier='dot'] .lm-pin {

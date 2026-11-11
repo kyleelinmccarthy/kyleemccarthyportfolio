@@ -19,9 +19,33 @@ function lookRotation(eye: Vector3, target: Vector3, up: Vector3): Quaternion {
   return new Quaternion().setFromRotationMatrix(new Matrix4().lookAt(eye, target, up))
 }
 
-/** How far out the overview sits so the whole planet fits, pulling back on narrow screens. */
+/** The camera's vertical field of view, in degrees. */
+export const CAMERA_FOV = 35
+/**
+ * The furthest the camera ever sits from the centre: inside the far clouds
+ * (the nearest of their puffs comes to about 13.6), so none can come between
+ * the camera and the planet. At this distance the planet still fits across a
+ * window down to an aspect of about 0.3.
+ */
+export const FARTHEST = 13
+/** How much further out than the overview the visitor may zoom, where the window leaves room. */
+export const ZOOM_OUT_ROOM = 2.5
+
+/** An aspect that can be divided by: a window with no width or height counts as square. */
+const usableAspect = (aspect: number) => (Number.isFinite(aspect) && aspect > 0 ? aspect : 1)
+
+/** How far out the overview sits so the whole planet fits, pulling back on narrow screens, never past `FARTHEST`. */
 export function overviewDistance(aspect: number): number {
-  return Math.max(4.5, 4.1 / Math.min(1.25, aspect))
+  return Math.min(FARTHEST, Math.max(4.5, 4.1 / Math.min(1.25, usableAspect(aspect))))
+}
+
+/**
+ * The furthest the visitor may zoom out: `ZOOM_OUT_ROOM` past the overview,
+ * but never past `FARTHEST`. In windows narrower than an aspect of about 0.39
+ * the room shrinks, and below about 0.32 there is none.
+ */
+export function maxDistance(aspect: number): number {
+  return Math.min(FARTHEST, overviewDistance(aspect) + ZOOM_OUT_ROOM)
 }
 
 /** Out in space along `dir`, looking at the centre with world-up. Never exactly over a pole. */

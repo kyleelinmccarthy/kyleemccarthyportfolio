@@ -7,7 +7,7 @@ import type { District, LatLon, Place } from '@/content/types'
 import { MODEL_SCALE } from '@/lib/world/camera'
 import { dirOf, surfaceFrame } from '@/lib/world/geo'
 import { footprintRadius, shadowRadius } from '@/lib/world/kit'
-import { labelId } from '@/lib/world/labels'
+import { HOVER_GRACE_MS, labelId } from '@/lib/world/labels'
 import { isClick } from '@/lib/world/rig'
 import { groundOf } from '@/lib/world/terrain'
 import { Batched, ContactShadow } from './models/kit'
@@ -35,9 +35,33 @@ export function OnGround({ at, districts, children }: { at: LatLon; districts: D
 /** The hit sphere round a landmark, in model units: wide enough to catch on a small one, as tall as a tall one. */
 const hitRadius = (place: Place) => Math.max(0.7, place.height * 0.62)
 
-/** Marks a place's label as hovered, or not. */
+/** Labels waiting out their grace before they go dark, by place. */
+const cooling = new Map<string, number>()
+
+/** Marks a place's label as hovered, or not, at once. */
 function setHot(id: string, hot: boolean) {
+  const pending = cooling.get(id)
+  if (pending !== undefined) {
+    window.clearTimeout(pending)
+    cooling.delete(id)
+  }
   document.getElementById(labelId(id))?.toggleAttribute('data-hot', hot)
+}
+
+/**
+ * Lets a hovered landmark's label go dark only after `HOVER_GRACE_MS`, so the
+ * pointer can travel from the landmark onto its tag; once there, the tag's own
+ * hover keeps it.
+ */
+function coolLater(id: string) {
+  if (cooling.has(id)) return
+  cooling.set(
+    id,
+    window.setTimeout(() => {
+      cooling.delete(id)
+      setHot(id, false)
+    }, HOVER_GRACE_MS),
+  )
 }
 
 interface PlacesProps {
@@ -90,7 +114,7 @@ export function Places({ places, districts, onVisit }: PlacesProps) {
           canvas.style.cursor = 'pointer'
         }
         const out = () => {
-          setHot(place.id, false)
+          coolLater(place.id)
           canvas.style.cursor = ''
         }
         const click = (e: ThreeEvent<MouseEvent>) => {

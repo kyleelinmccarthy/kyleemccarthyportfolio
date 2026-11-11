@@ -1,7 +1,63 @@
 import { describe, it, expect } from 'vitest'
 import { Color } from 'three'
 import { looks } from '@/content/sky'
-import { easeAmount, easeLook, keyLight, lookColorKeys, lookNumberKeys, toLookState } from '@/lib/world/look'
+import { CAMERA_FOV, overviewDistance } from '@/lib/world/camera'
+import { SUN_DISC, easeAmount, easeLook, keyLight, lookColorKeys, lookNumberKeys, sunPlacement, toLookState } from '@/lib/world/look'
+
+describe('the sun and the moon on the screen', () => {
+  /** The disc as the shader draws it, in CSS pixels from the top left. */
+  const disc = (width: number, height: number, sunY: number, placeOpen = false) => {
+    const s = sunPlacement({ width, height, placeOpen, sunY })
+    const r = SUN_DISC * s.size * height
+    const x = s.x * width
+    const y = (1 - s.y) * height
+    return { left: x - r, right: x + r, top: y - r, bottom: y + r, r }
+  }
+  /** The planet at the overview, as a circle on the screen: its radius with the glow round it. */
+  const planet = (width: number, height: number) => {
+    const d = overviewDistance(width / height)
+    const r = (Math.tan(Math.asin(1.12 / d)) / Math.tan(((CAMERA_FOV / 2) * Math.PI) / 180)) * (height / 2)
+    return { x: width / 2, y: height / 2, r }
+  }
+  /** The name, role line, headline and greeting on a phone's home page (Header: 26px in, at most 250 wide), measured at 412 x 915. */
+  const header = { left: 26, top: 26, right: 276, bottom: 200 }
+  const sunYs = Object.values(looks).map((l) => l.sunY)
+
+  it('leaves the desktop sky as it was: right of centre, at the look’s height, full size', () => {
+    expect(sunPlacement({ width: 1440, height: 900, placeOpen: false, sunY: 0.8 })).toEqual({ x: 0.8, y: 0.8, size: 1 })
+    expect(sunPlacement({ width: 1440, height: 900, placeOpen: true, sunY: 0.58 })).toEqual({ x: 0.56, y: 0.58, size: 1 })
+  })
+
+  it.each([
+    [412, 915],
+    [320, 900],
+  ])('on a %i x %i phone, sits wholly on screen, clear of the header and of the planet, by day and by night', (width, height) => {
+    for (const sunY of sunYs) {
+      const d = disc(width, height, sunY)
+      expect(d.left).toBeGreaterThan(0)
+      expect(d.right).toBeLessThan(width)
+      expect(d.top).toBeGreaterThan(0)
+      expect(d.bottom).toBeLessThan(height)
+      const clearOfHeader = d.top > header.bottom || d.left > header.right
+      expect(clearOfHeader, `sunY ${sunY}`).toBe(true)
+      const p = planet(width, height)
+      expect(Math.hypot(p.x - (d.left + d.r), p.y - (d.top + d.r))).toBeGreaterThan(p.r + d.r)
+    }
+  })
+
+  it('keeps its desktop size beside the planet on a phone', () => {
+    const ratio = (w: number, h: number) => disc(w, h, 0.8).r / planet(w, h).r
+    const desktop = ratio(1440, 900)
+    expect(ratio(412, 915) / desktop).toBeGreaterThan(0.75)
+    expect(ratio(412, 915) / desktop).toBeLessThan(1.25)
+  })
+
+  it('copes with a window of no size', () => {
+    const s = sunPlacement({ width: 0, height: 0, placeOpen: false, sunY: 0.8 })
+    for (const n of [s.x, s.y, s.size]) expect(Number.isFinite(n)).toBe(true)
+    expect(s.size).toBeGreaterThan(0)
+  })
+})
 
 describe('toLookState', () => {
   it('carries every colour and number of the look', () => {

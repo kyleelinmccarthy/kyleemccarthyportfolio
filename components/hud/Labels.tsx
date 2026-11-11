@@ -43,11 +43,15 @@ function SkyName({ id, name }: { id: string; name: string }) {
  * globals.css); the districts' labels and the index are the way in from there.
  * The constellations' names are here too, as plain text on the sky by night;
  * hidden, like every label, they are out of the accessibility tree.
+ *
+ * The layer is a navigation landmark ("Places on the map") only while some
+ * label in it can be seen; the canvas gives it the role then (`LABELS_NAME`),
+ * so an empty one is never announced. Until then it is a plain box.
  */
 export function Labels({ districts, places }: { districts: District[]; places: Place[] }): ReactNode {
   const colorOf = (id: string) => districts.find((d) => d.id === id)?.color ?? ''
   return (
-    <nav id={LABELS_ID} aria-label="Places on the map">
+    <div id={LABELS_ID}>
       {places.map((place) => (
         <Callout
           key={place.id}
@@ -75,6 +79,6 @@ export function Labels({ districts, places }: { districts: District[]; places: P
       {constellations.map((c) => (
         <SkyName key={c.name} id={constellationLabelId(c.name)} name={c.name} />
       ))}
-    </nav>
+    </div>
   )
 }

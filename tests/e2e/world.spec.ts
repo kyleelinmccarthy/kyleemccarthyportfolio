@@ -4,6 +4,7 @@ import { PerspectiveCamera, type Vector3 } from 'three'
 import { districts, places } from '../../content/world'
 import { MODEL_SCALE, orbitPose, overviewDistance } from '../../lib/world/camera'
 import { angleDeg, dirOf } from '../../lib/world/geo'
+import { coversLandmark, landmarkBox, landmarkTop } from '../../lib/world/labels'
 import { groundOf, isLand } from '../../lib/world/terrain'
 
 /**
@@ -388,9 +389,216 @@ test('the hint shows on the planet until the visitor first touches it', async ({
   const hint = page.getByText('Drag to spin · Scroll to zoom · Click a place')
   await expect(hint).toHaveCount(1)
   const { width, height } = page.viewportSize()!
-  await page.mouse.move(width * 0.5, height * 0.15)
+  // From a point on the canvas itself, clear of every label and control wherever the planet has put them.
+  const from = await canvasPointNear(page, width * 0.5, height * 0.15)
+  await page.mouse.move(from.x, from.y)
   await page.mouse.down()
-  await page.mouse.move(width * 0.5 + 80, height * 0.15, { steps: 4 })
+  await page.mouse.move(from.x + 80, from.y, { steps: 4 })
   await page.mouse.up()
   await expect(hint).toHaveCount(0)
+})
+
+/** The opacity the stylesheet has settled on for an element. */
+const opacityOf = (page: Page, selector: string) => page.locator(selector).first().evaluate((el) => Number(getComputedStyle(el).opacity))
+
+test('in close, the headline, greeting and legend give way, and come back for focus and when the camera pulls out', async ({ page }) => {
+  drivesTheCanvas()
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  // An island turned toward the visitor: closer than 3.25.
+  await page.goto('/?district=works')
+  await expect(page.locator('canvas')).toBeVisible({ timeout: 15000 })
+  await expect(rig(page)).toHaveAttribute('data-rig-mode', 'orbit', { timeout: 15000 })
+  await expect(page.locator('html')).toHaveAttribute('data-hud-away', '')
+  await expect.poll(() => opacityOf(page, 'header [data-gives-way]')).toBe(0)
+  await expect.poll(() => opacityOf(page, 'main [data-gives-way]')).toBe(0)
+  // The name and the controls never fade.
+  expect(await page.getByRole('heading', { level: 1 }).evaluate((el) => Number(getComputedStyle(el).opacity))).toBe(1)
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible()
+  // A faded legend lets the pointer through to the planet.
+  const legendLink = page.locator('main [data-gives-way] a').first()
+  const box = (await legendLink.boundingBox())!
+  const under = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('a')?.closest('[data-gives-way]') ?? null, [
+    box.x + box.width / 2,
+    box.y + box.height / 2,
+  ])
+  expect(under).toBeNull()
+  // Focus inside it brings it back to full strength while focus stays there, so no focused link is ever invisible.
+  await legendLink.focus()
+  await expect.poll(() => opacityOf(page, 'main [data-gives-way]')).toBe(1)
+  await legendLink.blur()
+  await expect.poll(() => opacityOf(page, 'main [data-gives-way]')).toBe(0)
+  // Back out at the overview, everything is there again.
+  await page.goto('/')
+  await expect(page.locator('canvas')).toBeVisible({ timeout: 15000 })
+  await expect(rig(page)).toHaveAttribute('data-rig-mode', 'orbit', { timeout: 15000 })
+  await expect(page.locator('html')).not.toHaveAttribute('data-hud-away', '')
+  await expect.poll(() => opacityOf(page, 'header [data-gives-way]')).toBe(1)
+  await expect.poll(() => opacityOf(page, 'main [data-gives-way]')).toBe(1)
+})
+
+test('every label tag that shows stays wholly on the screen', async ({ page }) => {
+  drivesTheCanvas()
+  await page.goto('/')
+  await expect(page.locator('canvas')).toBeVisible({ timeout: 15000 })
+  await page.waitForTimeout(1500)
+  const { width, height } = page.viewportSize()!
+  const tags = await page.locator('#labels a[data-on]:not([data-tagless]) .lm-tag:visible').evaluateAll((els) =>
+    els.map((e) => {
+      const r = e.getBoundingClientRect()
+      return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }
+    }),
+  )
+  expect(tags.length).toBeGreaterThan(0)
+  for (const t of tags) {
+    expect(t.left).toBeGreaterThanOrEqual(0)
+    expect(t.top).toBeGreaterThanOrEqual(0)
+    expect(t.right).toBeLessThanOrEqual(width)
+    expect(t.bottom).toBeLessThanOrEqual(height)
+  }
+  // No two tags that show overlap.
+  for (const [i, a] of tags.entries()) {
+    for (const b of tags.slice(i + 1)) {
+      expect(a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom).toBe(false)
+    }
+  }
+})
+
+test('the labels are a landmark only while some label shows', async ({ page }) => {
+  drivesTheCanvas()
+  await page.goto('/')
+  await expect(page.locator('canvas')).toBeVisible({ timeout: 15000 })
+  await page.waitForTimeout(1000)
+  const state = () =>
+    page.evaluate(() => {
+      const layer = document.getElementById('labels')!
+      return { role: layer.getAttribute('role'), shown: layer.querySelectorAll('[data-on]:not([data-tier="dot"])').length }
+    })
+  const now = await state()
+  expect(now.shown).toBeGreaterThan(0)
+  await expect(page.getByRole('navigation', { name: 'Places on the map' })).toHaveCount(1)
+  // At a place on a phone-sized window with no neighbour in view the layer can empty; whatever it holds, the role follows.
+  await page.goto('/places/beacon')
+  await expect(rig(page)).toHaveAttribute('data-rig-mode', 'focus', { timeout: 15000 })
+  await page.waitForTimeout(500)
+  const there = await state()
+  expect(there.role === 'navigation').toBe(there.shown > 0)
+})
+
+test.describe('with reduced motion, from afar', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+  })
+
+  /** The overview camera, held still, and where a point in the world falls on the screen from it. */
+  async function overview(page: Page) {
+    await page.goto('/')
+    await expect(page.locator('canvas')).toBeVisible({ timeout: 15000 })
+    await expect(rig(page)).toHaveAttribute('data-rig-autorotate', 'false')
+    await page.waitForTimeout(500)
+    const { width, height } = page.viewportSize()!
+    const camera = new PerspectiveCamera(35, width / height, 0.05, 300)
+    const pose = orbitPose(dirOf({ lat: 8, lon: -6 }), overviewDistance(width / height))
+    camera.position.copy(pose.position)
+    camera.quaternion.copy(pose.quaternion)
+    camera.updateMatrixWorld()
+    return (p: Vector3) => {
+      const v = p.clone().project(camera)
+      return { x: (v.x * 0.5 + 0.5) * width, y: (-v.y * 0.5 + 0.5) * height }
+    }
+  }
+
+  test('a hovered landmark’s tag waits for the pointer to reach it, and stays while the pointer is on it', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'hovering needs a mouse')
+    drivesTheCanvas()
+    const onScreen = await overview(page)
+    const target = await firstOnCanvas(
+      page,
+      places
+        .filter((p) => angleDeg(dirOf(p.at), dirOf({ lat: 8, lon: -6 })) < 40)
+        .map((p) => ({ id: p.id, ...onScreen(groundOf(p.at, districts).addScaledVector(dirOf(p.at), (p.height / 2) * MODEL_SCALE)) })),
+    )
+    const label = page.locator(`#label-${target.id}`)
+    await page.mouse.move(target.x, target.y)
+    await expect(label).toHaveAttribute('data-hot', '')
+    const tag = label.locator('.lm-tag')
+    await expect(tag).toBeVisible()
+    const box = (await tag.boundingBox())!
+    // Off the landmark onto bare canvas beside it, a moment there, then up onto the tag, as a hand often goes: the label is
+    // still there when the pointer arrives.
+    const beside = { x: box.x + box.width / 2, y: target.y }
+    expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.tagName, beside)).toBe('CANVAS')
+    await page.mouse.move(beside.x, beside.y, { steps: 3 })
+    await page.waitForTimeout(250)
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 3 })
+    await expect(tag).toBeVisible()
+    expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('.lm')?.id, { x: box.x + box.width / 2, y: box.y + box.height / 2 })).toBe(
+      `label-${target.id}`,
+    )
+    // On the tag, it stays well past the grace period.
+    await page.waitForTimeout(1500)
+    await expect(tag).toBeVisible()
+    // Away from both, it goes once the grace runs out.
+    const away = await canvasPointNear(page, 40, page.viewportSize()!.height - 40)
+    await page.mouse.move(away.x, away.y, { steps: 4 })
+    await expect(tag).toBeHidden({ timeout: 5000 })
+  })
+
+  test('a district’s label over a landmark lets the pointer through to it, and the keyboard still reaches it', async ({ page }) => {
+    drivesTheCanvas()
+    const onScreen = await overview(page)
+    // Every landmark on the near side, as a box on the screen from its ground to its top.
+    const boxes = places
+      .filter((p) => angleDeg(dirOf(p.at), dirOf({ lat: 8, lon: -6 })) < 70)
+      .map((p) => landmarkBox(onScreen(groundOf(p.at, districts)), onScreen(landmarkTop(p, districts))))
+    const districtLabels = page.locator('#labels a.lm-district[data-on]')
+    const count = await districtLabels.count()
+    expect(count).toBeGreaterThan(0)
+    for (let i = 0; i < count; i++) {
+      const link = districtLabels.nth(i)
+      const tag = (await link.locator('.lm-tag').boundingBox())!
+      // Where it covers a fair share of a landmark, the pointer goes through it to the landmark.
+      if (coversLandmark({ left: tag.x, top: tag.y, right: tag.x + tag.width, bottom: tag.y + tag.height }, boxes)) {
+        expect(await link.evaluate((el) => getComputedStyle(el).pointerEvents)).toBe('none')
+      }
+      // Focused, its tag shows in full, whether or not it had given way to a nearer one.
+      await link.focus()
+      await expect(link).toBeFocused()
+      await expect(link.locator('.lm-tag')).toBeVisible()
+      await expect.poll(() => link.locator('.lm-tag').evaluate((el) => Number(getComputedStyle(el).opacity))).toBe(1)
+    }
+  })
+})
+
+test.describe('on a phone, at a place', () => {
+  test.use({ viewport: { width: 412, height: 915 } })
+
+  test('the nearest places show as pins in the open view; a tap shows the tag and the next goes there', async ({ page }) => {
+    drivesTheCanvas()
+    await page.goto('/places/kingdoms-and-crowns')
+    await expect(page.locator('canvas')).toBeVisible({ timeout: 15000 })
+    await expect(rig(page)).toHaveAttribute('data-rig-mode', 'focus', { timeout: 15000 })
+    const pins = page.locator('#labels a[data-tier="nearby"][data-on]')
+    await expect(pins).toHaveCount(2)
+    const panel = (await page.locator('article').boundingBox())!
+    const ids: string[] = []
+    for (let i = 0; i < 2; i++) {
+      const pin = (await pins.nth(i).locator('.lm-pin').boundingBox())!
+      // Above the panel and on the screen.
+      expect(pin.y + pin.height).toBeLessThan(panel.y)
+      expect(pin.x).toBeGreaterThanOrEqual(0)
+      expect(pin.x + pin.width).toBeLessThanOrEqual(412)
+      ids.push((await pins.nth(i).getAttribute('id'))!)
+    }
+    expect(ids.sort()).toEqual(['label-ember-tattoo', 'label-the-budget'])
+    const first = pins.first()
+    const href = (await first.getAttribute('href'))!
+    // The tag waits for a tap.
+    expect(await first.locator('.lm-tag').evaluate((el) => Number(getComputedStyle(el).opacity))).toBe(0)
+    await first.locator('.lm-pin').click()
+    await expect(first).toHaveAttribute('data-open', '')
+    await expect(page).toHaveURL('/places/kingdoms-and-crowns')
+    await expect.poll(() => first.locator('.lm-tag').evaluate((el) => Number(getComputedStyle(el).opacity))).toBe(1)
+    await first.locator('.lm-tag').click()
+    await expect(page).toHaveURL(href)
+  })
 })

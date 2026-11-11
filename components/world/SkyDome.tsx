@@ -20,11 +20,11 @@ const vertexShader = 'void main() { gl_Position = projectionMatrix * modelViewMa
  * from the `celestial` palette rather than written in.
  */
 const fragmentShader = /* glsl */ `
-  uniform vec2 uRes, uSun; uniform vec3 uTop, uMid, uBot, uSunCol, uSunDisc, uMoonHalo, uMoonDisc, uShootCol; uniform float uTime, uSunK, uMoonK, uShootT; uniform vec4 uShoot;
+  uniform vec2 uRes, uSun; uniform vec3 uTop, uMid, uBot, uSunCol, uSunDisc, uMoonHalo, uMoonDisc, uShootCol; uniform float uTime, uSunK, uMoonK, uShootT, uSunSize; uniform vec4 uShoot;
   void main() {
     vec2 uv = gl_FragCoord.xy / uRes; float asp = uRes.x / uRes.y;
     vec3 c = mix(uBot, uMid, smoothstep(0.0, 0.5, uv.y)); c = mix(c, uTop, smoothstep(0.42, 1.0, uv.y));
-    vec2 p = (uv - uSun) * vec2(asp, 1.0) + vec2(0.00001); float d = length(p), a = atan(p.y, p.x);
+    vec2 p = (uv - uSun) * vec2(asp, 1.0) / max(uSunSize, 0.05) + vec2(0.00001); float d = length(p), a = atan(p.y, p.x);
     float halo = exp(-d * 4.6) * 0.26 + exp(-d * 14.0) * 0.5;
     float rays = pow(abs(sin(a * 4.0 + uTime * 0.04)), 16.0) * exp(-d * 2.6) * 0.15 + pow(abs(sin(a * 9.0 - uTime * 0.03)), 30.0) * exp(-d * 4.2) * 0.12;
     c += uSunCol * (halo + rays) * uSunK;
@@ -60,6 +60,7 @@ export function SkyDome({ night, reducedMotion }: { night: boolean; reducedMotio
       uMid: lookUniforms.colors.mid,
       uBot: lookUniforms.colors.bot,
       uSun: lookUniforms.sun,
+      uSunSize: lookUniforms.sunSize,
       uSunCol: lookUniforms.colors.sunCol,
       uSunK: lookUniforms.numbers.sunK,
       uMoonK: lookUniforms.numbers.moonK,

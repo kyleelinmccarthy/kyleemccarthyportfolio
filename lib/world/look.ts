@@ -1,5 +1,6 @@
 import { Color } from 'three'
 import type { SkyLook } from '@/content/types'
+import { PHONE_WIDTH } from './quality'
 
 /** Every colour in a look, in the order the look test lists them. */
 export const lookColorKeys = [
@@ -51,6 +52,40 @@ export function easeLook(current: LookState, goal: LookState, k: number): void {
  */
 export function keyLight(lit: Color, shade: Color, out: Color): Color {
   return out.setRGB(Math.max(0, lit.r - shade.r), Math.max(0, lit.g - shade.g), Math.max(0, lit.b - shade.b))
+}
+
+/** The sun's and moon's disc radius, as a share of the screen's height at full size (the sky shader's 0.05). */
+export const SUN_DISC = 0.05
+/**
+ * Where the sun or moon sits across the screen (0 left, 1 right): clear of
+ * the panel when one is open on a wide screen. On a phone held upright it sits
+ * at `phoneY` up the screen, whatever the hour, below the header block and
+ * above the planet.
+ */
+const SUN = { x: { open: 0.56, clear: 0.8 }, phoneY: 0.74 } as const
+
+/**
+ * The sun's (or moon's) place on the screen, as the sky shader takes it: `x`
+ * and `y` from the bottom left, 0 to 1, and `size`, its scale. The sky draws
+ * it a fixed share of the screen's height, so on a tall phone it would be
+ * twice as big beside the planet as on a desktop; it scales with the
+ * screen's narrower side instead (the height on a desktop, the width on an
+ * upright phone), which keeps it the size it is beside the planet. On an
+ * upright phone it also sits at one height for every look, clear of the
+ * header and of the planet.
+ */
+export function sunPlacement({ width, height, placeOpen, sunY }: { width: number; height: number; placeOpen: boolean; sunY: number }): {
+  x: number
+  y: number
+  size: number
+} {
+  const aspect = width > 0 && height > 0 ? width / height : 1
+  const phone = width <= PHONE_WIDTH && aspect < 1
+  return {
+    x: placeOpen && width > PHONE_WIDTH ? SUN.x.open : SUN.x.clear,
+    y: phone ? SUN.phoneY : sunY,
+    size: Math.min(1, aspect),
+  }
 }
 
 /** The fraction of the remaining way to cover in `seconds`: frame-rate independent. */

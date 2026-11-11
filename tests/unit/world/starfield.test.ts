@@ -12,6 +12,7 @@ import {
   constellationAnchor,
   constellationPoints,
   cumulus,
+  farCloudSpheres,
   farClouds,
   lowClouds,
   puffMatrix,
@@ -164,6 +165,21 @@ describe('cloud layers', () => {
           const nearest = centreOf(m).length() - m.getMaxScaleOnAxis()
           expect(nearest).toBeGreaterThan(cameraReach)
         }
+      }
+    }
+  })
+
+  it('gives every puff of every far cloud as a sphere round it, for what a cloud can hide', () => {
+    for (const quality of ['high', 'low'] as const) {
+      const clouds = farClouds(CLOUD_SEEDS.far, quality)
+      const spheres = farCloudSpheres(CLOUD_SEEDS.far, quality)
+      expect(spheres).toHaveLength(clouds.reduce((n, c) => n + c.puffs.length, 0))
+      const first = puffMatrix(clouds[0].matrix, clouds[0].puffs[0])
+      expect(spheres[0].centre.distanceTo(centreOf(first))).toBeLessThan(1e-9)
+      expect(spheres[0].radius).toBeCloseTo(first.getMaxScaleOnAxis())
+      for (const s of spheres) {
+        expect(s.radius).toBeGreaterThan(0)
+        expect(s.centre.length()).toBeGreaterThan(13)
       }
     }
   })

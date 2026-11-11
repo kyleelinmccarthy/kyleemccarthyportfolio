@@ -5,7 +5,7 @@
 export type Quality = 'high' | 'low'
 
 /** The site's phone layout ends here (the `max-[820px]` breakpoint). */
-const PHONE_WIDTH = 820
+export const PHONE_WIDTH = 820
 /** Fewer gigabytes of memory, or fewer cores, than this is a weak device. */
 const ENOUGH_MEMORY = 4
 const ENOUGH_CORES = 4

@@ -30,6 +30,19 @@ describe('Header', () => {
     expect(screen.getByText(hero.headline)).toBeInTheDocument()
   })
 
+  it('lets the headline and greeting give way when the camera comes close, never the name, role line or controls', () => {
+    renderHeader(true)
+    const away = (el: Element) => el.closest('[data-gives-way]') !== null
+    expect(away(screen.getByText(hero.headline))).toBe(true)
+    expect(away(screen.getByText('Come have a look around.'))).toBe(true)
+    expect(away(screen.getByRole('heading', { level: 1 }))).toBe(false)
+    expect(away(screen.getByText('Director of Technology Operations · Builder · Artist'))).toBe(false)
+    for (const control of screen.getByRole('navigation', { name: 'Main' }).querySelectorAll('a, button')) expect(away(control)).toBe(false)
+    // What gives way, and what stays, each keeps map labels out from under it.
+    expect(screen.getByText(hero.headline).closest('[data-covers-labels]')).not.toBeNull()
+    expect(screen.getByRole('heading', { level: 1 }).closest('[data-covers-labels]')).not.toBeNull()
+  })
+
   it('on a place page, the name is a link home and there is no h1', () => {
     renderHeader(false)
     expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument()
