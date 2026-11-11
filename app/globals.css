@@ -3,22 +3,43 @@
 @tailwind utilities;
 
 /*
- * Design tokens — single source of truth.
- * Raw palette swatches are locked by the brief; semantic aliases below
- * resolve per theme and respect the verified AA contrast table:
- *   - light accent text  -> #771606 (7.74:1 on cream)
- *   - dark  accent text  -> #D87F63 (6.32:1 on blackberry, DERIVED)
- *   - #BF4D3A / #A62E1A / #771606 on the opposite bg are large/non-text only
+ * Design tokens for the tiny planet. Day is the default; the inline init
+ * script (lib/theme.ts) sets data-theme="night" on <html> at night or when
+ * the visitor asks. Values come from the look test.
  */
+:root {
+  --ink: #16193A;
+  --muted: #2B396C;
+  --on-ink: #FFFFFF;
+  --accent: #FF5C8A;
+  --glass: rgba(255, 255, 255, 0.72);
+  --edge: rgba(255, 255, 255, 0.95);
+  --line: rgba(22, 25, 58, 0.16);
+  --shadow: 0 14px 44px rgba(20, 35, 90, 0.2);
+}
 
+[data-theme='night'] {
+  --ink: #F2F0FF;
+  --muted: #BAC1EE;
+  --on-ink: #12163A;
+  --glass: rgba(13, 17, 46, 0.62);
+  --edge: rgba(170, 185, 255, 0.3);
+  --line: rgba(240, 240, 255, 0.17);
+  --shadow: 0 14px 44px rgba(0, 0, 0, 0.5);
+}
+
+/*
+ * LEGACY tokens, used only by the retired "house" site (deleted in Task 10).
+ * Day takes the old light palette, night the old dark one. The colour names
+ * are kept in tailwind.config.ts so those components keep building.
+ */
 :root,
-[data-theme='dark'] {
+[data-theme='night'] {
   color-scheme: dark;
   --surface: 27 33 28; /* green-black, derived from #2f3b31 */
   --surface-raised: 47 59 49; /* the green itself — cards and raised panels */
   --fg: 233 213 189; /* cream — 11.49:1 on surface */
   --fg-muted: 194 178 154; /* muted cream — 7.91:1 on surface */
-  --accent: 233 213 189; /* cream — accent text role */
   --accent-strong: 233 213 189;
   --rule: 63 77 65; /* green rule, visible against both greens */
   --fill: 204 194 184; /* warm taupe — buttons; ink text for contrast, 10.61:1 */
@@ -61,13 +82,12 @@
   --card-error: 152 40 40;    /* corrections, in red pen — 6.9:1 on --card */
 }
 
-[data-theme='light'] {
+:root:not([data-theme='night']) {
   color-scheme: light;
   --surface: 245 245 244; /* neutral off-white */
   --surface-raised: 255 255 255;
   --fg: 18 18 28; /* ink — 13.04:1 */
   --fg-muted: 74 70 64; /* muted ink — ~6.6:1 on surface */
-  --accent: 47 59 49; /* deep green — 10.75:1 on surface; primary accent text/borders/rings/dots */
   --accent-strong: 47 59 49;
   --rule: 226 226 224;
   --fill: 47 59 49; /* deep green — all buttons. Was gold, which read as a
@@ -107,18 +127,31 @@
 
   /* Visible terracotta focus ring on every interactive element. */
   :focus-visible {
-    outline: 2px solid rgb(var(--accent));
+    outline: 2px solid var(--accent);
     outline-offset: 3px;
     border-radius: 2px;
   }
 
   ::selection {
-    background-color: rgb(var(--accent));
+    background-color: var(--accent);
     color: rgb(var(--surface));
   }
 }
 
 @layer components {
+  /* The frosted panel every HUD element sits on. */
+  .glass {
+    background: var(--glass);
+    border: 1px solid var(--edge);
+    box-shadow: var(--shadow);
+    -webkit-backdrop-filter: blur(14px) saturate(1.35);
+    backdrop-filter: blur(14px) saturate(1.35);
+    border-radius: 4px;
+    transition:
+      background 900ms,
+      border-color 900ms;
+  }
+
   /*
    * Always-dark context (hero + stats bar are blackberry in BOTH themes).
    * Re-declares the dark token values locally so child utilities like
@@ -129,7 +162,6 @@
     --surface-raised: 47 59 49;
     --fg: 233 213 189;
     --fg-muted: 194 178 154;
-    --accent: 233 213 189;
     --accent-strong: 233 213 189;
     --rule: 63 77 65;
     --fill: 204 194 184;

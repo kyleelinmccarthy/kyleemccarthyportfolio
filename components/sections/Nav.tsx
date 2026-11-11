@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
 import { NameLogo } from '@/components/primitives/NameLogo'
-import { ThemeToggle } from '@/components/primitives/ThemeToggle'
+import { ThemeToggle } from '@/components/hud/ThemeToggle'
 import { navItems } from '@/content/nav'
 import { site } from '@/content/site'
 
