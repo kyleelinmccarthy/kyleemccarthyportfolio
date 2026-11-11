@@ -1,7 +1,9 @@
 import { Matrix4, Quaternion, Vector3 } from 'three'
 import { night, type LinearRgb } from '@/content/sky'
-import type { Constellation } from '@/content/types'
+import type { Constellation, District, Place } from '@/content/types'
+import { FOCUS, MODEL_SCALE } from './camera'
 import { dirOf, surfaceFrame } from './geo'
+import { groundOf } from './terrain'
 import type { Quality } from './quality'
 import { WORLD_SEED, mulberry32 } from './rng'
 
@@ -247,6 +249,101 @@ export function lowClouds(seed: number): DriftingCloud[] {
     const speed = 0.012 + rand() * 0.02
     return { matrix: facingCentre(position, scale).multiply(layDown), puffs, axis, speed }
   })
+}
+
+/*
+ * Keeping the low clouds out of a place's view. The landmark's foot and top lie
+ * on the place's own up axis, and its camera circles that axis at a fixed
+ * distance and height (`FOCUS`). So everything a visitor at the place can see
+ * the landmark across, from any side, is a solid of revolution about the axis:
+ * in any half-plane through it, the triangle from the eye to the landmark's
+ * foot and top. A point's distance from the view is its distance from that
+ * triangle in its own half-plane, exactly, with no sampling of azimuths.
+ */
+
+/** How clear of the view a low cloud keeps: a margin past its reach, a wider berth round the camera itself, and the gap over which it fades. */
+export const CLOUD_CLEAR = { margin: 0.015, near: 0.12, fade: 0.1 } as const
+
+/** What a visitor at a place sees the landmark across: the place's ground and up, and the eye's distance out and height, and the landmark's height. */
+export interface PlaceView {
+  ground: Vector3
+  up: Vector3
+  back: number
+  rise: number
+  top: number
+}
+
+/** The view from a place's camera (`focusPose`), for keeping clouds out of it. */
+export function placeView(place: Place, districts: District[]): PlaceView {
+  const h = place.height * MODEL_SCALE
+  return { ground: groundOf(place.at, districts), up: dirOf(place.at), back: FOCUS.back + FOCUS.backPerHeight * h, rise: FOCUS.up + FOCUS.upPerHeight * h, top: h }
+}
+
+/** Distance in a plane from (x, y) to the segment (ax, ay)–(bx, by). */
+function toSegment2(x: number, y: number, ax: number, ay: number, bx: number, by: number): number {
+  const dx = bx - ax
+  const dy = by - ay
+  const len = dx * dx + dy * dy
+  const t = len > 0 ? Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / len)) : 0
+  return Math.hypot(x - (ax + dx * t), y - (ay + dy * t))
+}
+
+/**
+ * How far `p` is from what a visitor at the place can see the landmark across
+ * (0 inside it), less the berth kept round the camera where that is nearer: a
+ * cloud this far from the view, at its reach, neither cuts it nor crowds the
+ * camera.
+ */
+export function viewClearance(p: Vector3, view: PlaceView): number {
+  const offset = p.clone().sub(view.ground)
+  const z = offset.dot(view.up)
+  const r = offset.addScaledVector(view.up, -z).length()
+  const { back: b, rise: u, top: h } = view
+  // Inside the triangle (eye, foot, top) in the half-plane: between the two edges from the eye, on the near side of the axis.
+  const below = (b * z - u * r) / Math.hypot(b, u) // which side of the eye–foot edge
+  const above = ((u - h) * r - b * (z - h)) / Math.hypot(b, u - h) // which side of the eye–top edge
+  const inside = r >= 0 && below >= 0 && above >= 0 && r <= b
+  const toTriangle = inside ? 0 : Math.min(toSegment2(r, z, b, u, 0, 0), toSegment2(r, z, b, u, 0, h), toSegment2(r, z, 0, 0, 0, h))
+  const toEye = Math.hypot(r - b, z - u) - CLOUD_CLEAR.near
+  return Math.max(0, Math.min(toTriangle, toEye))
+}
+
+/** Over how much of a gap from a place's view a route's dash or a traveller fades back in. */
+export const VIEW_FADE = 0.06
+
+/**
+ * How much of something thin at `p` (a route's dash, a traveller) shows at a
+ * place: none in the view of the landmark or the berth round the camera,
+ * fading back in over `VIEW_FADE`; away from a place (`view` null), all of it.
+ */
+export function viewFade(p: Vector3, view: PlaceView | null): number {
+  if (!view) return 1
+  const k = Math.min(1, Math.max(0, viewClearance(p, view) / VIEW_FADE))
+  return k * k * (3 - 2 * k)
+}
+
+/** How far a low cloud reaches from its origin, its puffs included, in world units. */
+export function cloudReach(cloud: CloudLayout): number {
+  const scale = new Vector3().setFromMatrixScale(cloud.matrix).x
+  return scale * Math.max(...cloud.puffs.map((p) => Math.hypot(...p.position) + Math.max(...p.scale)))
+}
+
+/**
+ * Where a low cloud is at time `t` (seconds of the shared clock): turned on
+ * its own axis as it drifts. At a place (`view`), a cloud whose reach would
+ * come within `CLOUD_CLEAR.margin` of the view shrinks about its own origin,
+ * to nothing where it would cut it (`scale` 0: it is not drawn), fading back
+ * over `CLOUD_CLEAR.fade` as it drifts on; away from a place it is as it is.
+ */
+export function cloudAt(cloud: DriftingCloud, t: number, view: PlaceView | null): { matrix: Matrix4; scale: number } {
+  const matrix = new Matrix4().makeRotationAxis(cloud.axis, t * cloud.speed).multiply(cloud.matrix)
+  if (!view) return { matrix, scale: 1 }
+  const centre = new Vector3().setFromMatrixPosition(matrix)
+  const gap = viewClearance(centre, view) - cloudReach(cloud) - CLOUD_CLEAR.margin
+  const k = Math.min(1, Math.max(0, gap / CLOUD_CLEAR.fade))
+  const scale = k * k * (3 - 2 * k)
+  if (scale < 1) matrix.multiply(new Matrix4().makeScale(scale, scale, scale))
+  return { matrix, scale }
 }
 
 const NO_TURN = new Quaternion()

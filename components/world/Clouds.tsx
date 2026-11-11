@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { InstancedMesh, Matrix4, ShaderMaterial, SphereGeometry, type BufferGeometry } from 'three'
 import type { Quality } from '@/lib/world/quality'
-import { CLOUD_SEEDS, FAR_DRIFT, farClouds, lowClouds, puffMatrix, type CloudLayout } from '@/lib/world/starfield'
+import { CLOUD_SEEDS, FAR_DRIFT, cloudAt, farClouds, lowClouds, puffMatrix, type CloudLayout, type PlaceView } from '@/lib/world/starfield'
 import { lookUniforms } from './lookUniforms'
 
 /**
@@ -12,6 +12,8 @@ import { lookUniforms } from './lookUniforms'
  * puffs are 13 or more units away and low ones tiny, so the facets do not show.
  */
 const PUFF_SEGMENTS = { around: 16, down: 12 }
+/** How fast a low cloud eases to the size `cloudAt` asks of it, as a share of the way a second. */
+const CLOUD_EASE = 4
 
 /*
  * The look test's cloud: two tones from the look (`cloudLit`, `cloudShade`)
@@ -58,8 +60,11 @@ function puffMesh(geometry: BufferGeometry, material: ShaderMaterial, clouds: Cl
  * over the planet, each drifting round it on its own axis. Their colours ease
  * with the look, so by night they are dim blue shapes with a paler edge.
  * Both drift on the shared clock, which stands still under reduced motion.
+ * At a place (`view`), a low cloud that would come between the camera and the
+ * landmark, or crowd the camera, shrinks away until it has drifted past
+ * (`cloudAt`), easing as it goes.
  */
-export function Clouds({ quality }: { quality: Quality }) {
+export function Clouds({ quality, view = null }: { quality: Quality; view?: PlaceView | null }) {
   const geometry = useMemo(() => new SphereGeometry(1, PUFF_SEGMENTS.around, PUFF_SEGMENTS.down), [])
   const material = useMemo(
     () =>
@@ -94,18 +99,27 @@ export function Clouds({ quality }: { quality: Quality }) {
     [low, geometry, material],
   )
 
-  // The time the low clouds were last laid out at; they are laid out again only when it moves on.
+  // The time the low clouds were last laid out at; they are laid out again only when it moves on, or while one is still easing.
   const laidAt = useRef(-1)
-  const turn = useMemo(() => ({ cloud: new Matrix4(), puff: new Matrix4() }), [])
+  const turn = useMemo(() => ({ cloud: new Matrix4(), puff: new Matrix4(), scale: new Matrix4() }), [])
+  // Each low cloud's size now: it eases toward what `cloudAt` asks, so arriving at a place does not snap a cloud away.
+  const sizes = useMemo(() => new Float32Array(low.clouds.length).fill(1), [low])
 
-  useFrame(() => {
+  useFrame((_, delta) => {
     const t = lookUniforms.time.value
     far.rotation.y = t * FAR_DRIFT
-    if (t === laidAt.current) return
+    const ease = Math.min(1, Math.max(0, delta) * CLOUD_EASE)
+    let easing = false
+    for (const [c, cloud] of low.clouds.entries()) {
+      const target = cloudAt(cloud, t, view).scale
+      if (Math.abs(target - sizes[c]) > 1e-3) easing = true
+      sizes[c] += (target - sizes[c]) * ease
+    }
+    if (t === laidAt.current && !easing) return
     laidAt.current = t
     let i = 0
-    for (const cloud of low.clouds) {
-      turn.cloud.makeRotationAxis(cloud.axis, t * cloud.speed).multiply(cloud.matrix)
+    for (const [c, cloud] of low.clouds.entries()) {
+      turn.cloud.copy(cloudAt(cloud, t, null).matrix).multiply(turn.scale.makeScale(sizes[c], sizes[c], sizes[c]))
       for (const puff of cloud.puffs) low.mesh.setMatrixAt(i++, puffMatrix(turn.cloud, puff, turn.puff))
     }
     low.mesh.instanceMatrix.needsUpdate = true
