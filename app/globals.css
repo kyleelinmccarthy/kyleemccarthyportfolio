@@ -67,6 +67,18 @@
 }
 
 @layer components {
+  /*
+   * The page's content floats over the canvas. Only what can be clicked, typed
+   * into or scrolled takes the pointer; everywhere else it reaches the planet.
+   * :where() keeps this at the weight of one class, so a utility still wins.
+   */
+  .world-content {
+    pointer-events: none;
+  }
+  .world-content :where(a, button, input, select, textarea, label, summary, dialog, iframe, [tabindex], .glass) {
+    pointer-events: auto;
+  }
+
   /* The frosted panel every HUD element sits on. */
   .glass {
     background: var(--glass);
