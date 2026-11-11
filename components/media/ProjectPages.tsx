@@ -25,7 +25,7 @@ export function ProjectPages({ project }: { project: Project }) {
       <h3 className="font-serif text-2xl leading-tight text-fg">{project.name}</h3>
       <p className="mt-1 font-sans text-sm text-fg-muted">{project.descriptor}</p>
       <dl className="mt-4 space-y-3">
-        <Field label="Problem">{project.problem}</Field>
+        {project.problem && <Field label="Problem">{project.problem}</Field>}
         <Field label="What I Built">{project.built}</Field>
         {project.outcome && <Field label="Outcome">{project.outcome}</Field>}
       </dl>

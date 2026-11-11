@@ -39,7 +39,7 @@ export function ProjectDetails() {
             <h3 className="font-serif text-2xl leading-tight text-fg">{p.name}</h3>
             <p className="mt-1 font-sans text-sm text-fg-muted">{p.descriptor}</p>
             <dl className="mt-4 space-y-3">
-              <Field label="Problem">{p.problem}</Field>
+              {p.problem && <Field label="Problem">{p.problem}</Field>}
               <Field label="What I Built">{p.built}</Field>
               {p.outcome && <Field label="Outcome">{p.outcome}</Field>}
             </dl>

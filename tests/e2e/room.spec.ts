@@ -40,12 +40,12 @@ test('the door’s accessible name contains its visible text (WCAG 2.5.3)', asyn
   expect(accessible.startsWith(visible), `aria-label was "${accessible}"`).toBe(true)
 })
 
-test('/work shows the 8 professional builds and /room the 9 personal ones', async ({ page }) => {
+test('/work shows the 7 professional builds and /room the 7 personal ones', async ({ page }) => {
   await page.goto('/work')
-  await expect(page.locator('main article')).toHaveCount(8)
+  await expect(page.locator('main article')).toHaveCount(7)
   await expect(page.getByRole('heading', { name: 'Kingdoms & Crowns', level: 3 })).toHaveCount(0)
 
-  // The library shelves its nine as books rather than laying them out as
+  // The library shelves its seven as books rather than laying them out as
   // cards, so the count here is spines, not articles.
   await page.goto('/room')
   await expect(page.getByRole('button', { name: 'Kingdoms & Crowns' })).toBeVisible()

@@ -3,19 +3,49 @@ import { existsSync, statSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { readdirSync } from 'node:fs'
 import { projects } from '@/content/projects'
+import { caseStudies } from '@/content/caseStudies'
 import { journey } from '@/content/journey'
 import { artAlt, tattooAlt } from '@/content/room'
 
 describe('projects content', () => {
-  it('has 8 professional and 9 personal projects', () => {
-    expect(projects.filter((p) => !p.isPersonal)).toHaveLength(8)
-    expect(projects.filter((p) => p.isPersonal)).toHaveLength(9)
+  it('has 7 professional and 7 personal projects', () => {
+    expect(projects.filter((p) => !p.isPersonal)).toHaveLength(7)
+    expect(projects.filter((p) => p.isPersonal)).toHaveLength(7)
+  })
+
+  it('has dropped the retired projects', () => {
+    const gone = [
+      'wretched-few',
+      'eliminated-web',
+      'chemtree-games',
+      'chemtree-hq',
+      'doing-the-thing',
+      'external-payroll',
+      'forms-suite',
+      'family-budgeting',
+    ]
+    for (const slug of gone) expect(projects.find((p) => p.slug === slug)).toBeUndefined()
+  })
+
+  it('has the new projects with their live links', () => {
+    const url = (slug: string) => projects.find((p) => p.slug === slug)?.liveUrl
+    expect(url('eliminated-site')).toBe('https://eliminatedgame.com/')
+    expect(url('tiny-frenzy-games')).toBe('https://tinyfrenzygames.com/')
+    expect(url('the-budget')).toBe('https://the-budget-demo.kyleelinmccarthy.workers.dev/login')
+    expect(projects.find((p) => p.slug === 'jimothy-and-pidge')?.name).toBe(
+      'Jimothy & Pidge: Shenanigans in Seattle'
+    )
+    expect(projects.find((p) => p.slug === 'eliminated')?.statusLabel).toBe('Coming soon to Steam')
+  })
+
+  it('only writes case studies for projects that exist', () => {
+    for (const c of caseStudies) expect(projects.some((p) => p.slug === c.slug), c.slug).toBe(true)
   })
 
   it('keeps the stated enterprise counts internally consistent', () => {
     // The résumé's 14 = 6 production + 4 releasing + 4 building, 11 built personally.
-    // The 8 cards consolidate (403HQ is two deployments; forms-suite is three
-    // services) and do not name all 14, so an exact per-bucket equality would be
+    // The 7 professional cards consolidate (403HQ is two deployments) and do
+    // not name all 14, so an exact per-bucket equality would be
     // false. Assert the arithmetic of the claim, and that no bucket overflows it.
     const STATED = { production: 6, releasing: 4, building: 4 } as const
     const TOTAL = 14
@@ -76,9 +106,8 @@ describe('projects content', () => {
     }
   })
 
-  it('requires problem + built copy on every project', () => {
+  it('requires built copy on every project', () => {
     for (const p of projects) {
-      expect(p.problem.length).toBeGreaterThan(10)
       expect(p.built.length).toBeGreaterThan(10)
     }
   })

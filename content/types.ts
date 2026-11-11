@@ -47,7 +47,8 @@ export interface Project {
   category: ProjectCategory
   /** One-line headline shown before the card is expanded (keeps text light). */
   headline: string
-  problem: string
+  /** Optional: left out when Kylee has not said why she built the project. */
+  problem?: string
   built: string
   outcome?: string // some in-progress projects have none
   /** Public site to link to. What the card *shows* is driven by `media`:
@@ -57,9 +58,15 @@ export interface Project {
    *  surfaced as an info tooltip, explaining where the work can be seen live. */
   embedNote?: string
   status: ProjectStatus
+  /** Overrides the default label for `status`, e.g. "Coming soon to Steam". */
+  statusLabel?: string
+  /** Short label/value pairs shown alongside the project. */
+  facts?: Array<{ label: string; value: string }>
   media?: { hero: MediaItem; gallery?: MediaItem[] }
   /** Hero is Playwright-captured from liveUrl rather than imported from a repo. */
   autoCapture?: boolean
+  /** Button text to click before capturing, e.g. to enter a demo past a login screen. */
+  captureClick?: string
   /** Resume-grounded tech chips, rendered by StackChips on the project cards. */
   stack?: string[]
   isPersonal: boolean

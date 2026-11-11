@@ -7,20 +7,20 @@ import { projects } from '@/content/projects'
 const personal = projects.filter((p) => p.isPersonal)
 
 /**
- * Spec §4 splits the roster: /work carries the 8 professional builds, /room
- * carries the 9 personal ones. ProjectDetails used to map the unfiltered list,
- * so all 17 rendered on /work and the 9 personal cards appeared on both pages.
+ * Spec §4 splits the roster: /work carries the 7 professional builds, /room
+ * carries the 7 personal ones. ProjectDetails used to map the unfiltered list,
+ * so all of them rendered on /work and the personal cards appeared on both pages.
  * These pin the rendered counts, not just the data.
  *
- * The library shows its nine as books on a shelf rather than as cards, so the
+ * The library shows its seven as books on a shelf rather than as cards, so the
  * room side counts spines. The detail is the same content, in the dialog a
  * spine opens.
  */
 describe('project rosters are split between /work and /room', () => {
-  it('renders only the 8 professional projects on /work', () => {
+  it('renders only the 7 professional projects on /work', () => {
     const { container } = render(<ProjectDetails />)
     const cards = container.querySelectorAll('article')
-    expect(cards).toHaveLength(8)
+    expect(cards).toHaveLength(7)
 
     for (const p of personal) {
       expect(
@@ -30,7 +30,7 @@ describe('project rosters are split between /work and /room', () => {
     }
   })
 
-  it('shelves only the 9 personal projects in the library', () => {
+  it('shelves only the 7 personal projects in the library', () => {
     render(<ShelfRoom />)
     for (const p of personal) {
       expect(
