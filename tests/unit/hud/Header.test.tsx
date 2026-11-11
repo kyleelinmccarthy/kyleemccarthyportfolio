@@ -37,6 +37,9 @@ describe('Header', () => {
   })
 
   it('offers the tour, the index and the theme, in that order', () => {
+    // The provider takes the theme the init script put on <html>, else the
+    // clock's. Set it, so this does not depend on the hour or on earlier tests.
+    document.documentElement.setAttribute('data-theme', 'day')
     renderHeader(true)
     const controls = screen.getByRole('navigation', { name: 'Main' }).querySelectorAll('a, button')
     expect([...controls].map((c) => c.getAttribute('aria-label') ?? c.textContent?.trim())).toEqual([

@@ -19,7 +19,11 @@ function Figures({ figures }: { figures: ReadonlyArray<{ value: string; label: s
   )
 }
 
-/** Home: who she is, how she got here, what she does now, and the résumé. */
+/**
+ * Home: who she is, how she got here, what she does now, and the résumé.
+ * `about.lede` is deliberately not shown: it points at a portfolio page and a
+ * library that no longer exist. It stays in content/about.ts for the owner to rewrite.
+ */
 export function AboutPanel({ place }: { place: Place }) {
   return (
     <>
@@ -27,7 +31,6 @@ export function AboutPanel({ place }: { place: Place }) {
       <Portrait className="mx-auto mb-[17px] max-w-[240px]" />
       <Lead>{hero.headline}</Lead>
       <Prose>{hero.why}</Prose>
-      <Prose>{about.lede}</Prose>
 
       <section className="border-t border-line pt-4">
         <SectionHeading>{about.arc.heading}</SectionHeading>

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import { PlacePanelBody } from '@/components/panels/registry'
+import { about, hero } from '@/content/about'
 import { education, growth, milestones } from '@/content/timeline'
 import { placeById } from '@/content/world'
 
@@ -29,6 +30,16 @@ describe('about panel', () => {
 
     const resume = screen.getByRole('link', { name: /Résumé/ })
     expect(resume).toHaveAttribute('href', '/Kylee-McCarthy-Resume.pdf')
+  })
+
+  it('shows who she is and how she got here, but not the line that points at the retired pages', () => {
+    render(<PlacePanelBody place={placeById('home')!} />)
+    expect(screen.getByText(hero.headline)).toBeInTheDocument()
+    expect(screen.getByText(hero.why)).toBeInTheDocument()
+    expect(screen.getByText(about.arc.lede)).toBeInTheDocument()
+    // "The work itself is on the portfolio page, and the personal side is in the library."
+    expect(screen.queryByText(about.lede)).toBeNull()
+    expect(screen.queryByText(/portfolio page|the library/i)).toBeNull()
   })
 
   it('does not render a second h1', () => {
