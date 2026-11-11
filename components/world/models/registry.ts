@@ -2,6 +2,7 @@ import type { ComponentType } from 'react'
 import type { District, ModelKey, Place } from '@/content/types'
 import { Castle } from './Castle'
 import { GenericModel } from './GenericModel'
+import { House } from './House'
 import { Lighthouse } from './Lighthouse'
 
 /** What every landmark is drawn from: its place, and the district it stands in. */
@@ -39,7 +40,7 @@ export const MODELS: Record<ModelKey, LandmarkComponent> = {
   'tattoo-shop': GenericModel,
   easel: GenericModel,
   'drafting-table': GenericModel,
-  house: GenericModel,
+  house: House,
   flags: GenericModel,
   mountain: GenericModel,
   postbox: GenericModel,
