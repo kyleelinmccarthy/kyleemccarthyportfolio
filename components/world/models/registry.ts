@@ -1,6 +1,7 @@
 import type { ComponentType } from 'react'
 import type { District, ModelKey, Place } from '@/content/types'
 import { GenericModel } from './GenericModel'
+import { Lighthouse } from './Lighthouse'
 
 /** What every landmark is drawn from: its place, and the district it stands in. */
 export interface ModelProps {
@@ -22,7 +23,7 @@ export type LandmarkComponent = ComponentType<ModelProps> & { shadow?: number | 
  */
 export const MODELS: Record<ModelKey, LandmarkComponent> = {
   generic: GenericModel,
-  lighthouse: GenericModel,
+  lighthouse: Lighthouse,
   towers: GenericModel,
   'signal-mast': GenericModel,
   'big-top': GenericModel,

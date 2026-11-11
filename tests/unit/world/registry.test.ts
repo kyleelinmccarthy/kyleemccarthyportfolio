@@ -10,6 +10,9 @@ const KEYS: ModelKey[] = [
   'easel', 'drafting-table', 'house', 'flags', 'mountain', 'postbox',
 ]
 
+/** The landmarks built so far. Each landmark task adds its keys here. */
+const DONE: ModelKey[] = ['lighthouse']
+
 describe('model registry', () => {
   it('has a model for every key and every place', () => {
     // Review Focus 5
@@ -22,6 +25,8 @@ describe('model registry', () => {
 
   it('stands the generic building in for every landmark until it has its own', () => {
     expect(MODELS.generic).toBe(GenericModel)
-    for (const key of KEYS) expect(modelFor(key), key).toBe(GenericModel)
+    for (const key of KEYS.filter((k) => !DONE.includes(k))) expect(modelFor(key), key).toBe(GenericModel)
   })
+
+  it.each(DONE)('%s has its own landmark', (key) => expect(MODELS[key]).not.toBe(MODELS.generic))
 })
