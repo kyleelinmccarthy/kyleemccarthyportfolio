@@ -205,7 +205,7 @@ export function WorldCanvas({ districts, places, quality: initialQuality, reduce
           <Clouds quality={quality} />
           <Planet districts={districts} quality={quality} />
           <Scatter districts={districts} places={places} quality={quality} />
-          <Ambient districts={districts} quality={quality} />
+          <Ambient districts={districts} places={places} quality={quality} still={reducedMotion} />
           <Places places={places} districts={districts} onVisit={visit} />
           {effects === 'none' ? null : <Effects bloom={effects === 'bloom'} />}
         </Canvas>

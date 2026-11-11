@@ -16,10 +16,11 @@ import {
   type Mesh,
 } from 'three'
 import { scatter } from '@/content/sky'
-import type { District } from '@/content/types'
+import type { District, Place } from '@/content/types'
 import { MODEL_SCALE } from '@/lib/world/camera'
 import type { Quality } from '@/lib/world/quality'
 import { paddlePath, routes } from '@/lib/world/scatter'
+import { restFraction, travellerFraction } from '@/lib/world/travellers'
 import { celMaterial, glowMaterial, outlineMaterial } from './materials'
 import { lookUniforms } from './lookUniforms'
 
@@ -29,17 +30,17 @@ const ROUTE_POINTS = 72
 const DASH = { size: 0.02, gap: 0.022, opacity: 0.6 }
 /** A traveller is a small ball; its thin outline stands this far proud of it. */
 const TRAVELLER = { radius: 0.013, outline: 0.005, segments: [10, 8] as const }
-/** A traveller covers this much of its route a second, and the next one starts this far (as a fraction) behind. */
-const TRAVEL = { speed: 0.07, stagger: 0.31 }
 
 /**
  * Six dashed routes arcing between the islands, each with a small traveller
- * (coloured by the district it leaves) moving along it on the shared clock.
- * Travellers are left out at low quality; under reduced motion the clock stands
- * still, so each sits where it started.
+ * (coloured by the district it leaves) moving along it on the shared clock
+ * (`travellerFraction`). Travellers are left out at low quality; under reduced
+ * motion (`still`) each rests high on its arc, where it stands in no place's
+ * view of its landmark (`restFraction`).
  */
-function Routes({ districts, quality }: { districts: District[]; quality: Quality }) {
+function Routes({ districts, places, quality, still }: { districts: District[]; places: Place[]; quality: Quality; still: boolean }) {
   const arcs = useMemo(() => routes(districts), [districts])
+  const rests = useMemo(() => arcs.map((arc) => restFraction(arc, places, districts)), [arcs, places, districts])
   const lines = useMemo(() => {
     const material = new LineDashedMaterial({ color: scatter.route, dashSize: DASH.size, gapSize: DASH.gap, transparent: true, opacity: DASH.opacity })
     const geometries = arcs.map((arc) =>
@@ -64,14 +65,15 @@ function Routes({ districts, quality }: { districts: District[]; quality: Qualit
   useEffect(() => () => ball.dispose(), [ball])
 
   const travellers = useRef<Array<Mesh | null>>([])
-  // The time the travellers were last moved to; they move again only when it moves on.
-  const movedAt = useRef(-1)
+  // What the travellers were last moved for; they move again only when the clock moves on, or they stop or start.
+  const movedFor = useRef('')
   useFrame(() => {
     if (quality === 'low') return
     const t = lookUniforms.time.value
-    if (t === movedAt.current) return
-    movedAt.current = t
-    arcs.forEach((arc, i) => travellers.current[i]?.position.copy(arc.at((t * TRAVEL.speed + i * TRAVEL.stagger) % 1)))
+    const key = `${t}|${still}|${rests}`
+    if (key === movedFor.current) return
+    movedFor.current = key
+    arcs.forEach((arc, i) => travellers.current[i]?.position.copy(arc.at(travellerFraction(t, i, still, rests[i]))))
   })
 
   const shell = 1 + TRAVELLER.outline / TRAVELLER.radius
@@ -197,11 +199,11 @@ function Paddleboarder({ home }: { home: District }) {
  * The small life between the islands: six dashed routes with a traveller on
  * each, and a paddleboarder circling Home's coast.
  */
-export function Ambient({ districts, quality }: { districts: District[]; quality: Quality }) {
+export function Ambient({ districts, places, quality, still }: { districts: District[]; places: Place[]; quality: Quality; still: boolean }) {
   const home = districts.find((d) => d.id === 'home')
   return (
     <>
-      <Routes districts={districts} quality={quality} />
+      <Routes districts={districts} places={places} quality={quality} still={still} />
       {home ? <Paddleboarder home={home} /> : null}
     </>
   )
