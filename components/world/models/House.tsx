@@ -145,7 +145,7 @@ function Cottage({ colour, height }: { colour: Colours; height: number }) {
       <Block size={[0.12, chimneyTop - eaves - rise * 0.4, 0.12]} at={[chimney[0], (chimneyTop + eaves + rise * 0.4) / 2 - 0.02, chimney[2]]} color={landmark.brick} bevel={0.015} />
       <Block size={[0.15, 0.03, 0.15]} at={[chimney[0], chimneyTop - 0.015, chimney[2]]} color={colour.trim} bevel={0.01} />
 
-      {/* The dormer in the front slope: its own little gable roof (plain, no courses: too small to carry them) and a window. */}
+      {/* The dormer in the front slope: its own little gable roof (plain: no courses or ridge cap, too small to carry them; the cap jutted past its ends) and a window. */}
       <Block size={[DORMER.width, dormerTop - eaves, 0.3]} at={[DORMER.x, (dormerTop + eaves) / 2, front - 0.17]} color={colour.walls} bevel={0.02} />
       <Roof
         size={[0.32, 0.09, DORMER.width]}
@@ -154,6 +154,7 @@ function Cottage({ colour, height }: { colour: Colours; height: number }) {
         overhang={0.025}
         fascia={0.02}
         courses={0}
+        ridge={false}
         bevel={0.012}
         color={colour.roof}
       />
