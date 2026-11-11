@@ -30,3 +30,19 @@ export function shouldDowngrade(frameMs: number[]): boolean {
   const mean = frameMs.reduce((sum, ms) => sum + ms, 0) / frameMs.length
   return mean > SLOW_FRAME_MS
 }
+
+declare global {
+  interface Window {
+    /** A test hook: scales the canvas's pixel ratio. See `renderScale`. Never set in production. */
+    __worldRenderScale?: number
+  }
+}
+
+/** The smallest and largest scale the canvas's pixel ratio takes from the test hook. */
+const RENDER_SCALE = { min: 0.25, max: 1 }
+
+/** The scale handed in through `window.__worldRenderScale`, kept within 0.25 to 1. Anything that is not a number counts as 1. */
+export function renderScale(value: unknown): number {
+  if (typeof value !== 'number' || Number.isNaN(value)) return RENDER_SCALE.max
+  return Math.min(RENDER_SCALE.max, Math.max(RENDER_SCALE.min, value))
+}

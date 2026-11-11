@@ -8,7 +8,7 @@ import type { District, Place } from '@/content/types'
 import { Hint } from '@/components/hud/Hint'
 import { Labels } from '@/components/hud/Labels'
 import { useTheme } from '@/components/hud/ThemeProvider'
-import { DOWNGRADE_SAMPLES, shouldDowngrade, type Quality } from '@/lib/world/quality'
+import { DOWNGRADE_SAMPLES, renderScale, shouldDowngrade, type Quality } from '@/lib/world/quality'
 import { districtFromSearch, placeHref, placeIdFromPath } from '@/lib/world/route'
 import { Ambient } from './Ambient'
 import { CameraRig, type RigReport } from './CameraRig'
@@ -94,6 +94,9 @@ export function WorldCanvas({ districts, places, quality: initialQuality, reduce
   const search = useSearchParams()
   const district = placeId === null ? districtFromSearch(search.toString()) : null
   const [quality, setQuality] = useState(initialQuality)
+  // A test hook, read once: the e2e tests set `window.__worldRenderScale` to draw fewer pixels in software rendering.
+  // Below 1 it scales the capped pixel ratio itself (a range cannot go under a screen's own ratio of 1).
+  const [scale] = useState(() => renderScale(typeof window === 'undefined' ? undefined : window.__worldRenderScale))
   const [drawn, setDrawn] = useState(false)
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null)
   const [hint, setHint] = useState<HintState>('shown')
@@ -149,7 +152,7 @@ export function WorldCanvas({ districts, places, quality: initialQuality, reduce
     <>
       <div ref={wrapper} aria-hidden className="fixed inset-0 z-[1]" style={{ visibility: drawn ? 'visible' : 'hidden' }}>
         <Canvas
-          dpr={[1, MAX_DPR[quality]]}
+          dpr={scale === 1 ? [1, MAX_DPR[quality]] : Math.min(window.devicePixelRatio, MAX_DPR[quality]) * scale}
           flat
           // The sky covers every pixel, so the canvas is opaque. Multisampling is the bloom target's job at high quality.
           gl={{ alpha: false, antialias: initialQuality === 'low' }}
