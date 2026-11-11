@@ -28,7 +28,7 @@ export const artAlt: Record<string, string> = {
     'The same red-and-gold armored fantasy warrior with a bannered polearm and glowing axe, captioned "Fun Guy Dakiann" in a fantasy font.',
   digitalgurgi:
     'Gurgi from Disney\'s The Black Cauldron, a shaggy hunched creature with wild fur and a delighted grin, clutching a red apple.',
-  digitallilylukeminecraftxmas:
+  digitalminecraftxmas:
     'Two Minecraft-style player characters in Santa hats, one holding a pickaxe and the other a bow, walking with a wolf and a cat companion.',
   digitalmandokatanvalentine:
     'A Valentine\'s Day graphic of a single Mandalorian-style helmet split into two mismatched paint schemes, captioned "You & Me" and "This Is the Way."',
