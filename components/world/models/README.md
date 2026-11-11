@@ -19,8 +19,8 @@ The kit makes the better result the easy one; these rules keep it that way.
   across the ground, and no taller than **2.6** (`FOOTPRINT` in the kit). The
   allowed radius is 1.3 model units, or half the distance to the nearest
   neighbouring place where that is less (`footprintRadius`), so no two
-  landmarks' footprints overlap. Trees and city blocks keep clear of the 1.3
-  circle. In development, `Batched` (wrapped round every landmark by
+  landmarks' footprints overlap. Trees and background buildings keep wholly
+  outside every place's allowed radius (`lib/world/scatter.ts`). In development, `Batched` (wrapped round every landmark by
   `Places`) checks the landmark after every merge (`checkFootprint`): it
   warns in the console if any vertex leaves the allowed radius, and logs the
   landmark's triangle count (see the budget below), once per change. The
@@ -156,8 +156,10 @@ outside the surface. Where two parts meet, the line shows the seam.
 | `Extruded` | a second extrusion grown by the line's width: its flat-shaded sides would crack a pushed line |
 | `Picture` | none (it sits on a frame you build) |
 
-`outlineScale` is the rule for compact convex parts outside the kit (the
-scatter's trees use the same idea).
+`outlineScale` is the rule for compact convex parts outside the kit. The
+scatter's trees and background buildings (`lib/world/scatterShapes.ts`) are
+built the kit's way instead: smooth or chamfered normals, the kit material,
+and the same pushed line, `OUTLINE.part` wide at a landmark's scale.
 
 Use `outline={false}` for tiny details (glazing bars, door panels, hangers)
 and faces set flush into another part: a line on everything turns into noise.

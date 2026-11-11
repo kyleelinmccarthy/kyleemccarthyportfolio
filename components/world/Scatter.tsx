@@ -1,113 +1,91 @@
 'use client'
 
 import { useEffect, useMemo } from 'react'
-import { BoxGeometry, Color, IcosahedronGeometry, InstancedMesh, Matrix4, Quaternion, Vector3, type BufferGeometry } from 'three'
+import { BufferAttribute, BufferGeometry } from 'three'
+import { landmark } from '@/content/sky'
 import type { District, Place } from '@/content/types'
-import { surfaceFrame } from '@/lib/world/geo'
+import { MODEL_SCALE } from '@/lib/world/camera'
+import { OUTLINE } from '@/lib/world/kit'
 import type { Quality } from '@/lib/world/quality'
-import { SCATTER_SEEDS, scatterBlocks, scatterTrees, type Scattered } from '@/lib/world/scatter'
-import { heightAt } from '@/lib/world/terrain'
-import { celMaterial, outlineMaterial } from './materials'
+import { SCATTER_SEEDS, scatterBlocks, scatterTrees } from '@/lib/world/scatter'
+import { scatterMeshes, type PlacedMesh } from '@/lib/world/scatterShapes'
+import { celMaterial, contactShadowMaterial, glassMaterial, outlineShellMaterial } from './materials'
 
-/** A tree is a round canopy; a block is a box. Sizes are the unit shape's, in world units, from the look test. */
-const TREE_RADIUS = 0.016
-const TREE_DETAIL = 2
-const BLOCK_SIZE = { width: 0.026, height: 0.024 }
-/** How much bigger than its shape the thin outline shell is, as an addition to the shape's scale. */
-const OUTLINE = 0.04
-/** At low quality only the first half of the trees are drawn. */
-const LOW_TREE_SHARE = 0.5
+/** The kit's line width, in world units: the scatter is merged on the planet, not drawn at a landmark's scale. */
+const LINE = OUTLINE.part * MODEL_SCALE
 
-/** The body and the outline shell of one kind of shape, both instanced over the same places. */
-interface Layer {
-  body: InstancedMesh
-  shell: InstancedMesh
+/** A solid layer as geometry, with the attributes the kit's cel material reads. */
+function solid(mesh: PlacedMesh): BufferGeometry {
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new BufferAttribute(mesh.position, 3))
+  geometry.setAttribute('normal', new BufferAttribute(mesh.normal, 3))
+  geometry.setAttribute('color', new BufferAttribute(mesh.color, 3))
+  geometry.setAttribute('aBevel', new BufferAttribute(mesh.bevel, 1))
+  geometry.setAttribute('aHeight', new BufferAttribute(mesh.height, 1))
+  geometry.setIndex(new BufferAttribute(mesh.index, 1))
+  geometry.computeBoundingSphere()
+  return geometry
 }
 
 /**
- * Stands `items` on the ground as one instanced mesh with its colours, plus a
- * second instanced copy of the same geometry grown by `OUTLINE` and drawn on its
- * back faces: the thin dark outline. Each stands on the ground (local +Y along
- * the surface normal), its middle `lift` above the height of the land there.
- * The materials are the shared ones (`celMaterial`, `outlineMaterial`); the
- * meshes are primitives, which react-three-fiber never disposes of.
- */
-function layer(geometry: BufferGeometry, items: Scattered[], districts: District[]): Layer {
-  const body = new InstancedMesh(geometry, celMaterial({}), items.length)
-  const shell = new InstancedMesh(geometry, outlineMaterial, items.length)
-  const matrix = new Matrix4()
-  const turn = new Quaternion()
-  const position = new Vector3()
-  const scale = new Vector3()
-  const colour = new Color()
-  items.forEach((item, i) => {
-    const { up, south, east } = surfaceFrame(item.dir)
-    turn.setFromRotationMatrix(matrix.makeBasis(east, up, south))
-    position.copy(item.dir).multiplyScalar(1 + heightAt(item.dir, districts) + item.lift)
-    body.setMatrixAt(i, matrix.compose(position, turn, scale.fromArray(item.scale)))
-    body.setColorAt(i, colour.set(item.color))
-    shell.setMatrixAt(i, matrix.compose(position, turn, scale.fromArray(item.scale).addScalar(OUTLINE)))
-  })
-  body.instanceMatrix.needsUpdate = true
-  shell.instanceMatrix.needsUpdate = true
-  return { body, shell }
-}
-
-/**
- * The planet's trees and city blocks, from the look test: 210 round canopies
- * on every island but the city (pink blossom round The Studio and Home), and
- * tidy blocks in a grid across The Works with a few low ones elsewhere. Each is
- * one instanced mesh with its own colours through the cel material and a thin
- * instanced outline. At low quality only half the trees are drawn. Nothing here
- * moves.
+ * The planet's trees and background buildings: groves of painted trees (broad
+ * round canopies, tall narrow ones and conifers) on every island but the city,
+ * and in The Works a grid of small city blocks and towers, with a few houses
+ * in the other districts. Each layer is merged into one mesh in the kit's
+ * look: cel shading with the edge light and painted gradient (`kit`), the
+ * kit's thin outline (the same mesh pushed out along its normals), window glass
+ * that is sky by day and lit at night, and a soft contact shadow under each.
+ * Six draw calls in all. At low quality only the first half of the trees, and
+ * their shadows, are drawn. Nothing here moves.
+ *
+ * The materials are the shared ones, so every mesh passes `dispose={null}`;
+ * the geometry is this component's, and goes with it.
  */
 export function Scatter({ districts, places, quality }: { districts: District[]; places: Place[]; quality: Quality }) {
-  const treeLayout = useMemo(() => scatterTrees(SCATTER_SEEDS.trees, districts, places), [districts, places])
-  const blockLayout = useMemo(() => scatterBlocks(SCATTER_SEEDS.blocks, districts, places), [districts, places])
+  const meshes = useMemo(() => {
+    const buildings = scatterBlocks(SCATTER_SEEDS.blocks, districts, places)
+    const trees = scatterTrees(SCATTER_SEEDS.trees, districts, places, buildings)
+    return scatterMeshes(trees, buildings, districts)
+  }, [districts, places])
 
-  const geometry = useMemo(
-    () => ({
-      tree: new IcosahedronGeometry(TREE_RADIUS, TREE_DETAIL),
-      block: new BoxGeometry(BLOCK_SIZE.width, BLOCK_SIZE.height, BLOCK_SIZE.width),
-    }),
-    [],
-  )
+  const geometry = useMemo(() => {
+    const glass = new BufferGeometry()
+    glass.setAttribute('position', new BufferAttribute(meshes.glass.position, 3))
+    glass.setAttribute('aPane', new BufferAttribute(meshes.glass.pane, 2))
+    glass.setIndex(new BufferAttribute(meshes.glass.index, 1))
+    glass.computeBoundingSphere()
+    const shadows = new BufferGeometry()
+    shadows.setAttribute('position', new BufferAttribute(meshes.shadows.position, 3))
+    shadows.setAttribute('uv', new BufferAttribute(meshes.shadows.uv, 2))
+    shadows.setIndex(new BufferAttribute(meshes.shadows.index, 1))
+    shadows.computeBoundingSphere()
+    return { trees: solid(meshes.trees), buildings: solid(meshes.buildings), glass, shadows }
+  }, [meshes])
   useEffect(
     () => () => {
-      geometry.tree.dispose()
-      geometry.block.dispose()
+      for (const g of Object.values(geometry)) g.dispose()
     },
     [geometry],
   )
 
-  const trees = useMemo(() => {
-    const drawn = quality === 'high' ? treeLayout : treeLayout.slice(0, Math.floor(treeLayout.length * LOW_TREE_SHARE))
-    return layer(geometry.tree, drawn, districts)
-  }, [geometry, treeLayout, quality, districts])
-  const blocks = useMemo(() => layer(geometry.block, blockLayout, districts), [geometry, blockLayout, districts])
+  // At low quality, half the trees and their shadows.
+  useEffect(() => {
+    const high = quality === 'high'
+    geometry.trees.setDrawRange(0, high ? Infinity : meshes.lowTrees)
+    geometry.shadows.setDrawRange(0, high ? Infinity : meshes.lowShadows)
+  }, [geometry, meshes, quality])
 
-  // Frees the instance buffers; the geometry and the shared materials are freed elsewhere.
-  useEffect(
-    () => () => {
-      trees.body.dispose()
-      trees.shell.dispose()
-    },
-    [trees],
-  )
-  useEffect(
-    () => () => {
-      blocks.body.dispose()
-      blocks.shell.dispose()
-    },
-    [blocks],
-  )
+  const body = celMaterial({ vertexColors: true }, 'kit')
+  const line = outlineShellMaterial(LINE)
 
   return (
-    <>
-      <primitive object={trees.body} />
-      <primitive object={trees.shell} />
-      <primitive object={blocks.body} />
-      <primitive object={blocks.shell} />
-    </>
+    <group>
+      <mesh geometry={geometry.trees} material={body} dispose={null} />
+      <mesh geometry={geometry.trees} material={line} dispose={null} />
+      <mesh geometry={geometry.buildings} material={body} dispose={null} />
+      <mesh geometry={geometry.buildings} material={line} dispose={null} />
+      <mesh geometry={geometry.glass} material={glassMaterial(landmark.glass, landmark.offWhite, landmark.lit)} dispose={null} />
+      <mesh geometry={geometry.shadows} material={contactShadowMaterial()} renderOrder={1} dispose={null} />
+    </group>
   )
 }

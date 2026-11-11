@@ -1,10 +1,12 @@
 import { Vector3 } from 'three'
 import { scatter } from '@/content/sky'
 import type { District, DistrictId, Place } from '@/content/types'
-import { D2R, angleDeg, dirOf, greatCircle, surfaceFrame } from './geo'
+import { MODEL_SCALE } from './camera'
+import { D2R, angleDeg, dirOf, greatCircle, latLonOf, surfaceFrame } from './geo'
+import { footprintRadius } from './kit'
 import { WORLD_SEED, mulberry32 } from './rng'
 import { anywhere } from './starfield'
-import { landValue } from './terrain'
+import { heightAt, landValue } from './terrain'
 
 /**
  * The seeds the drawn layers use, each its own stream and apart from the stars'
@@ -13,46 +15,176 @@ import { landValue } from './terrain'
  */
 export const SCATTER_SEEDS = { trees: WORLD_SEED + 3, blocks: WORLD_SEED + 4 } as const
 
-/** One tree or block: where it stands, how it is stretched, its colour, and how far its middle sits above the ground. */
-export interface Scattered {
+/** Degrees of arc on the ground per model unit (a landmark's units, `MODEL_SCALE` world units each). */
+export const MODEL_DEG = MODEL_SCALE / D2R
+
+/** A number between `a` and `b`, `t` of the way. */
+const mix = ([a, b]: readonly [number, number], t: number) => a + (b - a) * t
+
+/* ───────────── trees ───────────── */
+
+/** A broad round canopy, a taller narrow one, or a conifer of stacked tiers. */
+export type TreeForm = 'round' | 'tall' | 'conifer'
+
+/**
+ * One tree, in model units (as a landmark's, ground at 0): where it stands,
+ * its form, the canopy's radius across the ground, how tall it stands
+ * altogether (an upper bound the shape keeps under), how tall its trunk is
+ * before the leaves begin, its turn about the upright, its leaf colour, and a
+ * seed for the shape of its canopy.
+ */
+export interface Tree {
   dir: Vector3
-  /** Stretch on the unit tree or block, as x, y, z. */
-  scale: [number, number, number]
+  form: TreeForm
+  radius: number
+  height: number
+  trunk: number
+  yaw: number
   color: string
-  /** In planet radii: the ground's height at `dir` plus this puts the middle of the shape where it should be. */
-  lift: number
+  seed: number
 }
 
-/** How many trees there are. */
-export const TREE_COUNT = 210
+/**
+ * Each form's canopy radius and trunk height (model units, picked between the
+ * two), and how tall the whole tree stands for its radius and trunk: the
+ * shapes (`lib/world/scatterShapes.ts`) stay under it, which a test checks.
+ * A round canopy is a little squashed; a tall one is stacked about three radii
+ * high; a conifer is three tiers.
+ */
+export const TREE_FORMS = {
+  round: { radius: [0.24, 0.32], trunk: [0.14, 0.2], tall: 1.45 },
+  tall: { radius: [0.16, 0.2], trunk: [0.1, 0.14], tall: 3.3 },
+  conifer: { radius: [0.24, 0.3], trunk: [0.08, 0.12], tall: 2.45 },
+} as const satisfies Record<TreeForm, { radius: readonly [number, number]; trunk: readonly [number, number]; tall: number }>
+
+/** How often each form is chosen for a tree that does not take its grove's. */
+const FORM_SHARE: ReadonlyArray<readonly [TreeForm, number]> = [
+  ['round', 0.6],
+  ['tall', 0.12],
+  ['conifer', 0.28],
+]
+
+/**
+ * How many trees there are. Fewer than the 210 round balls they replace: each
+ * is a shaped tree now, bigger and dearer to draw, and they stand in groves
+ * rather than sprinkled evenly.
+ */
+export const TREE_COUNT = 140
 /** The most draws the tree layout may take before it settles for what it has. */
-const TREE_ATTEMPTS = 12000
+const TREE_ATTEMPTS = 20000
 /** Trees grow only where the land value is well above the shore. */
 const TREE_MIN_LAND = 0.33
 /**
- * Trees keep this far (degrees) from a landmark, and from The Works' centre,
- * which is the city. A landmark's footprint (1.3 model units round, see
- * lib/world/kit.ts) reaches about 6.6 degrees from its place; a big canopy is
- * about another 1.3 across, so most of one clears it.
+ * Trees keep at least this far (degrees) from a landmark, and from The Works'
+ * centre, which is the city; and always far enough that the whole canopy
+ * clears the landmark's allowed footprint.
  */
 export const TREE_CLEAR = { place: 7.5, city: 17 } as const
+/**
+ * Groves: most trees grow beside one already planted (`join`), between `near`
+ * times their two reaches from it; most take its form (`sameForm`), and most
+ * of a blossom or autumn grove stay so (`sameAccent`). Two trees' middles keep
+ * at least `apart` of their two reaches between them, so canopies may touch
+ * but no tree stands inside another.
+ */
+const GROVE = { join: 0.62, near: [0.95, 1.35] as const, sameForm: 0.7, sameAccent: 0.5, apart: 0.82 }
+/**
+ * The accent trees: blossom round The Studio and Home, a few turning trees in
+ * After Hours. `share` of the trees that start a grove there take one.
+ */
+const ACCENTS: Partial<Record<DistrictId, { colors: readonly string[]; share: number }>> = {
+  studio: { colors: scatter.blossom, share: 0.25 },
+  home: { colors: scatter.blossom, share: 0.18 },
+  hours: { colors: scatter.autumn, share: 0.2 },
+}
+
+/** How far a tree's canopy reaches from its middle across the ground, in model units. */
+function treeReach(form: TreeForm, radius: number): number {
+  return form === 'conifer' ? radius : radius * 1.08
+}
+
+/* ───────────── buildings ───────────── */
+
+/** A city block of two or three storeys, a slim tower, or a small house with a pitched roof. */
+export type BuildingForm = 'block' | 'tower' | 'house'
 
 /**
- * Blocks keep this far (degrees) from a landmark: clear of its footprint. Any
- * further and the city grid in The Works thins out between its six landmarks.
+ * One background building, in model units: where it stands, its form, its
+ * walls' width (across, before its turn) and depth, its storeys, how tall it
+ * stands altogether, its turn about the upright, its wall, trim and roof
+ * colours, and a seed for its windows.
+ */
+export interface Building {
+  dir: Vector3
+  form: BuildingForm
+  width: number
+  depth: number
+  storeys: number
+  height: number
+  yaw: number
+  wall: string
+  trim: string
+  roof: string
+  seed: number
+}
+
+/**
+ * How the background buildings are put together, in model units: a storey,
+ * the plinth they stand on, the parapet cap on a flat roof and how far it
+ * oversails the walls, the box on a flat roof, and each form's sizes. A
+ * house's roof rises `rise` above its walls and overhangs them by `overhang`.
+ */
+export const BUILDING = {
+  storey: 0.34,
+  plinth: 0.05,
+  cap: 0.05,
+  capOver: 0.022,
+  /** How far a flat roof's deck stands above its parapet, and how far inside it. */
+  deck: { lift: 0.008, inset: 0.035 },
+  unit: [0.13, 0.08, 0.11] as const,
+  block: { width: [0.38, 0.48] as const, depth: [0.36, 0.46] as const, storeys: [2, 3] as const },
+  tower: { width: [0.3, 0.36] as const, storeys: [3, 4] as const },
+  house: { width: [0.4, 0.5] as const, depth: [0.3, 0.36] as const, storeys: 1, rise: [0.15, 0.2] as const, overhang: 0.035 },
+  /** The smallest block a cell near a landmark may shrink to before it is left empty. */
+  smallest: 0.3,
+} as const
+
+/** How tall a building stands: plinth, storeys, and a parapet and rooftop box or a pitched roof. */
+export function buildingHeight(form: BuildingForm, storeys: number, rise: number = BUILDING.house.rise[1]): number {
+  const walls = BUILDING.plinth + storeys * BUILDING.storey
+  return form === 'house' ? walls + rise : walls + BUILDING.cap + BUILDING.deck.lift + BUILDING.unit[1]
+}
+
+/** How far a building reaches from its middle across the ground, whatever its turn: half its diagonal, with its parapet or eaves. */
+function buildingReach(form: BuildingForm, width: number, depth: number): number {
+  const over = form === 'house' ? BUILDING.house.overhang : BUILDING.capOver
+  return Math.hypot(width / 2 + over, depth / 2 + over)
+}
+
+/** How far a tree or building reaches from its middle across the ground, in model units. */
+export function reachOf(x: Tree | Building): number {
+  return 'trunk' in x ? treeReach(x.form, x.radius) : buildingReach(x.form, x.width, x.depth)
+}
+
+/**
+ * The city's skyline: `towers` of the cells take a tower, but none within
+ * `beside` degrees of a landmark, where buildings keep to `besideStoreys`.
+ */
+const CITY = { towers: 0.25, beside: 10, besideStoreys: 2 }
+
+/** The grid in The Works: this many steps either side of the centre, this many degrees apart. */
+export const GRID = { reach: 5, step: 3.3, fill: 0.78, minLand: 0.4 } as const
+/**
+ * Buildings keep at least this far (degrees) from a landmark, and always far
+ * enough that the whole building clears its allowed footprint.
  */
 export const BLOCK_CLEAR = 7
-/** The grid in The Works: this many steps either side of the centre, this many degrees apart. */
-const GRID = { reach: 4, step: 3.3, fill: 0.78, minLand: 0.4 }
-/** How many tries each other district gets at a low block. */
-const OUTLYING_TRIES = 9
-/** The most blocks the layout can hold: the whole grid and every outlying try. */
-export const BLOCK_COUNT_MAX = (2 * GRID.reach + 1) ** 2 + 4 * OUTLYING_TRIES
+/** How many tries each other district gets at a small house, and the least gap (degrees) between two of them. */
+const OUTLYING = { tries: 16, gap: 0.6 }
+/** The most buildings the layout can hold: the whole grid and every outlying try. */
+export const BLOCK_COUNT_MAX = (2 * GRID.reach + 1) ** 2 + 4 * OUTLYING.tries
 
-/** True where nothing in `places` is within `deg` degrees of `dir`. */
-function clearOfPlaces(dir: Vector3, places: Place[], deg: number): boolean {
-  return places.every((p) => angleDeg(dir, dirOf(p.at)) > deg)
-}
+/* ───────────── clearances ───────────── */
 
 const district = (districts: District[], id: DistrictId): District => {
   const found = districts.find((d) => d.id === id)
@@ -61,58 +193,240 @@ const district = (districts: District[], id: DistrictId): District => {
 }
 
 /**
- * Round canopies on every island but the city, the same on every visit: random
- * directions kept if they are inland, clear of every landmark and further than
- * 17 degrees from The Works' centre. Each takes one of its district's two
- * leaf colours (pink blossom round The Studio and Home).
+ * True where something reaching `reachDeg` degrees from `dir` clears every
+ * place: its middle at least `least` degrees away, and its edge outside the
+ * place's allowed footprint.
  */
-export function scatterTrees(seed: number, districts: District[], places: Place[]): Scattered[] {
+export function clearOfPlaces(dir: Vector3, reachDeg: number, places: Place[], least: number): boolean {
+  return places.every((p) => angleDeg(dir, dirOf(p.at)) >= Math.max(least, footprintRadius(p.id, places) * MODEL_DEG + reachDeg))
+}
+
+/**
+ * True where something reaching `reachDeg` degrees from `dir` stands clear of
+ * The Works' grid: outside the square of every cell, with half a step round
+ * the outer ones, so the far corner cells are kept clear as well as the rest.
+ */
+export function offCityGrid(dir: Vector3, reachDeg: number, districts: District[]): boolean {
+  const centre = district(districts, 'works').center
+  const { lat, lon } = latLonOf(dir)
+  const dLon = ((((lon - centre.lon) % 360) + 540) % 360) - 180
+  const half = (GRID.reach + 0.5) * GRID.step + reachDeg
+  return Math.abs(lat - centre.lat) > half || Math.abs(dLon * Math.cos(lat * D2R)) > half
+}
+
+/** Every grid cell's middle, used or not. */
+export function gridCells(districts: District[]): Vector3[] {
+  const centre = district(districts, 'works').center
+  const cells: Vector3[] = []
+  for (let i = -GRID.reach; i <= GRID.reach; i++) {
+    for (let j = -GRID.reach; j <= GRID.reach; j++) {
+      const lat = centre.lat + i * GRID.step
+      // A step of longitude shrinks towards the poles, so the grid stays square on the ground.
+      cells.push(dirOf({ lat, lon: centre.lon + (j * GRID.step) / Math.cos(lat * D2R) }))
+    }
+  }
+  return cells
+}
+
+/** How far below a route anything under it keeps its top, in world units (about half a storey). */
+export const ROUTE_HEADROOM = 0.02
+/** Points along each route that the headroom is checked at. */
+const ROUTE_SAMPLES = 240
+const routeCache = new WeakMap<District[], Vector3[]>()
+
+function routePoints(districts: District[]): Vector3[] {
+  let points = routeCache.get(districts)
+  if (!points) {
+    points = routes(districts).flatMap((r) => Array.from({ length: ROUTE_SAMPLES + 1 }, (_, k) => r.at(k / ROUTE_SAMPLES)))
+    routeCache.set(districts, points)
+  }
+  return points
+}
+
+/**
+ * The lowest any route passes over the ground within `reachDeg` degrees of
+ * `dir` (a little more, for the route's own width), as a distance from the
+ * planet's centre; Infinity where none does.
+ */
+export function routeCeiling(dir: Vector3, reachDeg: number, districts: District[]): number {
+  let lowest = Infinity
+  for (const p of routePoints(districts)) {
+    const length = p.length()
+    if (length < lowest && angleDeg(dir, p.clone().divideScalar(length)) <= reachDeg + 1) lowest = length
+  }
+  return lowest
+}
+
+/** How tall (model units) something may stand at `dir` under the routes: its top `ROUTE_HEADROOM` below the lowest route over it. */
+export function headroom(dir: Vector3, reachDeg: number, districts: District[]): number {
+  return (routeCeiling(dir, reachDeg, districts) - ROUTE_HEADROOM - 1 - heightAt(dir, districts)) / MODEL_SCALE
+}
+
+/** `dir` moved `deg` degrees across the ground, toward `bearing` radians from east. */
+function stepFrom(dir: Vector3, bearing: number, deg: number): Vector3 {
+  const { up, east, south } = surfaceFrame(dir)
+  const across = east.multiplyScalar(Math.cos(bearing)).addScaledVector(south, Math.sin(bearing))
+  return up.multiplyScalar(Math.cos(deg * D2R)).addScaledVector(across, Math.sin(deg * D2R)).normalize()
+}
+
+/** Something already standing, as the clearance checks need it: where, and how far it reaches in degrees. */
+interface Standing {
+  dir: Vector3
+  reachDeg: number
+}
+
+const clearOf = (dir: Vector3, reachDeg: number, others: Standing[], gapDeg: number, share = 1) =>
+  others.every((o) => angleDeg(dir, o.dir) >= (reachDeg + o.reachDeg) * share + gapDeg)
+
+/* ───────────── the layouts ───────────── */
+
+/** One of `list`, picked by `t` in [0, 1). */
+const pick = <T>(list: readonly T[], t: number): T => list[Math.min(list.length - 1, Math.floor(t * list.length))]
+
+/** A tree form by `FORM_SHARE`, picked by `t` in [0, 1). */
+function pickForm(t: number): TreeForm {
+  let sum = 0
+  for (const [form, share] of FORM_SHARE) {
+    sum += share
+    if (t < sum) return form
+  }
+  return 'round'
+}
+
+/**
+ * Trees on every island but the city, the same on every visit, in groves:
+ * most grow beside one already planted, taking its form and, for blossom or
+ * autumn, its colour, and the rest start a grove of their own somewhere new.
+ * Each is kept only if it is well inland, clear of every landmark's footprint,
+ * off The Works' grid, clear of every building in `buildings`, not inside
+ * another tree, and low enough to pass under any route above it. Broad-leaved
+ * trees take one of the palette's greens, conifers one of theirs; the accent
+ * districts' groves sometimes blossom or turn.
+ */
+export function scatterTrees(seed: number, districts: District[], places: Place[], buildings: Building[]): Tree[] {
   const rand = mulberry32(seed)
   const city = dirOf(district(districts, 'works').center)
-  const trees: Scattered[] = []
+  const built: Standing[] = buildings.map((b) => ({ dir: b.dir, reachDeg: reachOf(b) * MODEL_DEG }))
+  const trees: Tree[] = []
+  const planted: Standing[] = []
+  const accented: boolean[] = []
+
   for (let tries = 0; trees.length < TREE_COUNT && tries < TREE_ATTEMPTS; tries++) {
-    const dir = anywhere(rand)
+    const r = Array.from({ length: 10 }, rand)
+    const joins = trees.length > 0 && r[0] < GROVE.join
+    const parentAt = Math.floor(r[1] * trees.length)
+    const parent = joins ? trees[parentAt] : null
+
+    const form = parent && r[2] < GROVE.sameForm ? parent.form : pickForm(r[9])
+    const spec = TREE_FORMS[form]
+    const radius = mix(spec.radius, r[3])
+    const reachDeg = treeReach(form, radius) * MODEL_DEG
+    const dir = parent ? stepFrom(parent.dir, r[4] * Math.PI * 2, (reachDeg + planted[parentAt].reachDeg) * mix(GROVE.near, r[5])) : anywhere(rand)
+
     const { v, district: whose } = landValue(dir, districts)
-    if (v <= TREE_MIN_LAND || !clearOfPlaces(dir, places, TREE_CLEAR.place) || angleDeg(dir, city) <= TREE_CLEAR.city) continue
-    const k = 0.75 + rand() * 0.65
-    trees.push({ dir, lift: 0.014 * k, scale: [k, k * 1.15, k], color: scatter.leaf[whose][rand() > 0.45 ? 0 : 1] })
+    if (v <= TREE_MIN_LAND || angleDeg(dir, city) <= TREE_CLEAR.city || !offCityGrid(dir, reachDeg, districts)) continue
+    if (!clearOfPlaces(dir, reachDeg, places, TREE_CLEAR.place)) continue
+    if (!clearOf(dir, reachDeg, built, 0) || !clearOf(dir, reachDeg, planted, 0, GROVE.apart)) continue
+
+    const trunk = mix(spec.trunk, r[6])
+    const height = trunk + radius * spec.tall
+    if (height > headroom(dir, reachDeg, districts)) continue
+
+    const accent = ACCENTS[whose]
+    const accentedNow = form === 'round' && accent !== undefined && (parent ? accented[parentAt] && r[7] < GROVE.sameAccent : r[7] < accent.share)
+    const palette = form === 'conifer' ? scatter.conifer : accentedNow && accent ? accent.colors : scatter.leaf
+    trees.push({ dir, form, radius, height, trunk, yaw: r[8] * Math.PI * 2, color: pick(palette, (r[8] * 7.31) % 1), seed: Math.floor(r[5] * 2 ** 31) })
+    planted.push({ dir, reachDeg })
+    accented.push(accentedNow)
   }
   return trees
 }
 
 /**
- * Tidy blocks: a grid in The Works, a step of 3.3 degrees either way (a gap
- * left in about one cell in five, and none on water or near a landmark), each
- * between half and two and a bit times the height of the unit block; then a
- * few low ones in each other district.
+ * Background buildings: a grid in The Works, a step of 3.3 degrees either way
+ * (a gap left in about one cell in five, and none on water), city blocks of
+ * two or three storeys and slim towers of three or four, square to the grid;
+ * then a few small houses with pitched roofs in each other district, none
+ * touching another. A building near a landmark shrinks until it clears the
+ * landmark's footprint, or the cell stays empty; one under a route loses
+ * storeys until it passes under it.
  */
-export function scatterBlocks(seed: number, districts: District[], places: Place[]): Scattered[] {
+export function scatterBlocks(seed: number, districts: District[], places: Place[]): Building[] {
   const rand = mulberry32(seed)
-  const blocks: Scattered[] = []
-  const centre = district(districts, 'works').center
+  const buildings: Building[] = []
 
-  for (let i = -GRID.reach; i <= GRID.reach; i++) {
-    for (let j = -GRID.reach; j <= GRID.reach; j++) {
-      const lat = centre.lat + i * GRID.step
-      // A step of longitude shrinks towards the poles, so the grid stays square on the ground.
-      const dir = dirOf({ lat, lon: centre.lon + (j * GRID.step) / Math.cos(lat * D2R) })
-      if (rand() < GRID.fill && landValue(dir, districts).v > GRID.minLand && clearOfPlaces(dir, places, BLOCK_CLEAR)) {
-        const h = 0.5 + rand() * 1.6
-        blocks.push({ dir, lift: 0.012 * h, scale: [1, h, 1], color: scatter.blocks[Math.floor(rand() * scatter.blocks.length)] })
-      }
+  for (const dir of gridCells(districts)) {
+    const r = Array.from({ length: 9 }, rand)
+    if (r[0] >= GRID.fill || landValue(dir, districts).v <= GRID.minLand) continue
+    // Beside a landmark the city stays low, so the landmark stands above it; towers rise only further off.
+    const nearest = Math.min(...places.map((p) => angleDeg(dir, dirOf(p.at))))
+    const beside = nearest < CITY.beside
+    const form: BuildingForm = !beside && r[1] < CITY.towers ? 'tower' : 'block'
+    const spec = BUILDING[form]
+    let width = mix(spec.width, r[2])
+    let depth = form === 'tower' ? width : mix(BUILDING.block.depth, r[3])
+    // Near a landmark, the building narrows until it clears the footprint.
+    while (!clearOfPlaces(dir, buildingReach(form, width, depth) * MODEL_DEG, places, BLOCK_CLEAR) && Math.min(width, depth) > BUILDING.smallest) {
+      width = Math.max(BUILDING.smallest, width - 0.02)
+      depth = Math.max(BUILDING.smallest, depth - 0.02)
     }
+    const reachDeg = buildingReach(form, width, depth) * MODEL_DEG
+    if (!clearOfPlaces(dir, reachDeg, places, BLOCK_CLEAR)) continue
+    const room = headroom(dir, reachDeg, districts)
+    let storeys = Math.round(mix([spec.storeys[0], spec.storeys[1] + 0.99], r[4]) - 0.49)
+    if (beside) storeys = Math.min(storeys, CITY.besideStoreys)
+    while (storeys > 1 && buildingHeight(form, storeys) > room) storeys--
+    if (buildingHeight(form, storeys) > room) continue
+    buildings.push({
+      dir,
+      form,
+      width,
+      depth,
+      storeys,
+      height: buildingHeight(form, storeys),
+      yaw: r[5] < 0.5 ? 0 : Math.PI / 2,
+      wall: pick(scatter.walls, r[6]),
+      trim: pick(scatter.trim, r[7]),
+      roof: pick(scatter.trim, r[7]),
+      seed: Math.floor(r[8] * 2 ** 31),
+    })
   }
+
+  const houses: Standing[] = []
   for (const id of ['frenzy', 'hours', 'studio', 'home'] as const) {
     const d = district(districts, id)
-    for (let i = 0; i < OUTLYING_TRIES; i++) {
-      const dir = dirOf({ lat: d.center.lat + (rand() - 0.5) * d.radius * 0.9, lon: d.center.lon + (rand() - 0.5) * d.radius * 0.9 })
-      if (landValue(dir, districts).v > GRID.minLand && clearOfPlaces(dir, places, BLOCK_CLEAR)) {
-        blocks.push({ dir, lift: 0.008, scale: [0.9, 0.66, 0.9], color: scatter.smallBlocks[rand() > 0.5 ? 0 : 1] })
-      }
+    for (let i = 0; i < OUTLYING.tries; i++) {
+      const r = Array.from({ length: 10 }, rand)
+      const dir = dirOf({ lat: d.center.lat + (r[0] - 0.5) * d.radius * 0.9, lon: d.center.lon + (r[1] - 0.5) * d.radius * 0.9 })
+      const spec = BUILDING.house
+      const width = mix(spec.width, r[2])
+      const depth = mix(spec.depth, r[3])
+      const reachDeg = buildingReach('house', width, depth) * MODEL_DEG
+      if (landValue(dir, districts).v <= GRID.minLand || !clearOfPlaces(dir, reachDeg, places, BLOCK_CLEAR)) continue
+      if (!clearOf(dir, reachDeg, houses, OUTLYING.gap)) continue
+      const rise = mix(spec.rise, r[4])
+      const storeys = spec.storeys
+      if (buildingHeight('house', storeys, rise) > headroom(dir, reachDeg, districts)) continue
+      houses.push({ dir, reachDeg })
+      buildings.push({
+        dir,
+        form: 'house',
+        width,
+        depth,
+        storeys,
+        height: buildingHeight('house', storeys, rise),
+        yaw: r[6] * Math.PI * 2,
+        wall: pick(scatter.walls, r[7]),
+        trim: pick(scatter.trim, r[8]),
+        roof: pick(scatter.roofs, r[9]),
+        seed: Math.floor(r[2] * 2 ** 31),
+      })
     }
   }
-  return blocks
+  return buildings
 }
+
+/* ───────────── routes and the paddleboarder ───────────── */
 
 /** The six routes, each from the district it leaves to the one it reaches. */
 export const ROUTE_ARCS: ReadonlyArray<readonly [DistrictId, DistrictId]> = [

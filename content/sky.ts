@@ -57,25 +57,34 @@ export const landmark = {
 } as const
 
 /**
- * The small life on the planet: trees, city blocks, routes and the
- * paddleboarder. Tree canopies are drawn from the pair for the district they
- * stand in, with pink blossom round The Studio and Home. A traveller on a route
- * takes the colour of the district it leaves (`District.color`), so it is not
- * here.
+ * The small life on the planet: trees, background buildings, routes and the
+ * paddleboarder. Everything here is muted, so it sits behind the landmarks.
+ * A traveller on a route takes the colour of the district it leaves
+ * (`District.color`), so it is not here.
  */
 export const scatter = {
-  blossom: '#FFB3D1',
-  leaf: {
-    works: ['#3FAE6A', '#58C27D'],
-    frenzy: ['#3FAE6A', '#7AD08A'],
-    hours: ['#3FAE6A', '#F7B267'],
-    studio: ['#FFB3D1', '#FF8FBF'],
-    home: ['#58C27D', '#FFB3D1'],
-  },
-  /** The tall blocks of The Works. */
-  blocks: ['#FBFAFF', '#C9E8FF', '#FFF1D8', '#DDE3F2', '#B8C8F0'],
-  /** The few low ones in the other districts. */
-  smallBlocks: ['#FFF1D8', '#FBFAFF'],
+  /**
+   * Broad-leaved canopies: greens a shade deeper and cooler than the grass, so
+   * a tree reads against it, from yellow-green to blue-green. Neighbours take
+   * different ones.
+   */
+  leaf: ['#4F9A69', '#5AA46D', '#64AC6F', '#4C9272', '#6DAA66'],
+  /** Conifers: deeper and bluer than the broad-leaved greens. */
+  conifer: ['#3F7D6E', '#477F72', '#3C7368'],
+  /** Blossom, an accent round The Studio and Home: a soft, greyed pink, never candy. */
+  blossom: ['#DFB0BD', '#D6A2B2', '#E4BCC6'],
+  /** A few turning trees in After Hours. */
+  autumn: ['#CF9C62', '#C48C62'],
+  /** Bark: the landmarks' wood taken toward indigo. */
+  trunk: '#85675D',
+  /** Background buildings: pale, greyed walls, quieter than any landmark's. */
+  walls: ['#E4DEE8', '#E9DFD1', '#D3DAE6', '#DCD3CE', '#CBD2E0'],
+  /** Their plinths, parapets and rooftop boxes. */
+  trim: ['#9CA3BC', '#A79EB4', '#8E97AF'],
+  /** The pitched roofs of the small houses outside The Works. */
+  roofs: ['#A97C74', '#8792B2', '#9A8BA6', '#80939F'],
+  /** A window with nobody home: dark glass that stays dark at night. */
+  windowOff: '#9DADCB',
   /** The dashed route lines. */
   route: '#FFFFFF',
   /** A generic paddleboarder: board, body, skin and paddle. */

@@ -1,22 +1,34 @@
 import { describe, it, expect } from 'vitest'
 import { scatter } from '@/content/sky'
 import { districts, places } from '@/content/world'
-import { angleDeg, dirOf } from '@/lib/world/geo'
+import { D2R, angleDeg, dirOf, latLonOf, surfaceFrame } from '@/lib/world/geo'
 import { MODEL_SCALE } from '@/lib/world/camera'
 import { FOOTPRINT, footprintRadius } from '@/lib/world/kit'
 import {
   BLOCK_CLEAR,
   BLOCK_COUNT_MAX,
+  BUILDING,
+  GRID,
+  MODEL_DEG,
   ROUTE_ARCS,
+  ROUTE_HEADROOM,
   SCATTER_SEEDS,
   TREE_CLEAR,
   TREE_COUNT,
+  TREE_FORMS,
+  buildingHeight,
+  gridCells,
+  offCityGrid,
   paddlePath,
+  reachOf,
+  routeCeiling,
   routes,
   scatterBlocks,
   scatterTrees,
+  type Building,
+  type Tree,
 } from '@/lib/world/scatter'
-import { isLand } from '@/lib/world/terrain'
+import { heightAt, isLand, landValue } from '@/lib/world/terrain'
 
 const works = districts[0]
 const home = districts[4]
@@ -41,87 +53,175 @@ describe('clearances', () => {
   })
 })
 
-describe('trees', () => {
-  const trees = scatterTrees(SCATTER_SEEDS.trees, districts, places)
+/** How far a tree or building reaches across the ground, in degrees. */
+const reachDeg = (x: Tree | Building) => reachOf(x) * MODEL_DEG
+/** The points round a thing's edge, every 30 degrees, for checking that all of it is on land. */
+const rim = (x: Tree | Building) => {
+  const { up, east, south } = surfaceFrame(x.dir)
+  const r = reachDeg(x) * D2R
+  return Array.from({ length: 12 }, (_, k) => {
+    const a = (k / 12) * Math.PI * 2
+    return up.clone().multiplyScalar(Math.cos(r)).addScaledVector(east.clone().multiplyScalar(Math.cos(a)).addScaledVector(south, Math.sin(a)), Math.sin(r))
+  })
+}
+/** Where the top of a thing is, as a distance from the planet's centre. */
+const topOf = (x: Tree | Building) => 1 + heightAt(x.dir, districts) + x.height * MODEL_SCALE
 
-  it('are planted the same every visit, on land, clear of the landmarks and the city', () => {
-    expect(trees).toHaveLength(TREE_COUNT)
-    expect(TREE_COUNT).toBe(210)
-    expect(scatterTrees(SCATTER_SEEDS.trees, districts, places)[17].dir.toArray()).toEqual(trees[17].dir.toArray())
-    for (const x of trees) {
-      expect(isLand(x.dir, districts)).toBe(true)
-      expect(angleDeg(x.dir, dirOf(works.center))).toBeGreaterThan(17)
-      for (const p of places) expect(angleDeg(x.dir, dirOf(p.at))).toBeGreaterThan(7.5)
+describe('buildings', () => {
+  const buildings = scatterBlocks(SCATTER_SEEDS.blocks, districts, places)
+  const inWorks = buildings.filter((b) => b.form !== 'house')
+  const houses = buildings.filter((b) => b.form === 'house')
+
+  it('are the same every visit, and differ for another seed', () => {
+    const again = scatterBlocks(SCATTER_SEEDS.blocks, districts, places)
+    expect(again).toEqual(buildings)
+    expect(scatterBlocks(SCATTER_SEEDS.blocks + 1, districts, places)).not.toEqual(buildings)
+  })
+
+  it('stand wholly on land, clear of every landmark footprint, at least 7 degrees from a place', () => {
+    expect(buildings.length).toBeGreaterThan(0)
+    expect(buildings.length).toBeLessThanOrEqual(BLOCK_COUNT_MAX)
+    for (const b of buildings) {
+      for (const edge of [b.dir, ...rim(b)]) expect(isLand(edge, districts)).toBe(true)
+      for (const p of places) {
+        const apart = angleDeg(b.dir, dirOf(p.at))
+        expect(apart).toBeGreaterThanOrEqual(BLOCK_CLEAR)
+        expect(apart).toBeGreaterThanOrEqual(footprintRadius(p.id, places) * MODEL_DEG + reachDeg(b))
+      }
     }
   })
 
-  it('stand well inland, not on the sand', () => {
-    for (const x of trees) expect(x.dir.length()).toBeCloseTo(1)
+  it('fill The Works on a 3.3 degree grid of blocks and towers, square to it', () => {
+    expect(inWorks.length).toBeGreaterThan(20)
+    for (const b of inWorks) {
+      expect(offCityGrid(b.dir, 0, districts)).toBe(false)
+      // On the grid: each block is a whole number of 3.3 degree steps of latitude from the centre.
+      const steps = (latLonOf(b.dir).lat - works.center.lat) / GRID.step
+      expect(Math.abs(steps - Math.round(steps))).toBeLessThan(1e-6)
+      expect([0, Math.PI / 2]).toContain(b.yaw)
+    }
+    expect(new Set(inWorks.map((b) => b.form))).toEqual(new Set(['block', 'tower']))
   })
 
-  it('differ for another seed', () => {
-    const other = scatterTrees(SCATTER_SEEDS.trees + 1, districts, places)
-    expect(other[17].dir.toArray()).not.toEqual(trees[17].dir.toArray())
+  it('are small houses with pitched roofs outside The Works, no two of them overlapping', () => {
+    expect(houses.length).toBeGreaterThan(4)
+    for (const h of houses) {
+      expect(angleDeg(h.dir, dirOf(works.center))).toBeGreaterThan(works.radius)
+      expect(h.storeys).toBeLessThanOrEqual(2)
+    }
+    // Houses go where they please, so no two may come within reach of each other, nor of a city building.
+    for (const a of houses) {
+      for (const b of buildings) {
+        if (a !== b) expect(angleDeg(a.dir, b.dir)).toBeGreaterThan(reachDeg(a) + reachDeg(b))
+      }
+    }
+    // City buildings are square to the grid, one to a cell, and narrower than a cell, so a street always runs between two.
+    expect(new Set(inWorks.map((b) => b.dir.toArray().map((n) => n.toFixed(6)).join())).size).toBe(inWorks.length)
+    for (const b of inWorks) expect((Math.max(b.width, b.depth) + 2 * BUILDING.capOver) * MODEL_DEG).toBeLessThan(GRID.step * 0.85)
   })
 
-  it('give The Studio and Home their blossom', () => {
-    expect(scatter.blossom).toBe('#FFB3D1')
-    expect(trees.some((x) => x.color === '#FFB3D1')).toBe(true)
-  })
-
-  it('are coloured from the palette, with no blossom in the city districts', () => {
-    const all = new Set<string>(Object.values(scatter.leaf).flat())
-    for (const x of trees) expect(all.has(x.color)).toBe(true)
-    const nearest = (x: (typeof trees)[number]) =>
-      districts.reduce((a, b) => (angleDeg(x.dir, dirOf(b.center)) / b.radius < angleDeg(x.dir, dirOf(a.center)) / a.radius ? b : a))
-    for (const x of trees) {
-      if (x.color === scatter.blossom) expect(['studio', 'home']).toContain(nearest(x).id)
+  it('come in two or three sizes and forms, well below the tall landmarks, in the muted palette', () => {
+    const heights = buildings.map((b) => b.height)
+    expect(Math.max(...heights)).toBeGreaterThan(1.3)
+    expect(Math.min(...heights)).toBeLessThan(0.9)
+    const tallest = Math.max(...places.map((p) => p.height))
+    for (const b of buildings) {
+      expect(b.height).toBeLessThan(tallest * 0.8)
+      expect(b.storeys).toBeGreaterThanOrEqual(1)
+      expect(scatter.walls).toContain(b.wall)
+      expect(scatter.trim).toContain(b.trim)
+      expect([...scatter.trim, ...scatter.roofs]).toContain(b.roof)
     }
   })
 
-  it('sit on the ground, a little taller than wide', () => {
-    for (const x of trees) {
-      expect(x.scale[1]).toBeGreaterThan(x.scale[0])
-      expect(x.lift).toBeGreaterThan(0)
-    }
+  it('pass under every route, which may cost a building a storey', () => {
+    for (const b of buildings) expect(topOf(b)).toBeLessThan(routeCeiling(b.dir, reachDeg(b), districts) - ROUTE_HEADROOM + 1e-9)
+    expect(buildingHeight('block', 3)).toBeGreaterThan(buildingHeight('block', 2))
   })
 })
 
-describe('city blocks', () => {
-  const blocks = scatterBlocks(SCATTER_SEEDS.blocks, districts, places)
+describe('trees', () => {
+  const buildings = scatterBlocks(SCATTER_SEEDS.blocks, districts, places)
+  const trees = scatterTrees(SCATTER_SEEDS.trees, districts, places, buildings)
 
-  it('keep off the landmarks and stand on land', () => {
-    expect(blocks.length).toBeGreaterThan(0)
-    expect(blocks.length).toBeLessThanOrEqual(BLOCK_COUNT_MAX)
-    for (const b of blocks) {
-      expect(isLand(b.dir, districts)).toBe(true)
-      for (const p of places) expect(angleDeg(b.dir, dirOf(p.at))).toBeGreaterThan(7)
+  it('are planted the same every visit, and differently for another seed', () => {
+    expect(trees).toHaveLength(TREE_COUNT)
+    expect(scatterTrees(SCATTER_SEEDS.trees, districts, places, buildings)).toEqual(trees)
+    expect(scatterTrees(SCATTER_SEEDS.trees + 1, districts, places, buildings)[17].dir.toArray()).not.toEqual(trees[17].dir.toArray())
+  })
+
+  it('stand wholly on land, clear of every landmark footprint, at least 7.5 degrees from a place', () => {
+    for (const x of trees) {
+      for (const edge of [x.dir, ...rim(x)]) expect(isLand(edge, districts)).toBe(true)
+      for (const p of places) {
+        const apart = angleDeg(x.dir, dirOf(p.at))
+        expect(apart).toBeGreaterThanOrEqual(TREE_CLEAR.place)
+        expect(apart).toBeGreaterThanOrEqual(footprintRadius(p.id, places) * MODEL_DEG + reachDeg(x))
+      }
     }
   })
 
-  it('are the same every visit', () => {
-    const again = scatterBlocks(SCATTER_SEEDS.blocks, districts, places)
-    expect(again.map((b) => b.dir.toArray())).toEqual(blocks.map((b) => b.dir.toArray()))
-  })
-
-  it('fill The Works on a 3.3 degree grid, with a few in the other districts', () => {
-    const inWorks = blocks.filter((b) => angleDeg(b.dir, dirOf(works.center)) < 20)
-    expect(inWorks.length).toBeGreaterThan(20)
-    // On the grid: each block is a whole number of 3.3 degree steps of latitude from the centre.
-    for (const b of inWorks) {
-      const lat = (Math.asin(b.dir.y) * 180) / Math.PI
-      const steps = (lat - works.center.lat) / 3.3
-      expect(Math.abs(steps - Math.round(steps))).toBeLessThan(1e-6)
+  it('keep off the whole city grid, its far corner cells included', () => {
+    const cells = gridCells(districts)
+    const corner = cells[0]
+    // A corner cell is further from the centre than the city's 17 degree circle, so the circle alone would not keep it clear.
+    expect(cells).toHaveLength((2 * GRID.reach + 1) ** 2)
+    expect(angleDeg(corner, dirOf(works.center))).toBeGreaterThan(TREE_CLEAR.city)
+    for (const x of trees) {
+      expect(angleDeg(x.dir, dirOf(works.center))).toBeGreaterThan(TREE_CLEAR.city)
+      for (const c of cells) expect(angleDeg(x.dir, c)).toBeGreaterThan(GRID.step / 2 + reachDeg(x))
     }
-    expect(blocks.length - inWorks.length).toBeGreaterThan(0)
+    // And the check itself: the corner cell is on the grid.
+    expect(offCityGrid(corner, 0, districts)).toBe(false)
   })
 
-  it('are tall in the city and low outside it, in palette colours', () => {
-    const colours = new Set<string>([...scatter.blocks, ...scatter.smallBlocks])
-    for (const b of blocks) expect(colours.has(b.color)).toBe(true)
-    const tall = Math.max(...blocks.map((b) => b.scale[1]))
-    expect(tall).toBeGreaterThan(1.5)
-    for (const b of blocks) expect(b.lift).toBeGreaterThan(0)
+  it('stand clear of every building and inside no other tree', () => {
+    for (const x of trees) {
+      for (const b of buildings) expect(angleDeg(x.dir, b.dir)).toBeGreaterThanOrEqual(reachDeg(x) + reachDeg(b))
+      for (const y of trees) {
+        // Canopies may touch, but each tree's middle is outside the other's canopy.
+        if (x !== y) expect(angleDeg(x.dir, y.dir)).toBeGreaterThan(Math.max(reachDeg(x), reachDeg(y)))
+      }
+    }
+  })
+
+  it('pass under every route', () => {
+    for (const x of trees) expect(topOf(x)).toBeLessThan(routeCeiling(x.dir, reachDeg(x), districts) - ROUTE_HEADROOM + 1e-9)
+  })
+
+  it('grow in groves of the three forms', () => {
+    const forms = new Map<string, number>()
+    for (const x of trees) forms.set(x.form, (forms.get(x.form) ?? 0) + 1)
+    for (const form of ['round', 'tall', 'conifer']) expect(forms.get(form)).toBeGreaterThan(TREE_COUNT * 0.1)
+    // In groves: most trees have a neighbour within a few of their own widths.
+    const near = trees.filter((x) => trees.some((y) => y !== x && angleDeg(x.dir, y.dir) < 3 * (reachDeg(x) + reachDeg(y))))
+    expect(near.length).toBeGreaterThan(TREE_COUNT * 0.7)
+  })
+
+  it('are mostly green, with blossom only round The Studio and Home and autumn only in After Hours', () => {
+    const whose = (x: Tree) => landValue(x.dir, districts).district
+    for (const x of trees) {
+      if (x.form === 'conifer') expect(scatter.conifer).toContain(x.color)
+      else expect([...scatter.leaf, ...scatter.blossom, ...scatter.autumn]).toContain(x.color)
+      if ((scatter.blossom as readonly string[]).includes(x.color)) expect(['studio', 'home']).toContain(whose(x))
+      if ((scatter.autumn as readonly string[]).includes(x.color)) expect(whose(x)).toBe('hours')
+    }
+    const blossom = trees.filter((x) => (scatter.blossom as readonly string[]).includes(x.color))
+    expect(blossom.length).toBeGreaterThan(0)
+    expect(blossom.length).toBeLessThan(trees.length * 0.25)
+    // Neighbours vary: not every tree takes the same green.
+    expect(new Set(trees.map((x) => x.color)).size).toBeGreaterThan(5)
+  })
+
+  it('stand on a short trunk, each within its form', () => {
+    for (const x of trees) {
+      const spec = TREE_FORMS[x.form]
+      expect(x.radius).toBeGreaterThanOrEqual(spec.radius[0])
+      expect(x.radius).toBeLessThanOrEqual(spec.radius[1])
+      expect(x.trunk).toBeGreaterThan(0)
+      expect(x.trunk).toBeLessThan(x.height * 0.4)
+      expect(x.height).toBeGreaterThan(1.5 * x.radius)
+    }
   })
 })
 
