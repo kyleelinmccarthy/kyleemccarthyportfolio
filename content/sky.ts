@@ -1,0 +1,59 @@
+import type { Constellation, LookKey, SkyLook } from './types'
+
+/**
+ * The four skies. Every colour the planet, sea, clouds and stars draw with
+ * comes from here, so a component never carries its own hex value.
+ */
+export const looks: Record<LookKey, SkyLook> = {
+  morning: { top: '#74BEFF', mid: '#C4E6FF', bot: '#FFE4C6', sunCol: '#FFE2A8', sunK: 1, moonK: 0, star: 0, shade: '#A9B9F2', lit: '#FFFAEF', rim: '#FFF1DA', rimK: 0.5, atmo: '#E2F3FF', cloudLit: '#FFFFFF', cloudShade: '#B4C9F5', deep: '#2360D8', sea: '#3A8CF2', shallow: '#74DCEC', glint: '#FFF4D2', sunY: 0.74, glow: 1, city: '#000000' },
+  afternoon: { top: '#3A92FA', mid: '#86C9FF', bot: '#DDF3FF', sunCol: '#FFF4D0', sunK: 1, moonK: 0, star: 0, shade: '#9CB0F4', lit: '#FFFFFF', rim: '#D2ECFF', rimK: 0.5, atmo: '#C4E8FF', cloudLit: '#FFFFFF', cloudShade: '#A6C2F3', deep: '#1D58CF', sea: '#2E82F2', shallow: '#5FD6EE', glint: '#FFFFFF', sunY: 0.8, glow: 1, city: '#000000' },
+  evening: { top: '#7C88EA', mid: '#F4A3BA', bot: '#FFD59C', sunCol: '#FFB06A', sunK: 1.1, moonK: 0, star: 0.25, shade: '#8C7BD0', lit: '#FFDCC0', rim: '#FFC2A0', rimK: 0.75, atmo: '#FFC9BC', cloudLit: '#FFDFC8', cloudShade: '#A183C8', deep: '#3344AE', sea: '#5C6FD8', shallow: '#F0A6C0', glint: '#FFD9A8', sunY: 0.58, glow: 1.5, city: '#3A2A0A' },
+  night: { top: '#04071A', mid: '#0D1340', bot: '#252F78', sunCol: '#000000', sunK: 0, moonK: 1, star: 1, shade: '#39428F', lit: '#97A8F5', rim: '#7F9BFF', rimK: 0.65, atmo: '#5B78FF', cloudLit: '#6272B4', cloudShade: '#151B42', deep: '#0A1C66', sea: '#12308F', shallow: '#2A5CC4', glint: '#BFD0FF', sunY: 0.8, glow: 2.3, city: '#8A6A22' },
+}
+
+/** `from` is the first hour of each band; the small hours wrap round to the last. */
+export const greetings: Array<{ from: number; text: string }> = [
+  { from: 5, text: 'Morning.' },
+  { from: 12, text: 'Afternoon.' },
+  { from: 17, text: 'Evening.' },
+  { from: 22, text: 'Up late? So am I.' },
+]
+
+export const welcome = 'Come have a look around.'
+
+/** Day runs from 06:00 up to, but not including, 19:00. */
+export const dayHours = { from: 6, to: 19 } as const
+
+// The Natural 20 is a hexagon; compute it the way the look test does.
+const D2R = Math.PI / 180
+const hexagon = Array.from({ length: 6 }, (_, k): [number, number] => [
+  Math.cos((90 + 60 * k) * D2R) * 3,
+  Math.sin((90 + 60 * k) * D2R) * 3,
+])
+
+export const constellations: Constellation[] = [
+  {
+    name: 'The Crown',
+    at: { lat: -10, lon: -166 },
+    points: [[-4, -2], [-4, 2], [-2, 0], [0, 3], [2, 0], [4, 2], [4, -2]],
+    lines: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 0]],
+  },
+  {
+    name: 'Jimothy Major',
+    at: { lat: -15, lon: 153 },
+    points: [[-3, 2], [-2, 4], [-1, 2.4], [1, 2.4], [2, 4], [3, 2], [2, -1], [0, -2.5], [-2, -1], [-1, 0.6], [1, 0.6]],
+    lines: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8], [8, 0]],
+  },
+  {
+    name: 'The Natural 20',
+    at: { lat: 10, lon: 66 },
+    points: hexagon,
+    lines: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 0], [0, 2], [2, 4], [4, 0]],
+  },
+  {
+    name: 'The Pencil',
+    at: { lat: -6, lon: -72 },
+    points: [[-4, -1], [3, -1], [4.6, 0], [3, 1], [-4, 1]],
+    lines: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 0], [1, 3]],
+  },
+]

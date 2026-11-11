@@ -83,3 +83,69 @@ export interface Principle {
   title: string
   body: string
 }
+
+/* ── The tiny planet ─────────────────────────────────────────────────────── */
+
+export type DistrictId = 'works' | 'frenzy' | 'hours' | 'studio' | 'home'
+
+/** A point on the planet, in degrees. */
+export interface LatLon {
+  lat: number
+  lon: number
+}
+
+export interface District {
+  id: DistrictId
+  name: string
+  blurb: string
+  color: string
+  center: LatLon
+  /** Angular radius of the district, in degrees. */
+  radius: number
+}
+
+export type ModelKey =
+  | 'generic' | 'lighthouse' | 'towers' | 'signal-mast' | 'big-top' | 'civic' | 'construction'
+  | 'studio' | 'playground' | 'billboard' | 'alley' | 'castle' | 'piggy-bank' | 'tattoo-shop'
+  | 'easel' | 'drafting-table' | 'house' | 'flags' | 'mountain' | 'postbox'
+
+export type CollectionItem = { project: string } | { name: string; summary: string }
+
+export type PlaceContent =
+  | { kind: 'project'; slug: string }
+  | { kind: 'collection'; items: CollectionItem[] }
+  | { kind: 'about' }
+  | { kind: 'principles' }
+  | { kind: 'gallery'; set: 'art' | 'tattoo' }
+  | { kind: 'interests' }
+  | { kind: 'contact' }
+
+export interface Place {
+  id: string
+  district: DistrictId
+  name: string
+  descriptor: string
+  at: LatLon
+  model: ModelKey
+  height: number
+  content: PlaceContent
+  weather?: 'rain'
+  poster?: string
+}
+
+export type Band = 'morning' | 'afternoon' | 'evening' | 'late'
+export type Theme = 'day' | 'night'
+export type LookKey = 'morning' | 'afternoon' | 'evening' | 'night'
+
+export interface SkyLook {
+  top: string; mid: string; bot: string; sunCol: string; shade: string; lit: string; rim: string; atmo: string
+  cloudLit: string; cloudShade: string; deep: string; sea: string; shallow: string; glint: string; city: string
+  sunK: number; moonK: number; star: number; rimK: number; sunY: number; glow: number
+}
+
+export interface Constellation {
+  name: string
+  at: LatLon
+  points: Array<[number, number]>
+  lines: Array<[number, number]>
+}
