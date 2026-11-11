@@ -7,6 +7,7 @@ import { routes } from '@/lib/world/scatter'
 import { groundOf } from '@/lib/world/terrain'
 import { dirOf } from '@/lib/world/geo'
 import { TRAVEL, arcApex, restFraction, travellerFraction } from '@/lib/world/travellers'
+import { VIEW_FADE, placeView, viewClearance, viewFade } from '@/lib/world/starfield'
 
 describe('the route travellers', () => {
   const arcs = routes(districts)
@@ -68,6 +69,31 @@ describe('the route travellers', () => {
         if (Math.abs(f - apex) < Math.abs(rest - apex) - 1e-9) expect(standsBefore(arc.at(f)).length, `${arc.from}–${arc.to} at ${f}`).toBeGreaterThan(0)
       }
     }
+  })
+
+  it('fade their routes’ dashes out where they would cross a place’s view of its landmark or crowd its camera (item 10)', () => {
+    for (const place of places) {
+      const view = placeView(place, districts)
+      for (const arc of arcs) {
+        for (let k = 0; k <= 200; k++) {
+          const p = arc.at(k / 200)
+          const alpha = viewFade(p, view)
+          expect(alpha).toBeGreaterThanOrEqual(0)
+          expect(alpha).toBeLessThanOrEqual(1)
+          // Anything in the view, or in the berth round the camera, is gone; anything well clear is as it was.
+          if (viewClearance(p, view) === 0) expect(alpha, `${place.id} ${arc.from}–${arc.to} at ${k}`).toBe(0)
+          if (viewClearance(p, view) >= VIEW_FADE) expect(alpha).toBe(1)
+        }
+      }
+    }
+    // Away from a place, nothing fades.
+    expect(viewFade(arcs[0].at(0.5), null)).toBe(1)
+  })
+
+  it('found the streaks over Home: dashes of a route ran through its view before', () => {
+    const view = placeView(places.find((p) => p.id === 'home')!, districts)
+    const through = arcs.some((arc) => Array.from({ length: 201 }, (_, k) => arc.at(k / 200)).some((p) => viewClearance(p, view) === 0))
+    expect(through).toBe(true)
   })
 
   it('did, where a stopped clock used to leave them: one stood in the way of Home', () => {

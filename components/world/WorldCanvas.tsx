@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { Canvas, useFrame } from '@react-three/fiber'
@@ -11,6 +11,7 @@ import { useTheme } from '@/components/hud/ThemeProvider'
 import { CAMERA_FOV } from '@/lib/world/camera'
 import { DOWNGRADE_SAMPLES, hookedRenderScale, postProcessing, shouldDowngrade, testHooksOn, type Quality } from '@/lib/world/quality'
 import { districtFromSearch, placeHref, placeIdFromPath } from '@/lib/world/route'
+import { placeView } from '@/lib/world/starfield'
 import { Ambient } from './Ambient'
 import { CameraRig, type RigReport } from './CameraRig'
 import { Clouds } from './Clouds'
@@ -110,6 +111,11 @@ export function WorldCanvas({ districts, places, quality: initialQuality, reduce
   const placeId = placeIdFromPath(usePathname())
   const search = useSearchParams()
   const district = placeId === null ? districtFromSearch(search.toString()) : null
+  // At a place, what its visitor sees the landmark across: the low clouds, the routes and their travellers keep out of it.
+  const focusedView = useMemo(() => {
+    const place = placeId === null ? undefined : places.find((p) => p.id === placeId)
+    return place ? placeView(place, districts) : null
+  }, [placeId, places, districts])
   const [quality, setQuality] = useState(initialQuality)
   const effects = postProcessing(initialQuality, quality)
   // A test hook, read once, and only in an e2e build: the e2e tests set `window.__worldRenderScale` to draw fewer pixels in
@@ -202,10 +208,10 @@ export function WorldCanvas({ districts, places, quality: initialQuality, reduce
           <Lights />
           <SkyDome night={look === 'night'} reducedMotion={reducedMotion} />
           <NightSky quality={quality} />
-          <Clouds quality={quality} />
+          <Clouds quality={quality} view={focusedView} />
           <Planet districts={districts} quality={quality} />
           <Scatter districts={districts} places={places} quality={quality} />
-          <Ambient districts={districts} places={places} quality={quality} still={reducedMotion} />
+          <Ambient districts={districts} places={places} quality={quality} still={reducedMotion} view={focusedView} />
           <Places places={places} districts={districts} onVisit={visit} />
           {effects === 'none' ? null : <Effects bloom={effects === 'bloom'} />}
         </Canvas>

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import {
   BoxGeometry,
+  BufferAttribute,
   BufferGeometry,
   CylinderGeometry,
   Group,
@@ -18,6 +19,7 @@ import {
 import { scatter } from '@/content/sky'
 import type { District, Place } from '@/content/types'
 import { MODEL_SCALE } from '@/lib/world/camera'
+import { viewFade, type PlaceView } from '@/lib/world/starfield'
 import type { Quality } from '@/lib/world/quality'
 import { paddlePath, routes } from '@/lib/world/scatter'
 import { restFraction, travellerFraction } from '@/lib/world/travellers'
@@ -36,16 +38,22 @@ const TRAVELLER = { radius: 0.013, outline: 0.005, segments: [10, 8] as const }
  * (coloured by the district it leaves) moving along it on the shared clock
  * (`travellerFraction`). Travellers are left out at low quality; under reduced
  * motion (`still`) each rests high on its arc, where it stands in no place's
- * view of its landmark (`restFraction`).
+ * view of its landmark (`restFraction`). At a place (`view`), a route's dashes
+ * and a traveller fade out where they would cross the view of the landmark or
+ * crowd the camera (`viewFade`): close to a place camera, a few dashes showed
+ * as long white streaks across the landmark.
  */
-function Routes({ districts, places, quality, still }: { districts: District[]; places: Place[]; quality: Quality; still: boolean }) {
+function Routes({ districts, places, quality, still, view }: { districts: District[]; places: Place[]; quality: Quality; still: boolean; view: PlaceView | null }) {
   const arcs = useMemo(() => routes(districts), [districts])
   const rests = useMemo(() => arcs.map((arc) => restFraction(arc, places, districts)), [arcs, places, districts])
   const lines = useMemo(() => {
-    const material = new LineDashedMaterial({ color: scatter.route, dashSize: DASH.size, gapSize: DASH.gap, transparent: true, opacity: DASH.opacity })
-    const geometries = arcs.map((arc) =>
-      new BufferGeometry().setFromPoints(Array.from({ length: ROUTE_POINTS }, (_, k) => arc.at(k / (ROUTE_POINTS - 1)))),
-    )
+    const material = new LineDashedMaterial({ color: scatter.route, dashSize: DASH.size, gapSize: DASH.gap, transparent: true, opacity: DASH.opacity, vertexColors: true })
+    const geometries = arcs.map((arc) => {
+      const g = new BufferGeometry().setFromPoints(Array.from({ length: ROUTE_POINTS }, (_, k) => arc.at(k / (ROUTE_POINTS - 1))))
+      // White with an alpha per point, for fading the route out of a place's view.
+      g.setAttribute('color', new BufferAttribute(new Float32Array(ROUTE_POINTS * 4).fill(1), 4))
+      return g
+    })
     const objects = geometries.map((g) => {
       const line = new Line(g, material)
       line.computeLineDistances()
@@ -60,6 +68,16 @@ function Routes({ districts, places, quality, still }: { districts: District[]; 
     },
     [lines],
   )
+  // Each point's alpha: faded where it would cross the view of the place the visitor is at.
+  useEffect(() => {
+    const p = new Vector3()
+    for (const g of lines.geometries) {
+      const position = g.getAttribute('position')
+      const color = g.getAttribute('color') as BufferAttribute
+      for (let k = 0; k < position.count; k++) color.setW(k, viewFade(p.fromBufferAttribute(position, k), view))
+      color.needsUpdate = true
+    }
+  }, [lines, view])
 
   const ball = useMemo(() => new SphereGeometry(TRAVELLER.radius, ...TRAVELLER.segments), [])
   useEffect(() => () => ball.dispose(), [ball])
@@ -70,10 +88,18 @@ function Routes({ districts, places, quality, still }: { districts: District[]; 
   useFrame(() => {
     if (quality === 'low') return
     const t = lookUniforms.time.value
-    const key = `${t}|${still}|${rests}`
+    const key = `${t}|${still}|${rests}|${view?.ground.x}`
     if (key === movedFor.current) return
     movedFor.current = key
-    arcs.forEach((arc, i) => travellers.current[i]?.position.copy(arc.at(travellerFraction(t, i, still, rests[i]))))
+    arcs.forEach((arc, i) => {
+      const mesh = travellers.current[i]
+      if (!mesh) return
+      mesh.position.copy(arc.at(travellerFraction(t, i, still, rests[i])))
+      // Shrunk away while it passes through the view of the place the visitor is at.
+      const fade = viewFade(mesh.position, view)
+      mesh.scale.setScalar(fade)
+      mesh.visible = fade > 0.01
+    })
   })
 
   const shell = 1 + TRAVELLER.outline / TRAVELLER.radius
@@ -199,11 +225,23 @@ function Paddleboarder({ home }: { home: District }) {
  * The small life between the islands: six dashed routes with a traveller on
  * each, and a paddleboarder circling Home's coast.
  */
-export function Ambient({ districts, places, quality, still }: { districts: District[]; places: Place[]; quality: Quality; still: boolean }) {
+export function Ambient({
+  districts,
+  places,
+  quality,
+  still,
+  view = null,
+}: {
+  districts: District[]
+  places: Place[]
+  quality: Quality
+  still: boolean
+  view?: PlaceView | null
+}) {
   const home = districts.find((d) => d.id === 'home')
   return (
     <>
-      <Routes districts={districts} places={places} quality={quality} still={still} />
+      <Routes districts={districts} places={places} quality={quality} still={still} view={view} />
       {home ? <Paddleboarder home={home} /> : null}
     </>
   )
