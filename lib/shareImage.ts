@@ -1,17 +1,17 @@
 import { site } from '@/content/site'
 import { looks } from '@/content/sky'
+import { textColors } from '@/lib/tokens'
 
 /**
  * Colours for the images drawn with `next/og` (the share image and the tab
  * icon). ImageResponse cannot read CSS variables, so they come from here: the
- * afternoon sky from content/sky.ts, and the day theme's ink from one constant
- * that matches `--ink` in app/globals.css.
+ * afternoon sky from content/sky.ts, and the day theme's ink from lib/tokens.ts.
  */
 export const shareColors = {
   skyTop: looks.afternoon.top,
   skyMid: looks.afternoon.mid,
   skyBottom: looks.afternoon.bot,
-  ink: '#16193A',
+  ink: textColors.day.ink,
 } as const
 
 /** The afternoon sky, top to horizon, as a CSS gradient. */
