@@ -1,7 +1,7 @@
 'use client'
 
 import { landmark } from '@/content/sky'
-import { Block, Blob, Door, Extruded, Lit, Roof, Sway, Turned, Window, blend, roundedRectOutline, starOutline, type Vec3 } from './kit'
+import { Block, Blob, Door, Extruded, FOOTPRINT, Lit, Roof, Sway, Turned, Window, blend, roundedRectOutline, starOutline, type Vec3 } from './kit'
 import type { ModelProps } from './registry'
 
 /**
@@ -20,7 +20,7 @@ const BAND = { height: 0.05, reach: 0.025 }
 const PILASTER = 0.07
 const DOOR = { width: 0.24, height: 0.34 }
 const WINDOW = { ground: [0.15, 0.2] as [number, number], upper: [0.15, 0.22] as [number, number], apart: 0.32 }
-const CHIMNEY = { size: 0.13, x: 0.27, z: -0.15, above: 0.09, from: 0.35 }
+const CHIMNEY = { size: 0.13, x: 0.27, z: -0.15, above: 0.09, from: 0.35, cap: 0.035 }
 /** The hanging sign's bracket, out from the right-hand corner, and the lamp left of the door. */
 const SIGN = { x: 0.44, reach: 0.17, board: [0.15, 0.11] as [number, number] }
 const LAMP_X = -0.19
@@ -66,7 +66,8 @@ export function GenericModel({ place, district }: ModelProps) {
   // The middle of each storey's windows, a little above half way up it.
   const windowY = (k: number) => BASE.height + storey * k + storey * 0.55
   const chimneyFoot = eaves + rise * CHIMNEY.from
-  const chimneyTop = eaves + rise + CHIMNEY.above
+  // Clear of the ridge, but its cap never past the footprint's height (2.6) at the tallest places.
+  const chimneyTop = Math.min(eaves + rise + CHIMNEY.above, FOOTPRINT.height - CHIMNEY.cap / 2 - 0.01)
   // The sign's bracket sits just under the first trim band.
   const signY = BASE.height + storey - BAND.height - 0.035
 
@@ -137,7 +138,7 @@ export function GenericModel({ place, district }: ModelProps) {
         bevel={0.02}
       />
       <Block
-        size={[CHIMNEY.size + 0.04, 0.035, CHIMNEY.size + 0.04]}
+        size={[CHIMNEY.size + 0.04, CHIMNEY.cap, CHIMNEY.size + 0.04]}
         at={[CHIMNEY.x, chimneyTop, CHIMNEY.z]}
         color={colour.trim}
         bevel={0.012}

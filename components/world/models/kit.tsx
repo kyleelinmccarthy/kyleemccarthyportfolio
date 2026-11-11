@@ -36,8 +36,9 @@ import {
   outlineScale,
   paneCoords,
   peakMesh,
-  roofCourses,
-  roofMesh,
+  blobAxes,
+  cleanPlate,
+  roofParts,
   roundSides,
   shadowDisc,
   spinAngle,
@@ -81,10 +82,15 @@ export type { Point2, RoofStyle, Vec3 } from '@/lib/world/kit'
 /** A window pane's or lamp's small bevel. */
 const LIT_BEVEL = 0.012
 
-/** Marks a kit mesh that never changes once mounted, so `Batched` may merge it. */
-const BATCH = { batch: true } as const
-/** Marks a moving group (`Bob`, `Spin`, `Sway`): `Batched` leaves it and all inside it alone. */
-const MOVING = { moving: true } as const
+/**
+ * Marks a kit mesh that `Batched` may merge. react-three-fiber assigns
+ * `userData` by reference, so every kit mesh shares this one object: it is
+ * frozen, and nothing may ever be written to it (per-mesh state lives in
+ * `liftedFrom` below, keyed by the mesh).
+ */
+const BATCH = Object.freeze({ batch: true })
+/** Marks a moving group (`Bob`, `Spin`, `Sway`): `Batched` leaves it and all inside it alone. Shared and frozen, as `BATCH`. */
+const MOVING = Object.freeze({ moving: true })
 
 /* ───────────── shared geometry ───────────── */
 
@@ -218,57 +224,52 @@ export function Roof({
   rot,
   outline = true,
 }: Solid & { size: Vec3; style?: RoofStyle; overhang?: number; fascia?: number; bevel?: number; courses?: number; ridge?: boolean }) {
-  const geometry = useShared(geometryKey('roof', style, size, overhang, fascia, bevel), () => fromMeshData(roofMesh(style, size, overhang, fascia, bevel)))
-  const rows = courses ?? defaultCourses(style, size, overhang)
-  const tiles = roofCourses(style, size, overhang, fascia, rows)
-  const [width, height] = size
+  const parts = roofParts(style, size, overhang, fascia, bevel, courses, ridge)
+  const geometry = useShared(geometryKey('roof', style, size, overhang, fascia, bevel), () => fromMeshData(parts.body))
+  useRebatch(`roof|${at}|${rot}`)
   return (
     <group position={at} rotation={rot}>
       <Inked geometry={geometry} color={color} outline={outline} />
-      {tiles.map((tile, i) => (
+      {parts.tiles.map((tile, i) => (
         <Block key={i} size={tile.size} at={tile.at} rot={tile.rot} color={color} bevel={0.01} outline={outline} />
       ))}
-      {style === 'gable' && ridge && (
-        <Block
-          size={[width + 2 * overhang + 0.03, RIDGE, RIDGE]}
-          at={[0, height - RIDGE * 0.35, 0]}
-          rot={[Math.PI / 4, 0, 0]}
-          color={color}
-          bevel={0.012}
-          outline={outline}
-        />
-      )}
+      {parts.cap && <Block size={parts.cap.size} at={parts.cap.at} rot={parts.cap.rot} color={color} bevel={0.012} outline={outline} />}
     </group>
   )
 }
 
-/** The ridge cap's thickness. */
-const RIDGE = 0.05
-/** About one tile course to this much slope. */
-const COURSE_LENGTH = 0.11
-
-/** Courses for a roof whose caller did not say: one per `COURSE_LENGTH` of slope, at least three. */
-function defaultCourses(style: RoofStyle, [, height, depth]: Vec3, overhang: number): number {
-  if (style === 'hip') return 0
-  const run = style === 'gable' ? depth / 2 + overhang : depth + 2 * overhang
-  return Math.max(3, Math.round(Math.hypot(run, height) / COURSE_LENGTH))
+/** A geometry with nothing in it but the attributes a kit mesh has: what a part with no solid draws. */
+function emptyGeometry(): BufferGeometry {
+  return fromMeshData({ positions: new Float32Array(0), normals: new Float32Array(0), bevel: new Float32Array(0) })
 }
 
-/** An extrusion of `shape`, `depth` deep and centred on z = 0, its edges rounded by `bevel`, grown by `grow` all round. */
-function extrude(shape: Point2[], depth: number, bevel: number, grow: number): BufferGeometry {
-  const b = Math.min(bevel, depth * 0.45)
-  const core = Math.max(depth - 2 * b, 1e-4)
-  const geometry = new ExtrudeGeometry(new Shape(shape.map(([x, y]) => new Vector2(x, y))), {
-    depth: core,
-    bevelEnabled: true,
-    bevelThickness: b + grow,
-    bevelSize: b,
-    bevelOffset: -b + grow,
-    bevelSegments: 2,
-    curveSegments: 1,
-  })
-  geometry.translate(0, 0, -core / 2)
-  return markBevel(geometry, capOrWall)
+/**
+ * An extrusion of `shape`, `depth` deep and centred on z = 0, its edges
+ * rounded by `bevel`, grown by `grow` all round (for its outline). The inputs
+ * are made usable first (`cleanPlate`); a shape with no area or no depth, or
+ * one three cannot extrude, gives an empty geometry rather than throwing.
+ */
+export function extrudedGeometry(shape: Point2[], depth: number, bevel: number, grow: number): BufferGeometry {
+  const plate = cleanPlate(shape, depth, bevel)
+  if (!plate) return emptyGeometry()
+  const b = plate.bevel
+  const core = Math.max(plate.depth - 2 * b, 1e-4)
+  const out = Math.max(0, Number.isFinite(grow) ? grow : 0)
+  try {
+    const geometry = new ExtrudeGeometry(new Shape(plate.shape.map(([x, y]) => new Vector2(x, y))), {
+      depth: core,
+      bevelEnabled: true,
+      bevelThickness: b + out,
+      bevelSize: b,
+      bevelOffset: -b + out,
+      bevelSegments: 2,
+      curveSegments: 1,
+    })
+    geometry.translate(0, 0, -core / 2)
+    return markBevel(geometry, capOrWall)
+  } catch {
+    return emptyGeometry()
+  }
 }
 
 /**
@@ -287,8 +288,8 @@ export function Extruded({
   outline = true,
 }: Solid & { shape: Point2[]; depth: number; bevel?: number }) {
   const key = geometryKey('extruded', shape.flat(), depth, bevel)
-  const body = useShared(key, () => extrude(shape, depth, bevel, 0))
-  const shell = useShared(`${key}|shell`, () => extrude(shape, depth, bevel, OUTLINE.part))
+  const body = useShared(key, () => extrudedGeometry(shape, depth, bevel, 0))
+  const shell = useShared(`${key}|shell`, () => extrudedGeometry(shape, depth, bevel, OUTLINE.part))
   useRebatch(`${body.id}|${color}|${at}|${rot}|${outline}`)
   return (
     <group position={at} rotation={rot}>
@@ -311,15 +312,16 @@ function sphere(across: number): BufferGeometry {
  * same width on every axis.
  */
 export function Blob({ radius, squash = [1, 1, 1], color, at, rot, outline = true }: Solid & { radius: number; squash?: Vec3 }) {
-  const axes = squash.map((s) => radius * s) as Vec3
-  const across = roundSides(Math.max(...axes))
+  // A ball with no size on some axis draws nothing: its shading would have no normals to work from.
+  const axes = blobAxes(radius, squash)
+  const across = roundSides(axes ? Math.max(...axes.body) : 0)
   const geometry = useShared(geometryKey('blob', across), () => sphere(across))
-  const shell = axes.map((a) => a * outlineScale(a, OUTLINE.part)) as Vec3
-  useRebatch(`${geometry.id}|${color}|${axes}|${at}|${rot}|${outline}`)
+  useRebatch(`${geometry.id}|${color}|${axes?.body}|${at}|${rot}|${outline}`)
+  if (!axes) return null
   return (
     <group position={at} rotation={rot}>
-      <mesh geometry={geometry} material={celMaterial({ color }, 'kit')} scale={axes} userData={BATCH} dispose={null} />
-      {outline && <mesh geometry={geometry} material={outlineMaterial} scale={shell} userData={BATCH} dispose={null} />}
+      <mesh geometry={geometry} material={celMaterial({ color }, 'kit')} scale={axes.body} userData={BATCH} dispose={null} />
+      {outline && <mesh geometry={geometry} material={outlineMaterial} scale={axes.shell} userData={BATCH} dispose={null} />}
     </group>
   )
 }
@@ -424,6 +426,7 @@ export function Window({
   bars = true,
   sill = true,
 }: Placed & { size: [number, number]; frame?: string; glass?: string; bars?: boolean; sill?: boolean }) {
+  useRebatch(`window|${at}|${rot}`)
   const { border, frameDepth, pane, bar } = WINDOW
   const front = frameDepth - 0.01
   return (
@@ -464,6 +467,7 @@ export function Door({
   knob = landmark.gold,
   step = landmark.stone,
 }: Placed & { size: [number, number]; color: string; frame?: string; knob?: string; step?: string }) {
+  useRebatch(`door|${at}|${rot}`)
   const { border, frameDepth, slab } = DOOR
   const face = frameDepth - 0.012 + slab / 2
   const panel: Vec3 = [w * 0.62, h * 0.3, 0.012]
@@ -497,7 +501,8 @@ const MAX_ANISOTROPY = 8
  * arrives, or if it never does, a neutral plate stands in; nothing else waits
  * for it.
  */
-export function Picture({ src, size: [w, h], at, rot, lit = false }: Placed & { src: string; size: [number, number]; lit?: boolean }) {
+export function Picture({ src, size, at, rot, lit = false }: Placed & { src: string; size: [number, number]; lit?: boolean }) {
+  const [w, h] = size.map((n) => (Number.isFinite(n) ? Math.max(0, n) : 0))
   const gl = useThree((state) => state.gl)
   const [texture, setTexture] = useState<Texture | null>(null)
   useEffect(() => {
@@ -552,6 +557,8 @@ interface Moving {
 /** Floats its children up and down by `amount`. */
 export function Bob({ children, at, amount = 0.05, speed = 1.6, phase = 0 }: Moving & { amount?: number; phase?: number }) {
   const ref = useRef<Group>(null)
+  // Moving the pivot moves what is inside: the batch takes its parts' new heights.
+  useRebatch(`motion|${at}`)
   useFrame(() => {
     if (ref.current) ref.current.position.y = wave(lookUniforms.time.value, amount, speed, phase)
   })
@@ -565,6 +572,8 @@ export function Bob({ children, at, amount = 0.05, speed = 1.6, phase = 0 }: Mov
 /** Turns its children steadily about their upright axis. */
 export function Spin({ children, at, speed = 0.8 }: Moving) {
   const ref = useRef<Group>(null)
+  // Moving the pivot moves what is inside: the batch takes its parts' new heights.
+  useRebatch(`motion|${at}`)
   useFrame(() => {
     if (ref.current) ref.current.rotation.y = spinAngle(lookUniforms.time.value, speed)
   })
@@ -585,6 +594,8 @@ export function Sway({
   axis = 'z',
 }: Moving & { amount?: number; phase?: number; axis?: 'x' | 'y' | 'z' }) {
   const ref = useRef<Group>(null)
+  // Moving the pivot moves what is inside: the batch takes its parts' new heights.
+  useRebatch(`motion|${at}`)
   useFrame(() => {
     if (ref.current) ref.current.rotation[axis] = wave(lookUniforms.time.value, amount, speed, phase)
   })
@@ -597,39 +608,57 @@ export function Sway({
 
 /* ───────────── the footprint check ───────────── */
 
+/** What was last reported for each landmark, so a check that finds nothing new says nothing. */
+const reported = new Map<string, string>()
+
 /**
- * Holds a landmark and, in development only, checks it once it has mounted:
- * it warns if any of it leaves its footprint (`radius` round, the place's
- * allowed radius, and 2.6 tall), and logs how many triangles it draws, warning
- * above the budget (`TRIANGLE_BUDGET`). Production skips both.
+ * The development check of a landmark (`root`, in its own model units): warns
+ * if any of it leaves its footprint (`radius` round, the place's allowed
+ * radius, and 2.6 tall), and logs how many triangles it draws, warning above
+ * the budget (`TRIANGLE_BUDGET`). It speaks only when the result differs from
+ * what it last said for `name`, so a landmark is reported once per change,
+ * however often the check runs. `Batched` runs it after every merge in
+ * development; production never does.
  */
-export function Footprint({ name, radius = FOOTPRINT.radius, children }: { name: string; radius?: number; children: ReactNode }) {
-  const ref = useRef<Group>(null)
-  useEffect(() => {
-    if (process.env.NODE_ENV === 'production' || !ref.current) return
-    const root = ref.current
-    root.updateWorldMatrix(true, true)
-    const toLocal = root.matrixWorld.clone().invert()
-    const v = new Vector3()
-    let outside: Vector3 | null = null
-    root.traverse((object) => {
-      const mesh = object as Mesh
-      if (outside || !mesh.isMesh) return
-      const position = mesh.geometry.getAttribute('position')
-      for (let i = 0; i < position.count && !outside; i++) {
-        v.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld).applyMatrix4(toLocal)
-        if (!withinFootprint(v, radius)) outside = v.clone()
-      }
-    })
-    if (outside) console.warn(`The ${name} landmark leaves its footprint (${radius.toFixed(2)} round) at`, (outside as Vector3).toArray())
-    const triangles = Math.round(triangleCount(root))
-    if (triangles > TRIANGLE_BUDGET) console.warn(`The ${name} landmark draws ${triangles} triangles, over the budget of ${TRIANGLE_BUDGET}`)
-    else console.info(`The ${name} landmark draws ${triangles} triangles (budget ${TRIANGLE_BUDGET})`)
-  }, [name, radius])
-  return <group ref={ref}>{children}</group>
+export function checkFootprint(root: Object3D, name: string, radius: number = FOOTPRINT.radius): void {
+  root.updateWorldMatrix(true, true)
+  const toLocal = root.matrixWorld.clone().invert()
+  const v = new Vector3()
+  let outside: Vector3 | null = null
+  root.traverse((object) => {
+    const mesh = object as Mesh
+    if (outside || !mesh.isMesh) return
+    const position = mesh.geometry.getAttribute('position')
+    for (let i = 0; i < position.count && !outside; i++) {
+      v.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld).applyMatrix4(toLocal)
+      if (!withinFootprint(v, radius)) outside = v.clone()
+    }
+  })
+  const triangles = Math.round(triangleCount(root))
+  const where = outside ? (outside as Vector3).toArray().map((n) => n.toFixed(2)) : null
+  const summary = `${triangles}|${where}|${radius}`
+  if (reported.get(name) === summary) return
+  reported.set(name, summary)
+  if (where) console.warn(`The ${name} landmark leaves its footprint (${radius.toFixed(2)} round) at`, where)
+  if (triangles > TRIANGLE_BUDGET) console.warn(`The ${name} landmark draws ${triangles} triangles, over the budget of ${TRIANGLE_BUDGET}`)
+  else console.info(`The ${name} landmark draws ${triangles} triangles (budget ${TRIANGLE_BUDGET})`)
 }
 
 /* ───────────── batching ───────────── */
+
+/**
+ * For a moving part whose geometry `batchStatic` has replaced with a copy
+ * carrying heights: the copy, and the geometry it was made from. Kept here,
+ * never on the mesh's `userData`, which react-three-fiber shares between
+ * every kit mesh.
+ */
+const liftedFrom = new WeakMap<Mesh, { original: BufferGeometry; copy: BufferGeometry }>()
+
+/** The geometry a part was given: the original behind a lifted copy, or what it has now if it was given another since. */
+function ownGeometry(mesh: Mesh): BufferGeometry {
+  const lifted = liftedFrom.get(mesh)
+  return lifted && mesh.geometry === lifted.copy ? lifted.original : mesh.geometry
+}
 
 /** A copy of `geometry` with only what the kit's materials read, carried by `matrix`. */
 function baked(geometry: BufferGeometry, matrix: Matrix4): BufferGeometry {
@@ -685,9 +714,10 @@ export function batchStatic(root: Object3D): { meshes: Mesh[]; undo(): void } {
     object.traverse((child) => {
       const mesh = child as Mesh
       if (!mesh.isMesh || !mesh.userData.batch) return
-      const copy = withHeights(mesh.geometry, new Matrix4().multiplyMatrices(toRoot, mesh.matrixWorld))
-      lifted.push({ mesh, original: mesh.geometry, copy })
-      mesh.userData.liftedFrom = mesh.geometry
+      const original = ownGeometry(mesh)
+      const copy = withHeights(original, new Matrix4().multiplyMatrices(toRoot, mesh.matrixWorld))
+      lifted.push({ mesh, original, copy })
+      liftedFrom.set(mesh, { original, copy })
       mesh.geometry = copy
     })
   const visit = (object: Object3D) => {
@@ -729,7 +759,7 @@ export function batchStatic(root: Object3D): { meshes: Mesh[]; undo(): void } {
       for (const { mesh, original, copy } of lifted) {
         // If the part has been given a new geometry since, that one stays.
         if (mesh.geometry === copy) mesh.geometry = original
-        delete mesh.userData.liftedFrom
+        if (liftedFrom.get(mesh)?.copy === copy) liftedFrom.delete(mesh)
         copy.dispose()
       }
     },
@@ -741,25 +771,32 @@ const matrixKey = (m: Matrix4) => m.elements.map((e) => Math.round(e * 1e5)).joi
 
 /**
  * What a batch was made from: every kit part under `root` (not the merged
- * copies), its geometry and material, and where it stands in the landmark.
- * Parts inside a moving group are counted by identity only, since they move.
+ * copies), the geometry it was given and its material, and where it stands in
+ * the landmark. For a part inside a moving group, where it stands is its place
+ * with the motion itself taken out (the moving group's own turn or bob), so
+ * moving its pivot counts as a change but the motion does not.
  */
 export function batchSignature(root: Object3D): string {
   root.updateWorldMatrix(true, true)
   const toRoot = root.matrixWorld.clone().invert()
   const parts: string[] = []
-  const visit = (object: Object3D, moving: boolean) => {
-    const inMotion = moving || Boolean(object.userData.moving)
+  const visit = (object: Object3D, motion: Object3D | null) => {
+    const inMotion = motion ?? (object.userData.moving ? object : null)
     const mesh = object as Mesh
     if (mesh.isMesh && mesh.userData.batch && !mesh.userData.batched) {
-      const geometry = (mesh.userData.liftedFrom as BufferGeometry | undefined) ?? mesh.geometry
       const material = Array.isArray(mesh.material) ? mesh.material.map((m) => m.id).join('+') : mesh.material.id
-      const where = inMotion ? 'moving' : matrixKey(new Matrix4().multiplyMatrices(toRoot, mesh.matrixWorld))
-      parts.push(`${mesh.id}:${geometry.id}:${material}:${where}`)
+      const place = new Matrix4().multiplyMatrices(toRoot, mesh.matrixWorld)
+      if (inMotion) {
+        // Where the part is within its moving group, carried to where that group's pivot stands.
+        const within = new Matrix4().multiplyMatrices(inMotion.matrixWorld.clone().invert(), mesh.matrixWorld)
+        const pivot = inMotion.parent ? inMotion.parent.matrixWorld : new Matrix4()
+        place.multiplyMatrices(toRoot, pivot).multiply(within)
+      }
+      parts.push(`${mesh.id}:${ownGeometry(mesh).id}:${material}:${matrixKey(place)}`)
     }
     for (const child of object.children) if (!child.userData.batched) visit(child, inMotion)
   }
-  visit(root, false)
+  visit(root, null)
   return parts.join(';')
 }
 
@@ -775,7 +812,10 @@ export class Batcher {
   private queued = false
   private live = true
 
-  constructor(private readonly root: Object3D) {}
+  constructor(
+    private readonly root: Object3D,
+    private readonly onMerge?: (root: Object3D) => void,
+  ) {}
 
   invalidate(): void {
     if (this.queued || !this.live) return
@@ -793,6 +833,7 @@ export class Batcher {
     this.batch?.undo()
     this.batch = batchStatic(this.root)
     this.signature = signature
+    this.onMerge?.(this.root)
   }
 
   dispose(): void {
@@ -821,23 +862,27 @@ function useRebatch(key: string): void {
 /**
  * Holds a landmark and keeps its still parts batched (`Batcher`), following
  * them as they are added, changed or removed (so editing a landmark under
- * Fast Refresh shows the edit, not a stale copy). Anything that
+ * Fast Refresh shows the edit, not a stale copy). Given a `name` (and the
+ * place's allowed `radius`), it checks the landmark after every merge in
+ * development (`checkFootprint`). Anything that
  * moves goes in `Bob`, `Spin` or `Sway`, which stay live.
  */
-export function Batched({ children }: { children: ReactNode }) {
+export function Batched({ name, radius, children }: { name?: string; radius?: number; children: ReactNode }) {
   const ref = useRef<Group>(null)
   const batcher = useRef<Batcher | null>(null)
   const invalidate = useCallback(() => batcher.current?.invalidate(), [])
   useLayoutEffect(() => {
     if (!ref.current) return
-    const current = new Batcher(ref.current)
+    // In development, check the landmark after every merge (see `checkFootprint`).
+    const check = name && process.env.NODE_ENV !== 'production' ? (root: Object3D) => checkFootprint(root, name, radius) : undefined
+    const current = new Batcher(ref.current, check)
     batcher.current = current
     current.invalidate()
     return () => {
       current.dispose()
       batcher.current = null
     }
-  }, [])
+  }, [name, radius])
   return (
     <BatchContext.Provider value={invalidate}>
       <group ref={ref}>{children}</group>

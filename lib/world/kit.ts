@@ -544,6 +544,9 @@ export interface Course {
   rot: Vec3
 }
 
+/** The most tile courses a slope gets, whatever is asked for. */
+export const MAX_COURSES = 40
+
 /** Tile courses: how thick, how far past the gables, how much each overlaps the next, and how far its lower lip lifts (radians). */
 const COURSE = { thickness: 0.024, reach: 0.012, overlap: 1.18, lift: 0.06 }
 
@@ -553,15 +556,21 @@ const COURSE = { thickness: 0.024, reach: 0.012, overlap: 1.18, lift: 0.06 }
  * a little off the one below, so the courses read as steps with a line under
  * each. A hipped roof's slopes are not rectangles, so it gets none.
  */
-export function roofCourses(style: RoofStyle, [width, height, depth]: Vec3, overhang: number, fascia: number, rows: number): Course[] {
+export function roofCourses(style: RoofStyle, size: Vec3, overhangIn: number, fasciaIn: number, rowsIn: number): Course[] {
+  // Every input made usable: sizes and overhang at least 0, the fascia no taller than the roof, a whole number of rows up to the cap.
+  const [width, height, depth] = size.map(nonNegative)
+  const overhang = nonNegative(overhangIn)
+  const rows = Math.min(MAX_COURSES, Math.floor(nonNegative(rowsIn)))
   if (style === 'hip' || rows < 1) return []
   const x = width / 2 + overhang
   const z = depth / 2 + overhang
-  const f = Math.min(Math.max(fascia, 0), height)
+  const f = Math.min(nonNegative(fasciaIn), height)
   // A gable slopes from each eave to a ridge in the middle; a lean-to from the front eave to the back.
   const run = style === 'gable' ? z : 2 * z
   const rise = height - f
   const length = Math.hypot(run, rise)
+  // A roof with no slope to it (no depth and no rise) has nowhere to lay tiles.
+  if (length < 1e-6 || x < 1e-6) return []
   const pitch = Math.atan2(rise, run)
   const slopes = style === 'gable' ? [1, -1] : [1]
   return slopes.flatMap((side) =>
@@ -811,7 +820,88 @@ export function turnedMesh(profile: Point2[], sides: number, bevel: number): Mes
 /** A `Roof`'s body (its tile courses are `Block`s). */
 export function roofMesh(style: RoofStyle, size: Vec3, overhang: number, fascia: number, bevel: number): MeshData {
   const [w, h, d] = size.map(nonNegative)
-  return roundedHull(roofCorners(style, [w, h, d], finiteOr(overhang, 0), finiteOr(fascia, 0)), bevel)
+  return roundedHull(roofCorners(style, [w, h, d], nonNegative(overhang), nonNegative(fascia)), bevel)
+}
+
+/** The ridge cap's thickness, and about how much slope one tile course covers. */
+const RIDGE = 0.05
+const COURSE_LENGTH = 0.11
+
+/** How many tile courses a slope gets when the roof does not say: one per `COURSE_LENGTH` of slope, at least three. */
+export function defaultCourses(style: RoofStyle, size: Vec3, overhang: number): number {
+  const [, height, depth] = size.map(nonNegative)
+  if (style === 'hip') return 0
+  const run = style === 'gable' ? depth / 2 + nonNegative(overhang) : depth + 2 * nonNegative(overhang)
+  return Math.max(3, Math.round(Math.hypot(run, height) / COURSE_LENGTH))
+}
+
+/**
+ * Everything a `Roof` draws: its body, its tile courses (`courses` to a slope,
+ * or `defaultCourses`; capped at `MAX_COURSES`) and, on a gable, its ridge cap
+ * (`ridge`), each tile and the cap placed as a `Block`. Every input is made
+ * usable first, so any prop gives finite tiles or none.
+ */
+export function roofParts(
+  style: RoofStyle,
+  size: Vec3,
+  overhang: number,
+  fascia: number,
+  bevel: number,
+  courses: number | undefined,
+  ridge: boolean,
+): { body: MeshData; tiles: Course[]; cap: Course | null } {
+  const [width, height, depth] = size.map(nonNegative)
+  const reach = nonNegative(overhang)
+  const clean: Vec3 = [width, height, depth]
+  const rows = courses === undefined ? defaultCourses(style, clean, reach) : courses
+  const span = width + 2 * reach
+  const cap =
+    style === 'gable' && ridge && span > 1e-6 && height > RIDGE
+      ? { size: [span + 0.03, RIDGE, RIDGE] as Vec3, at: [0, height - RIDGE * 0.35, 0] as Vec3, rot: [Math.PI / 4, 0, 0] as Vec3 }
+      : null
+  return {
+    body: roofMesh(style, clean, reach, fascia, bevel),
+    tiles: roofCourses(style, clean, reach, fascia, rows),
+    cap,
+  }
+}
+
+/**
+ * A shaped plate's outline, depth and bevel made usable, or `null` if there is
+ * no plate to draw: points that are not numbers and repeated points are
+ * dropped, and it needs three points enclosing some area and some depth. The
+ * bevel is kept under half the depth and a quarter of the plate's narrowest
+ * side, so it never eats the shape.
+ */
+export function cleanPlate(shape: Point2[], depth: number, bevel: number): { shape: Point2[]; depth: number; bevel: number } | null {
+  const points = shape
+    .filter(([x, y]) => Number.isFinite(x) && Number.isFinite(y))
+    .filter((p, i, all) => i === 0 || Math.hypot(p[0] - all[i - 1][0], p[1] - all[i - 1][1]) > 1e-9)
+  const d = nonNegative(depth)
+  if (points.length < 3 || d < 1e-4) return null
+  let area = 0
+  for (let i = 0; i < points.length; i++) {
+    const [x1, y1] = points[i]
+    const [x2, y2] = points[(i + 1) % points.length]
+    area += x1 * y2 - x2 * y1
+  }
+  if (Math.abs(area) / 2 < 1e-8) return null
+  const xs = points.map(([x]) => x)
+  const ys = points.map(([, y]) => y)
+  const narrowest = Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys))
+  return { shape: points, depth: d, bevel: Math.min(nonNegative(bevel), d * 0.45, narrowest / 4) }
+}
+
+/**
+ * A `Blob`'s three radii (`body`) and its outline shell's (`shell`), or
+ * `null` if it has no size on some axis (a ball squashed flat, or a radius
+ * that is not a positive number), which would leave its shading with no
+ * normals to work from.
+ */
+export function blobAxes(radius: number, squash: Vec3): { body: Vec3; shell: Vec3 } | null {
+  const body = squash.map((s) => nonNegative(radius) * nonNegative(s)) as Vec3
+  if (body.some((a) => !(a > 1e-6) || !Number.isFinite(a))) return null
+  return { body, shell: body.map((a) => a * outlineScale(a, OUTLINE.part)) as Vec3 }
 }
 
 /* ───────────── each place's footprint and the triangle budget ───────────── */
