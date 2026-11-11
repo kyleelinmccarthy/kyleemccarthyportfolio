@@ -56,7 +56,7 @@ function Barrel({ at, color, hoop }: { at: Vec3; color: string; hoop: string }) 
  * lamp room and the cottage. The secondary forms: the bands, the corbelled
  * gallery and its rail, the lamp room's mullions, cornice and dome, the
  * stair windows up the tower, doors, the cottage's roof and chimney. The
- * props: a weathervane, a lifebuoy by the door, a lamp, barrels and a crate,
+ * props: a weathervane, a lifebuoy by the door, a lamp, a barrel and a crate,
  * a bench, stepping stones and the rocks the tower stands on.
  */
 export function Lighthouse({ place, district }: ModelProps) {
@@ -229,7 +229,7 @@ export function Lighthouse({ place, district }: ModelProps) {
 
       <Cottage colour={colour} />
 
-      {/* Props: stepping stones from the cottage to the tower, barrels and a crate, a bench. */}
+      {/* Props: stepping stones from the cottage to the tower, a barrel and a crate, a bench. */}
       {[
         [-0.28, 0.42, 0.3],
         [-0.38, 0.4, -0.2],
