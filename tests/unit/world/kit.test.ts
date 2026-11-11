@@ -1,0 +1,498 @@
+import { describe, it, expect, vi } from 'vitest'
+import { BoxGeometry, Group, Mesh, MeshBasicMaterial, Vector3 } from 'three'
+import { batchStatic } from '@/components/world/models/kit'
+import { landmark } from '@/content/sky'
+import { districts } from '@/content/world'
+import {
+  BEVEL,
+  FOOTPRINT,
+  chamferedBox,
+  OUTLINE,
+  SharedCache,
+  blend,
+  geometryKey,
+  outlineScale,
+  prismCorners,
+  revolve,
+  roofCorners,
+  roofCourses,
+  roundSides,
+  roundedHull,
+  roundedRectOutline,
+  softProfile,
+  spinAngle,
+  starOutline,
+  wave,
+  withinFootprint,
+  type Point2,
+  type Vec3,
+} from '@/lib/world/kit'
+
+const EPS = 1e-6
+
+/** Every triangle of an indexed or flat position list, with the normals at its corners. */
+function triangles(mesh: { positions: Float32Array; normals: Float32Array; index?: Uint32Array }) {
+  const at = (i: number, arr: Float32Array) => new Vector3(arr[i * 3], arr[i * 3 + 1], arr[i * 3 + 2])
+  const count = mesh.index ? mesh.index.length : mesh.positions.length / 3
+  const out: Array<{ p: Vector3[]; n: Vector3[] }> = []
+  for (let t = 0; t < count; t += 3) {
+    const ids = [0, 1, 2].map((k) => (mesh.index ? mesh.index[t + k] : t + k))
+    out.push({ p: ids.map((i) => at(i, mesh.positions)), n: ids.map((i) => at(i, mesh.normals)) })
+  }
+  return out
+}
+
+/** True when every non-degenerate triangle winds counter-clockwise seen from outside, as its normals say. */
+function facesOutward(mesh: { positions: Float32Array; normals: Float32Array; index?: Uint32Array }): boolean {
+  return triangles(mesh).every(({ p, n }) => {
+    const face = p[1].clone().sub(p[0]).cross(p[2].clone().sub(p[0]))
+    if (face.length() < 1e-9) return true
+    const avg = n[0].clone().add(n[1]).add(n[2])
+    return face.dot(avg) > 0
+  })
+}
+
+function bounds(positions: Float32Array) {
+  const min = new Vector3(Infinity, Infinity, Infinity)
+  const max = new Vector3(-Infinity, -Infinity, -Infinity)
+  for (let i = 0; i < positions.length; i += 3) {
+    const v = new Vector3(positions[i], positions[i + 1], positions[i + 2])
+    min.min(v)
+    max.max(v)
+  }
+  return { min, max }
+}
+
+describe('outlines', () => {
+  it('keeps outlines thin whatever the part size', () => {
+    expect(outlineScale(1)).toBeCloseTo(1.014)
+    expect(outlineScale(0.1)).toBeCloseTo(1.14)
+    expect(outlineScale(1, 0.5)).toBeCloseTo(1.02)
+  })
+
+  it('never returns an unusable scale for a degenerate part', () => {
+    for (const r of [0, -1, NaN]) expect(Number.isFinite(outlineScale(r))).toBe(true)
+    for (const r of [0, -1, NaN, Infinity]) expect(outlineScale(r)).toBeGreaterThanOrEqual(1)
+    expect(Number.isFinite(outlineScale(1, NaN))).toBe(true)
+    expect(outlineScale(1, -3)).toBeCloseTo(1 + OUTLINE.thickness)
+  })
+
+  it('is thin and capped, so a line never thickens into a cartoon border', () => {
+    expect(OUTLINE.thickness).toBe(0.014)
+    expect(OUTLINE.max).toBe(0.02)
+    // A part the size of a landmark gets a line about a hundredth of its radius.
+    expect(outlineScale(1.3) - 1).toBeLessThan(0.012)
+  })
+})
+
+describe('the footprint rule', () => {
+  it('is 1.3 model units round and 2.6 tall', () => {
+    expect(FOOTPRINT).toEqual({ radius: 1.3, height: 2.6 })
+  })
+
+  it('accepts a point inside it and rejects one too far out, too high or under the ground', () => {
+    expect(withinFootprint(new Vector3(0.9, 2.6, -0.9))).toBe(true)
+    expect(withinFootprint(new Vector3(0, 0, 1.3))).toBe(true)
+    // The corner of a 2 x 2 square is 1.41 out: too far.
+    expect(withinFootprint(new Vector3(1, 1, 1))).toBe(false)
+    expect(withinFootprint(new Vector3(0, 2.7, 0))).toBe(false)
+    expect(withinFootprint(new Vector3(0, -0.3, 0))).toBe(false)
+    // An outline may stand a line's width proud of the limits.
+    expect(withinFootprint(new Vector3(0, -0.01, 1.31))).toBe(true)
+    expect(withinFootprint(new Vector3(0, 2.61, 0))).toBe(true)
+  })
+})
+
+describe('round parts', () => {
+  it('get more sides the bigger they are, within sensible bounds', () => {
+    expect(roundSides(0.07)).toBeGreaterThanOrEqual(12)
+    expect(roundSides(0.07)).toBeLessThan(roundSides(0.2))
+    expect(roundSides(0.2)).toBeLessThan(roundSides(0.6))
+    expect(roundSides(5)).toBe(40)
+    for (const r of [0, -1, NaN]) expect(roundSides(r)).toBe(12)
+  })
+})
+
+describe('the geometry cache', () => {
+  it('keys identical parts alike, ignoring float noise, and different parts apart', () => {
+    expect(geometryKey('block', [1, 0.5, 0.25], 0.04)).toBe(geometryKey('block', [1, 0.5, 0.25], 0.04))
+    expect(geometryKey('block', [0.1 + 0.2, 1, 1])).toBe(geometryKey('block', [0.3, 1, 1]))
+    expect(geometryKey('block', [-0, 1, 1])).toBe(geometryKey('block', [0, 1, 1]))
+    expect(geometryKey('block', [1, 1, 1])).not.toBe(geometryKey('block', [1, 1, 1.01]))
+    expect(geometryKey('block', [1, 1, 1])).not.toBe(geometryKey('tube', [1, 1, 1]))
+    expect(geometryKey('roof', 'gable', 1)).not.toBe(geometryKey('roof', 'hip', 1))
+    // Grouping matters: [1, 2], 3 is not [1], 2, 3.
+    expect(geometryKey('x', [1, 2], 3)).not.toBe(geometryKey('x', [1], 2, 3))
+  })
+
+  it('shares one value between users and frees it when the last lets go', () => {
+    const freed = vi.fn()
+    const cache = new SharedCache<{ id: number }>(freed)
+    let built = 0
+    const build = () => ({ id: ++built })
+    const a = cache.peek('k', build)
+    const b = cache.peek('k', build)
+    expect(a).toBe(b)
+    expect(built).toBe(1)
+    cache.hold('k', a)
+    cache.hold('k', b)
+    cache.release('k', a)
+    expect(freed).not.toHaveBeenCalled()
+    cache.release('k', b)
+    expect(freed).toHaveBeenCalledWith(a)
+    expect(cache.size).toBe(0)
+    // Asked again, it builds a fresh one.
+    expect(cache.peek('k', build).id).toBe(2)
+  })
+
+  it('survives a mount, unmount and remount of the same user (React strict mode)', () => {
+    const freed = vi.fn()
+    const cache = new SharedCache<{ id: number }>(freed)
+    const a = cache.peek('k', () => ({ id: 1 }))
+    cache.hold('k', a)
+    cache.release('k', a)
+    cache.hold('k', a)
+    // Still the one in use, so a second user shares it rather than building another.
+    expect(cache.peek('k', () => ({ id: 2 }))).toBe(a)
+    cache.release('k', a)
+    expect(cache.size).toBe(0)
+  })
+
+  it('never frees a newer value that took over the key', () => {
+    const freed = vi.fn()
+    const cache = new SharedCache<{ id: number }>(freed)
+    const old = cache.peek('k', () => ({ id: 1 }))
+    cache.hold('k', old)
+    cache.release('k', old)
+    const fresh = cache.peek('k', () => ({ id: 2 }))
+    cache.hold('k', fresh)
+    // A late release of the old value (already freed) leaves the fresh one alone.
+    cache.release('k', old)
+    expect(cache.peek('k', () => ({ id: 3 }))).toBe(fresh)
+    expect(freed).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('soft profiles', () => {
+  const unit = (n: Point2) => Math.hypot(n[0], n[1])
+
+  it('rounds every corner of a cylinder and keeps its straight runs flat', () => {
+    const p = softProfile([[0, 0], [0.5, 0], [0.5, 1], [0, 1]], 0.05)
+    expect(p.points[0]).toEqual([0, 0])
+    expect(p.points.at(-1)).toEqual([0, 1])
+    // The sharp corners are gone.
+    for (const [x, y] of p.points) expect(Math.abs(x - 0.5) < EPS && (Math.abs(y) < EPS || Math.abs(y - 1) < EPS)).toBe(false)
+    for (const n of p.normals) expect(unit(n)).toBeCloseTo(1)
+    // The wall's normals point straight out, the bottom's straight down, the top's straight up.
+    p.points.forEach(([x, y], i) => {
+      if (Math.abs(x - 0.5) < EPS) expect(p.normals[i][0]).toBeCloseTo(1)
+      if (Math.abs(y) < EPS) expect(p.normals[i][1]).toBeCloseTo(-1)
+      if (Math.abs(y - 1) < EPS) expect(p.normals[i][1]).toBeCloseTo(1)
+    })
+    // It stays inside the shape it softens.
+    for (const [x, y] of p.points) {
+      expect(x).toBeGreaterThanOrEqual(-EPS)
+      expect(x).toBeLessThanOrEqual(0.5 + EPS)
+      expect(y).toBeGreaterThanOrEqual(-EPS)
+      expect(y).toBeLessThanOrEqual(1 + EPS)
+    }
+  })
+
+  it('marks only the rounded corners as bevel, for the edge highlight', () => {
+    const p = softProfile([[0, 0], [0.5, 0], [0.5, 1], [0, 1]], 0.05)
+    expect(p.bevel).toHaveLength(p.points.length)
+    p.points.forEach(([x, y], i) => {
+      const flat = Math.abs(x - 0.5) < EPS || Math.abs(y) < EPS || Math.abs(y - 1) < EPS
+      if (p.bevel[i] > 0) expect(flat).toBe(false)
+    })
+    expect(p.bevel.filter((b) => b > 0).length).toBeGreaterThanOrEqual(4)
+  })
+
+  it('rounds the tip of a cone where it meets the axis', () => {
+    const p = softProfile([[0, 0], [0.4, 0], [0, 1]], 0.05)
+    const tip = p.points.at(-1)!
+    expect(tip[0]).toBeCloseTo(0)
+    expect(tip[1]).toBeLessThan(1)
+    expect(tip[1]).toBeGreaterThan(0.85)
+    expect(p.normals.at(-1)![1]).toBeCloseTo(1)
+    for (const n of p.normals) expect(unit(n)).toBeCloseTo(1)
+  })
+
+  it('turns normals the right way round a concave corner, as in the neck of a vase', () => {
+    const p = softProfile([[0, 0], [0.5, 0], [0.5, 0.4], [0.2, 0.6], [0.2, 1], [0, 1]], 0.04)
+    // At the neck the surface faces up and out, never into the solid.
+    p.points.forEach(([x, y], i) => {
+      if (y > 0.55 && y < 0.65 && x > 0.19 && x < 0.3) expect(p.normals[i][0]).toBeGreaterThan(0)
+    })
+    for (const n of p.normals) expect(unit(n)).toBeCloseTo(1)
+  })
+
+  it('keeps a big radius from overrunning a short segment', () => {
+    const p = softProfile([[0, 0], [0.5, 0], [0.5, 0.05], [0, 0.05]], 0.2)
+    for (const [x, y] of p.points) {
+      expect(y).toBeGreaterThanOrEqual(-EPS)
+      expect(y).toBeLessThanOrEqual(0.05 + EPS)
+      expect(x).toBeLessThanOrEqual(0.5 + EPS)
+    }
+    for (const n of p.normals) expect(unit(n)).toBeCloseTo(1)
+  })
+
+  it('copes with a repeated point, as a tube with no top gives it', () => {
+    const p = softProfile([[0, 0], [0.4, 0], [0, 1], [0, 1]], 0.05)
+    for (const n of p.normals) expect(unit(n)).toBeCloseTo(1)
+    expect(p.points.at(-1)![0]).toBeCloseTo(0)
+  })
+
+  it('leaves a radius of zero sharp', () => {
+    const p = softProfile([[0, 0], [0.5, 0], [0.5, 1], [0, 1]], 0)
+    expect(p.points).toEqual([[0, 0], [0.5, 0], [0.5, 1], [0, 1]])
+  })
+})
+
+describe('revolve', () => {
+  it('turns a profile into a closed solid whose faces look outward', () => {
+    const p = softProfile([[0, 0], [0.5, 0], [0.3, 1], [0, 1]], 0.05)
+    const mesh = revolve(p, 16)
+    expect(mesh.positions.length / 3).toBe(17 * p.points.length)
+    expect(mesh.normals.length).toBe(mesh.positions.length)
+    expect(mesh.bevel.length).toBe(mesh.positions.length / 3)
+    expect(facesOutward(mesh)).toBe(true)
+    const { min, max } = bounds(mesh.positions)
+    expect(max.y).toBeCloseTo(1)
+    expect(min.y).toBeCloseTo(0)
+    // The bottom rim is rounded, so it comes just inside the sharp corner's 0.5.
+    expect(max.x).toBeLessThanOrEqual(0.5)
+    expect(max.x).toBeGreaterThan(0.48)
+    expect(max.z).toBeCloseTo(max.x, 5)
+  })
+})
+
+describe('chamfered boxes', () => {
+  it('are exactly their size, with every edge chamfered and every face looking outward', () => {
+    const box = chamferedBox([1, 0.5, 0.25], 0.04)
+    const { min, max } = bounds(box.positions)
+    expect(min.toArray().map((v) => +v.toFixed(6))).toEqual([-0.5, -0.25, -0.125])
+    expect(max.toArray().map((v) => +v.toFixed(6))).toEqual([0.5, 0.25, 0.125])
+    expect(facesOutward(box)).toBe(true)
+    // Six faces of two triangles, twelve edges of two, eight corners of one: lean enough for nineteen landmarks.
+    expect(box.index!.length / 3).toBe(44)
+    for (const { n } of triangles(box)) for (const v of n) expect(v.length()).toBeCloseTo(1)
+  })
+
+  it('shade the faces flat and mark only the chamfers as bevel', () => {
+    const box = chamferedBox([1, 1, 1], 0.05)
+    const flat = triangles({ ...box, index: box.index!.slice(0, 36) })
+    for (const { n } of flat) expect(n.every((v) => v.equals(n[0]))).toBe(true)
+    const bevelled = Array.from(box.index!.slice(36)).every((i) => box.bevel[i] === 1)
+    expect(bevelled).toBe(true)
+    expect(Array.from(box.index!.slice(0, 36)).every((i) => box.bevel[i] === 0)).toBe(true)
+  })
+
+  it('never lets the chamfer pass the middle of a thin side', () => {
+    const box = chamferedBox([1, 0.02, 1], 0.04)
+    const { min, max } = bounds(box.positions)
+    expect(max.y - min.y).toBeCloseTo(0.02)
+    for (const { n } of triangles(box)) for (const v of n) expect(Number.isFinite(v.x)).toBe(true)
+  })
+})
+
+describe('rounded hulls', () => {
+  it('build a gable roof exactly to size, ridge running left to right, faces outward', () => {
+    const corners = roofCorners('gable', [1, 0.5, 0.8], 0.1, 0.03)
+    const mesh = roundedHull(corners, 0.03)
+    const { min, max } = bounds(mesh.positions)
+    expect(min.x).toBeCloseTo(-0.6, 5)
+    expect(max.x).toBeCloseTo(0.6, 5)
+    expect(min.z).toBeCloseTo(-0.5, 5)
+    expect(max.z).toBeCloseTo(0.5, 5)
+    expect(min.y).toBeCloseTo(0, 5)
+    expect(max.y).toBeCloseTo(0.5, 5)
+    expect(facesOutward(mesh)).toBe(true)
+    // The ridge spans the width: there is roof at full height near both gable ends.
+    const top: Vector3[] = []
+    for (let i = 0; i < mesh.positions.length; i += 3) {
+      if (mesh.positions[i + 1] > 0.5 - 1e-4) top.push(new Vector3(mesh.positions[i], 0, mesh.positions[i + 2]))
+    }
+    expect(Math.max(...top.map((v) => v.x)) - Math.min(...top.map((v) => v.x))).toBeGreaterThan(1)
+    for (const v of top) expect(Math.abs(v.z)).toBeLessThan(0.05)
+  })
+
+  it('give smooth unit normals, flat on the faces, with the bevel marked only on the edges', () => {
+    const mesh = roundedHull(roofCorners('hip', [1, 0.5, 0.8], 0.1, 0.03), 0.03)
+    for (const { n } of triangles(mesh)) for (const v of n) expect(v.length()).toBeCloseTo(1)
+    // The underside is one flat face: every vertex on it faces straight down and is not bevel.
+    for (let i = 0; i < mesh.positions.length / 3; i++) {
+      if (mesh.positions[i * 3 + 1] < 1e-6) {
+        expect(mesh.normals[i * 3 + 1]).toBeCloseTo(-1)
+        expect(mesh.bevel[i]).toBe(0)
+      }
+    }
+    expect(Array.from(mesh.bevel).some((b) => b > 0)).toBe(true)
+  })
+
+  it('build a hipped roof that comes to a point over a square, and a lean-to that rises to the back', () => {
+    const pyramid = roofCorners('hip', [1, 0.6, 1], 0, 0)
+    const apex = pyramid.filter((c) => c.y > 0.6 - 1e-9)
+    expect(apex).toHaveLength(1)
+    const shed = roofCorners('shed', [1, 0.6, 1], 0, 0.05)
+    const high = shed.filter((c) => c.y > 0.6 - 1e-9)
+    expect(high.length).toBeGreaterThan(0)
+    for (const c of high) expect(c.z).toBeLessThan(0)
+  })
+
+  it('lay tile courses up both slopes of a gable, on the roof and turned to its pitch', () => {
+    const size: Vec3 = [1, 0.5, 0.8]
+    const courses = roofCourses('gable', size, 0.1, 0.05, 4)
+    expect(courses).toHaveLength(8)
+    // The front slope runs from the eave (z 0.5, y 0.05) to the ridge (z 0, y 0.5).
+    const pitch = Math.atan2(0.45, 0.5)
+    const front = courses.filter((c) => c.at[2] > 0)
+    expect(front).toHaveLength(4)
+    for (const c of courses) {
+      const z = Math.abs(c.at[2])
+      // The roof surface at this distance from the ridge, and the slat sits just above it.
+      const surface = 0.05 + 0.45 * (1 - z / 0.5)
+      expect(c.at[1]).toBeGreaterThan(surface)
+      expect(c.at[1]).toBeLessThan(surface + 0.05)
+      // Turned close to the pitch, a little shallower so the lower lip stands proud.
+      expect(Math.abs(c.rot[0])).toBeLessThan(pitch)
+      expect(Math.abs(c.rot[0])).toBeGreaterThan(pitch - 0.1)
+      expect(Math.sign(c.rot[0])).toBe(Math.sign(c.at[2]))
+      // As wide as the roof and a little past its gables.
+      expect(c.size[0]).toBeGreaterThan(1.2)
+      expect(c.size[0]).toBeLessThan(1.26)
+    }
+    // Climbing from the eave to the ridge.
+    expect(front.map((c) => c.at[1])).toEqual([...front.map((c) => c.at[1])].sort((a, b) => a - b))
+  })
+
+  it('lay one run of courses on a lean-to, rising to the back, and none on a hipped roof', () => {
+    const shed = roofCourses('shed', [1, 0.4, 0.6], 0, 0.04, 3)
+    expect(shed).toHaveLength(3)
+    expect(shed[2].at[1]).toBeGreaterThan(shed[0].at[1])
+    expect(shed[2].at[2]).toBeLessThan(shed[0].at[2])
+    expect(roofCourses('hip', [1, 0.4, 0.6], 0, 0.04, 3)).toEqual([])
+    expect(roofCourses('gable', [1, 0.4, 0.6], 0, 0.04, 0)).toEqual([])
+  })
+
+  it('stand a faceted prism on the ground with a flat face to the front', () => {
+    const corners = prismCorners(0.4, 0.4, 1, 6)
+    const mesh = roundedHull(corners, 0.02)
+    const { min, max } = bounds(mesh.positions)
+    expect(min.y).toBeCloseTo(0, 5)
+    expect(max.y).toBeCloseTo(1, 5)
+    expect(facesOutward(mesh)).toBe(true)
+    // Some face looks straight at the front (+Z).
+    const front = triangles(mesh).some(({ n }) => n.every((v) => v.z > 1 - 1e-6))
+    expect(front).toBe(true)
+  })
+})
+
+describe('outlines for shaped plates', () => {
+  it('draws a star with alternating points', () => {
+    const star = starOutline(5, 0.5, 0.2)
+    expect(star).toHaveLength(10)
+    star.forEach(([x, y], i) => expect(Math.hypot(x, y)).toBeCloseTo(i % 2 === 0 ? 0.5 : 0.2))
+    // The first point is straight up.
+    expect(star[0][0]).toBeCloseTo(0)
+    expect(star[0][1]).toBeCloseTo(0.5)
+  })
+
+  it('draws a rounded rectangle inside its size', () => {
+    const rect = roundedRectOutline(1, 0.5, 0.1)
+    for (const [x, y] of rect) {
+      expect(Math.abs(x)).toBeLessThanOrEqual(0.5 + EPS)
+      expect(Math.abs(y)).toBeLessThanOrEqual(0.25 + EPS)
+    }
+    // No point sits on a sharp corner.
+    for (const [x, y] of rect) expect(Math.abs(x) > 0.5 - EPS && Math.abs(y) > 0.25 - EPS).toBe(false)
+    expect(rect.length).toBeGreaterThan(8)
+  })
+})
+
+describe('colour', () => {
+  it('blends two palette colours, ending exactly on each', () => {
+    expect(blend('#FF0000', '#0000FF', 0)).toBe('#ff0000')
+    expect(blend('#FF0000', '#0000FF', 1)).toBe('#0000ff')
+    const mid = blend(districts[0].color, landmark.cream, 0.5)
+    expect(mid).toMatch(/^#[0-9a-f]{6}$/)
+    expect(mid).not.toBe(districts[0].color.toLowerCase())
+  })
+
+  it('offers a full, considered landmark palette with a warm window glass', () => {
+    const names = [
+      'offWhite', 'cream', 'coral', 'pink', 'gold', 'orange', 'blue', 'sky', 'teal', 'green',
+      'purple', 'stone', 'slate', 'indigo', 'brick', 'wood', 'sand', 'glass', 'lit',
+    ] as const
+    for (const name of names) expect(landmark[name], name).toMatch(/^#[0-9A-F]{6}$/)
+  })
+})
+
+describe('motion', () => {
+  it('waves and spins from the shared clock, so a frozen clock holds them still', () => {
+    expect(wave(3, 0.1, 2)).toBe(wave(3, 0.1, 2))
+    expect(Math.abs(wave(1.234, 0.1, 2))).toBeLessThanOrEqual(0.1)
+    expect(wave(0, 0.1, 2)).toBe(0)
+    expect(wave(0, 0.1, 2, Math.PI / 2)).toBeCloseTo(0.1)
+    expect(spinAngle(0, 1)).toBe(0)
+    expect(spinAngle(Math.PI, 1)).toBeCloseTo(Math.PI)
+    // It stays in one turn, so a long visit never loses precision.
+    expect(spinAngle(1e6, 1)).toBeGreaterThanOrEqual(0)
+    expect(spinAngle(1e6, 1)).toBeLessThan(2 * Math.PI)
+  })
+})
+
+describe('bevels', () => {
+  it('are on by default and small beside a part', () => {
+    expect(BEVEL.block).toBe(0.04)
+    expect(BEVEL.round).toBeGreaterThan(0)
+    expect(BEVEL.plate).toBeGreaterThan(0)
+    expect(BEVEL.round).toBeLessThanOrEqual(BEVEL.block)
+  })
+})
+
+describe('batching a landmark', () => {
+  const part = (material: MeshBasicMaterial, x: number) => {
+    const mesh = new Mesh(new BoxGeometry(0.2, 0.2, 0.2), material)
+    mesh.position.x = x
+    mesh.userData.batch = true
+    return mesh
+  }
+
+  it('merges still kit parts into one mesh per material, in the landmark’s own space, and hides them', () => {
+    const red = new MeshBasicMaterial()
+    const blue = new MeshBasicMaterial()
+    const root = new Group()
+    root.scale.setScalar(0.088)
+    const a = part(red, -1)
+    const b = part(red, 1)
+    const c = part(blue, 0)
+    // A part's outline shell is its child, and is merged with the other shells.
+    const shell = part(blue, 0)
+    a.add(shell)
+    // A moving group and a picture (not a kit part) stay live.
+    const moving = new Group()
+    moving.userData.moving = true
+    const swinging = part(red, 0.5)
+    moving.add(swinging)
+    const picture = new Mesh(new BoxGeometry(0.1, 0.1, 0.1), red)
+    root.add(a, b, c, moving, picture)
+
+    const batch = batchStatic(root)
+    expect(batch.meshes).toHaveLength(2)
+    const merged = batch.meshes.find((m) => m.material === red)!
+    merged.geometry.computeBoundingBox()
+    // Both red parts, at x = -1 and x = 1, in model units, not scaled by the root.
+    expect(merged.geometry.boundingBox!.min.x).toBeCloseTo(-1.1)
+    expect(merged.geometry.boundingBox!.max.x).toBeCloseTo(1.1)
+    expect(merged.geometry.getAttribute('aBevel').count).toBe(merged.geometry.getAttribute('position').count)
+    expect([a, b, c, shell].every((m) => !m.visible)).toBe(true)
+    expect(swinging.visible).toBe(true)
+    expect(picture.visible).toBe(true)
+    expect(root.children).toContain(merged)
+
+    batch.undo()
+    expect([a, b, c, shell].every((m) => m.visible)).toBe(true)
+    expect(root.children).not.toContain(merged)
+  })
+})

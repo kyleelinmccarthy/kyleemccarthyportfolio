@@ -29,11 +29,19 @@ export const TREE_COUNT = 210
 const TREE_ATTEMPTS = 12000
 /** Trees grow only where the land value is well above the shore. */
 const TREE_MIN_LAND = 0.33
-/** Trees keep this far (degrees) from a landmark, and from The Works' centre, which is the city. */
-const TREE_CLEAR = { place: 6, city: 17 }
+/**
+ * Trees keep this far (degrees) from a landmark, and from The Works' centre,
+ * which is the city. A landmark's footprint (1.3 model units round, see
+ * lib/world/kit.ts) reaches about 6.6 degrees from its place; a big canopy is
+ * about another 1.3 across, so most of one clears it.
+ */
+export const TREE_CLEAR = { place: 7.5, city: 17 } as const
 
-/** Blocks keep this far (degrees) from a landmark. */
-const BLOCK_CLEAR = 4.6
+/**
+ * Blocks keep this far (degrees) from a landmark: clear of its footprint. Any
+ * further and the city grid in The Works thins out between its six landmarks.
+ */
+export const BLOCK_CLEAR = 7
 /** The grid in The Works: this many steps either side of the centre, this many degrees apart. */
 const GRID = { reach: 4, step: 3.3, fill: 0.78, minLand: 0.4 }
 /** How many tries each other district gets at a low block. */

@@ -1,0 +1,640 @@
+'use client'
+
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useFrame, useThree } from '@react-three/fiber'
+import {
+  BufferAttribute,
+  BufferGeometry,
+  ExtrudeGeometry,
+  Matrix4,
+  Mesh,
+  MeshBasicMaterial,
+  PlaneGeometry,
+  SRGBColorSpace,
+  Shape,
+  SphereGeometry,
+  TextureLoader,
+  Vector2,
+  Vector3,
+  type Group,
+  type Material,
+  type Object3D,
+  type Texture,
+} from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { landmark } from '@/content/sky'
+import {
+  BEVEL,
+  OUTLINE,
+  SharedCache,
+  chamferedBox,
+  geometryKey,
+  outlineScale,
+  prismCorners,
+  revolve,
+  roofCorners,
+  roofCourses,
+  roundSides,
+  roundedHull,
+  softProfile,
+  spinAngle,
+  wave,
+  withinFootprint,
+  type MeshData,
+  type Point2,
+  type RoofStyle,
+  type Vec3,
+} from '@/lib/world/kit'
+import { lookUniforms } from '../lookUniforms'
+import { celMaterial, glowMaterial, outlineMaterial, outlineShellMaterial, pictureMaterial } from '../materials'
+
+/**
+ * The modelling kit: the parts every landmark is built from. All sizes and
+ * places are in model units, with the ground at y = 0, +Y up and +Z the front
+ * (south, toward the arriving camera). See README.md beside this file for the
+ * rules and for which part to reach for.
+ *
+ * Every solid part is bevelled, cel shaded in its `color` with a painted edge
+ * light on its bevels, and drawn with a thin dark indigo outline unless
+ * `outline={false}`. Identical parts share one geometry. The materials are the
+ * shared ones, so every mesh passes `dispose={null}`; shared geometries are
+ * freed by the cache when their last user unmounts.
+ */
+
+export { BEVEL, FOOTPRINT, OUTLINE, blend, outlineScale, roundedRectOutline, starOutline } from '@/lib/world/kit'
+export type { Point2, RoofStyle, Vec3 } from '@/lib/world/kit'
+
+/** Round parts with more sides than this are turned smooth; this many or fewer are faceted, like a hexagonal tower. */
+const MAX_FACETED_SIDES = 8
+/** A window pane's or lamp's small bevel. */
+const LIT_BEVEL = 0.012
+
+/** Marks a kit mesh that never changes once mounted, so `Batched` may merge it. */
+const BATCH = { batch: true } as const
+/** Marks a moving group (`Bob`, `Spin`, `Sway`): `Batched` leaves it and all inside it alone. */
+const MOVING = { moving: true } as const
+
+/* ───────────── shared geometry ───────────── */
+
+const geometries = new SharedCache<BufferGeometry>((geometry) => geometry.dispose())
+
+/** The geometry for `key`, built once and shared by every part that asks for the same key. */
+function useShared(key: string, build: () => BufferGeometry): BufferGeometry {
+  const geometry = geometries.peek(key, build)
+  useEffect(() => {
+    geometries.hold(key, geometry)
+    return () => geometries.release(key, geometry)
+  }, [key, geometry])
+  return geometry
+}
+
+function fromMeshData(data: MeshData): BufferGeometry {
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new BufferAttribute(data.positions, 3))
+  geometry.setAttribute('normal', new BufferAttribute(data.normals, 3))
+  geometry.setAttribute('aBevel', new BufferAttribute(data.bevel, 1))
+  if (data.index) geometry.setIndex(new BufferAttribute(data.index, 1))
+  return geometry
+}
+
+/** Marks as bevel every vertex whose normal is not square to a face (`flat` says which are). */
+function markBevel(geometry: BufferGeometry, flat: (n: Vector3) => boolean): BufferGeometry {
+  const normals = geometry.getAttribute('normal')
+  const bevel = new Float32Array(normals.count)
+  const n = new Vector3()
+  for (let i = 0; i < normals.count; i++) bevel[i] = flat(n.fromBufferAttribute(normals, i)) ? 0 : 1
+  geometry.setAttribute('aBevel', new BufferAttribute(bevel, 1))
+  return geometry
+}
+
+const capOrWall = (n: Vector3) => Math.abs(n.z) > 0.98 || Math.abs(n.z) < 0.02
+
+/* ───────────── the solid parts ───────────── */
+
+interface Placed {
+  /** Where the part's origin goes (see each part for where its origin is). */
+  at?: Vec3
+  /** Its turn, as Euler angles in radians. */
+  rot?: Vec3
+}
+
+interface Solid extends Placed {
+  color: string
+  /** False for no outline: tiny details, or faces set into another part. */
+  outline?: boolean
+}
+
+/** A cel-shaded part with an outline pushed out along its normals. */
+function Inked({ geometry, color, at, rot, outline = true }: Solid & { geometry: BufferGeometry }) {
+  return (
+    <mesh geometry={geometry} material={celMaterial({ color }, 'kit')} position={at} rotation={rot} userData={BATCH} dispose={null}>
+      {outline && <mesh geometry={geometry} material={outlineShellMaterial(OUTLINE.part)} userData={BATCH} dispose={null} />}
+    </mesh>
+  )
+}
+
+/**
+ * A box with bevelled edges, centred on `at`: walls, slabs, trim, posts. The
+ * bevel defaults to 0.04 and never passes half the thinnest side. One chamfer
+ * whose shading turns smoothly across it, which at a landmark's size reads as
+ * a rounded edge for a fraction of a rounded box's triangles.
+ */
+export function Block({ size, bevel = BEVEL.block, ...rest }: Solid & { size: Vec3; bevel?: number }) {
+  const geometry = useShared(geometryKey('block', size, bevel), () => fromMeshData(chamferedBox(size, bevel)))
+  return <Inked geometry={geometry} {...rest} />
+}
+
+/** A turned or faceted solid on the axis from a profile or a prism's corners. */
+function useRound(kind: string, profile: Point2[], prism: () => Vector3[], sides: number, bevel: number): BufferGeometry {
+  return useShared(geometryKey(kind, profile.flat(), sides, bevel), () =>
+    fromMeshData(sides <= MAX_FACETED_SIDES ? roundedHull(prism(), bevel) : revolve(softProfile(profile, bevel), sides)),
+  )
+}
+
+/**
+ * A cylinder or tapering column standing on `at` (its base centre): towers,
+ * posts, pipes, drums. Its rims are rounded. Eight sides or fewer make a
+ * faceted prism with a flat face to the front.
+ */
+export function Tube({
+  top,
+  bottom,
+  height,
+  sides = roundSides(Math.max(top, bottom)),
+  bevel = BEVEL.round,
+  ...rest
+}: Solid & { top: number; bottom: number; height: number; sides?: number; bevel?: number }) {
+  const geometry = useRound(
+    'tube',
+    [[0, 0], [bottom, 0], [top, height], [0, height]],
+    () => prismCorners(top, bottom, height, sides),
+    sides,
+    bevel,
+  )
+  return <Inked geometry={geometry} {...rest} />
+}
+
+/**
+ * A cone or pyramid standing on `at` (its base centre): spires, turret roofs,
+ * mountain peaks. Its base rim and tip are rounded. Eight sides or fewer make
+ * a faceted pyramid with a flat face to the front.
+ */
+export function Peak({ radius, height, sides = roundSides(radius), bevel = BEVEL.round, ...rest }: Solid & { radius: number; height: number; sides?: number; bevel?: number }) {
+  const geometry = useRound(
+    'peak',
+    [[0, 0], [radius, 0], [0, height]],
+    () => prismCorners(0, radius, height, sides),
+    sides,
+    bevel,
+  )
+  return <Inked geometry={geometry} {...rest} />
+}
+
+/**
+ * Anything round and shaped, turned on a lathe from `profile`: (distance from
+ * the axis, height) pairs running from the bottom to the top, starting and
+ * ending on the axis. Its origin is the axis at height 0. Every corner of the
+ * profile is softened by `bevel`, so a hard corner in the profile still turns
+ * out with a highlight on it.
+ */
+export function Turned({ profile, sides = roundSides(Math.max(...profile.map(([r]) => r))), bevel = BEVEL.round * 0.6, ...rest }: Solid & { profile: Point2[]; sides?: number; bevel?: number }) {
+  const geometry = useShared(geometryKey('turned', profile.flat(), sides, bevel), () => fromMeshData(revolve(softProfile(profile, bevel), sides)))
+  return <Inked geometry={geometry} {...rest} />
+}
+
+/**
+ * A roof standing on `at` (the middle of its underside), over walls `size`
+ * [width, rise, depth], reaching `overhang` past them all round, with a
+ * fascia board at the eaves. A gable's ridge runs left to right; `hip` slopes
+ * on all four sides; `shed` (a lean-to) rises from the front to the back.
+ */
+export function Roof({
+  size,
+  style = 'gable',
+  overhang = 0.08,
+  fascia = 0.06,
+  bevel = BEVEL.round,
+  courses,
+  color,
+  at,
+  rot,
+  outline = true,
+}: Solid & { size: Vec3; style?: RoofStyle; overhang?: number; fascia?: number; bevel?: number; courses?: number }) {
+  const geometry = useShared(geometryKey('roof', style, size, overhang, fascia, bevel), () =>
+    fromMeshData(roundedHull(roofCorners(style, size, overhang, fascia), bevel)),
+  )
+  const rows = courses ?? defaultCourses(style, size, overhang)
+  const tiles = roofCourses(style, size, overhang, fascia, rows)
+  const [width, height] = size
+  return (
+    <group position={at} rotation={rot}>
+      <Inked geometry={geometry} color={color} outline={outline} />
+      {tiles.map((tile, i) => (
+        <Block key={i} size={tile.size} at={tile.at} rot={tile.rot} color={color} bevel={0.01} outline={outline} />
+      ))}
+      {style === 'gable' && rows > 0 && (
+        <Block
+          size={[width + 2 * overhang + 0.03, RIDGE, RIDGE]}
+          at={[0, height - RIDGE * 0.35, 0]}
+          rot={[Math.PI / 4, 0, 0]}
+          color={color}
+          bevel={0.012}
+          outline={outline}
+        />
+      )}
+    </group>
+  )
+}
+
+/** The ridge cap's thickness. */
+const RIDGE = 0.05
+/** About one tile course to this much slope. */
+const COURSE_LENGTH = 0.11
+
+/** Courses for a roof whose caller did not say: one per `COURSE_LENGTH` of slope, at least three. */
+function defaultCourses(style: RoofStyle, [, height, depth]: Vec3, overhang: number): number {
+  if (style === 'hip') return 0
+  const run = style === 'gable' ? depth / 2 + overhang : depth + 2 * overhang
+  return Math.max(3, Math.round(Math.hypot(run, height) / COURSE_LENGTH))
+}
+
+/** An extrusion of `shape`, `depth` deep and centred on z = 0, its edges rounded by `bevel`, grown by `grow` all round. */
+function extrude(shape: Point2[], depth: number, bevel: number, grow: number): BufferGeometry {
+  const b = Math.min(bevel, depth * 0.45)
+  const core = Math.max(depth - 2 * b, 1e-4)
+  const geometry = new ExtrudeGeometry(new Shape(shape.map(([x, y]) => new Vector2(x, y))), {
+    depth: core,
+    bevelEnabled: true,
+    bevelThickness: b + grow,
+    bevelSize: b,
+    bevelOffset: -b + grow,
+    bevelSegments: 2,
+    curveSegments: 1,
+  })
+  geometry.translate(0, 0, -core / 2)
+  return markBevel(geometry, capOrWall)
+}
+
+/**
+ * A flat shape given depth, centred on `at`: a star, a crown, an awning's
+ * edge, a sign. `shape` is its outline in the XY plane, in order round it;
+ * it faces +Z. Its edges are rounded by `bevel`. Its outline is a copy grown
+ * by the outline's width, since its flat-shaded sides would crack a pushed one.
+ */
+export function Extruded({
+  shape,
+  depth,
+  bevel = BEVEL.plate,
+  color,
+  at,
+  rot,
+  outline = true,
+}: Solid & { shape: Point2[]; depth: number; bevel?: number }) {
+  const key = geometryKey('extruded', shape.flat(), depth, bevel)
+  const body = useShared(key, () => extrude(shape, depth, bevel, 0))
+  const shell = useShared(`${key}|shell`, () => extrude(shape, depth, bevel, OUTLINE.part))
+  return (
+    <group position={at} rotation={rot}>
+      <mesh geometry={body} material={celMaterial({ color }, 'kit')} userData={BATCH} dispose={null} />
+      {outline && <mesh geometry={shell} material={outlineMaterial} userData={BATCH} dispose={null} />}
+    </group>
+  )
+}
+
+/** A unit sphere with `across` segments round and about two thirds as many down, with no bevel on it. */
+function sphere(across: number): BufferGeometry {
+  const geometry = new SphereGeometry(1, across, Math.max(8, Math.round(across * 0.7)))
+  geometry.setAttribute('aBevel', new BufferAttribute(new Float32Array(geometry.getAttribute('position').count), 1))
+  return geometry
+}
+
+/**
+ * A ball centred on `at`, stretched by `squash` on each axis: shrubs, heads,
+ * knobs, clouds of foliage. Its outline is a scaled shell (`outlineScale`), the
+ * same width on every axis.
+ */
+export function Blob({ radius, squash = [1, 1, 1], color, at, rot, outline = true }: Solid & { radius: number; squash?: Vec3 }) {
+  const axes = squash.map((s) => radius * s) as Vec3
+  const across = roundSides(Math.max(...axes))
+  const geometry = useShared(geometryKey('blob', across), () => sphere(across))
+  const shell = axes.map((a) => a * outlineScale(a, OUTLINE.part)) as Vec3
+  return (
+    <group position={at} rotation={rot}>
+      <mesh geometry={geometry} material={celMaterial({ color }, 'kit')} scale={axes} userData={BATCH} dispose={null} />
+      {outline && <mesh geometry={geometry} material={outlineMaterial} scale={shell} userData={BATCH} dispose={null} />}
+    </group>
+  )
+}
+
+/**
+ * A window pane or a lamp, centred on `at`: drawn in the glow material, so it
+ * is warm glass by day and brightens into light, and bloom, as night falls.
+ * Use `landmark.lit` for windows.
+ */
+export function Lit({ size, color, at, rot, outline = true }: Solid & { size: Vec3 }) {
+  const geometry = useShared(geometryKey('block', size, LIT_BEVEL), () => fromMeshData(chamferedBox(size, LIT_BEVEL)))
+  return (
+    <mesh geometry={geometry} material={glowMaterial(color)} position={at} rotation={rot} userData={BATCH} dispose={null}>
+      {outline && <mesh geometry={geometry} material={outlineShellMaterial(OUTLINE.part)} userData={BATCH} dispose={null} />}
+    </mesh>
+  )
+}
+
+/* ───────────── composites ───────────── */
+
+/** How a window is put together, in model units. */
+const WINDOW = { border: 0.032, frameDepth: 0.05, pane: 0.02, bar: 0.022, sill: { height: 0.035, depth: 0.08, reach: 0.03 } }
+
+/**
+ * A framed window set on a wall: `at` is the middle of the opening on the
+ * wall's surface and the window stands out toward its +Z. A frame, a lit pane,
+ * glazing bars (`bars`: a cross, or none) and a sill.
+ */
+export function Window({
+  size: [w, h],
+  at,
+  rot,
+  frame = landmark.offWhite,
+  glass = landmark.lit,
+  bars = true,
+  sill = true,
+}: Placed & { size: [number, number]; frame?: string; glass?: string; bars?: boolean; sill?: boolean }) {
+  const { border, frameDepth, pane, bar } = WINDOW
+  const front = frameDepth - 0.01
+  return (
+    <group position={at} rotation={rot}>
+      <Block size={[w + 2 * border, h + 2 * border, frameDepth]} at={[0, 0, frameDepth / 2 - 0.01]} color={frame} bevel={0.014} />
+      <Lit size={[w, h, pane]} at={[0, 0, front]} color={glass} />
+      {bars && (
+        <>
+          <Block size={[bar, h, pane]} at={[0, 0, front + pane / 2]} color={frame} bevel={0.008} outline={false} />
+          <Block size={[w, bar, pane]} at={[0, h * 0.12, front + pane / 2]} color={frame} bevel={0.008} outline={false} />
+        </>
+      )}
+      {sill && (
+        <Block
+          size={[w + 2 * border + 2 * WINDOW.sill.reach, WINDOW.sill.height, WINDOW.sill.depth]}
+          at={[0, -h / 2 - border - WINDOW.sill.height / 2 + 0.008, WINDOW.sill.depth / 2 - 0.01]}
+          color={frame}
+          bevel={0.012}
+        />
+      )}
+    </group>
+  )
+}
+
+/** How a door is put together, in model units. */
+const DOOR = { border: 0.036, frameDepth: 0.05, slab: 0.03, step: { height: 0.045, depth: 0.13, reach: 0.05 } }
+
+/**
+ * A panelled door in a frame, with a knob and a step: `at` is the middle of
+ * its threshold on the wall's surface, and it stands out toward its +Z.
+ */
+export function Door({
+  size: [w, h],
+  at,
+  rot,
+  color,
+  frame = landmark.offWhite,
+  knob = landmark.gold,
+  step = landmark.stone,
+}: Placed & { size: [number, number]; color: string; frame?: string; knob?: string; step?: string }) {
+  const { border, frameDepth, slab } = DOOR
+  const face = frameDepth - 0.012 + slab / 2
+  const panel: Vec3 = [w * 0.62, h * 0.3, 0.012]
+  return (
+    <group position={at} rotation={rot}>
+      <Block size={[w + 2 * border, h + border, frameDepth]} at={[0, (h + border) / 2, frameDepth / 2 - 0.01]} color={frame} bevel={0.014} />
+      <Block size={[w, h, slab]} at={[0, h / 2, frameDepth - 0.012]} color={color} bevel={0.01} />
+      {[0.29, 0.69].map((y) => (
+        <Block key={y} size={panel} at={[0, h * y, face]} color={color} bevel={0.005} />
+      ))}
+      <Blob radius={0.02} at={[w * 0.32, h * 0.48, face + 0.012]} color={knob} />
+      <Block
+        size={[w + 2 * border + 2 * DOOR.step.reach, DOOR.step.height, DOOR.step.depth]}
+        at={[0, DOOR.step.height / 2, DOOR.step.depth / 2]}
+        color={step}
+        bevel={0.014}
+      />
+    </group>
+  )
+}
+
+/* ───────────── pictures ───────────── */
+
+/** The sharpest a picture's texture is filtered at a slant. */
+const MAX_ANISOTROPY = 8
+
+/**
+ * A real image on a surface, centred on `at`, facing its +Z: capsule art on a
+ * billboard, a painting on an easel. It takes the light like paint; `lit`
+ * makes it a backlit sign that keeps its brightness at night. Until the image
+ * arrives, or if it never does, a neutral plate stands in; nothing else waits
+ * for it.
+ */
+export function Picture({ src, size: [w, h], at, rot, lit = false }: Placed & { src: string; size: [number, number]; lit?: boolean }) {
+  const gl = useThree((state) => state.gl)
+  const [texture, setTexture] = useState<Texture | null>(null)
+  useEffect(() => {
+    let live = true
+    let loaded: Texture | null = null
+    new TextureLoader().load(
+      src,
+      (t) => {
+        t.colorSpace = SRGBColorSpace
+        t.anisotropy = Math.min(MAX_ANISOTROPY, gl.capabilities.getMaxAnisotropy())
+        loaded = t
+        if (live) setTexture(t)
+        else t.dispose()
+      },
+      undefined,
+      // A missing image leaves the plate in place.
+      () => undefined,
+    )
+    return () => {
+      live = false
+      loaded?.dispose()
+      setTexture(null)
+    }
+  }, [src, gl])
+  const material = useMemo<Material | null>(
+    () => (texture ? (lit ? new MeshBasicMaterial({ map: texture }) : pictureMaterial(texture)) : null),
+    [texture, lit],
+  )
+  useEffect(() => () => material?.dispose(), [material])
+  const plane = useShared(geometryKey('plane', w, h), () => new PlaneGeometry(w, h))
+  return (
+    <mesh geometry={plane} material={material ?? celMaterial({ color: landmark.stone })} position={at} rotation={rot} dispose={null} />
+  )
+}
+
+/* ───────────── motion ───────────── */
+
+/*
+ * Motion runs from the shared clock, `lookUniforms.time`, which stands still
+ * under reduced motion, so everything that moves holds still with it. Each
+ * helper turns or moves its children about its own origin, put at `at`.
+ */
+
+interface Moving {
+  children: ReactNode
+  /** Where the pivot goes. */
+  at?: Vec3
+  /** Radians a second. */
+  speed?: number
+}
+
+/** Floats its children up and down by `amount`. */
+export function Bob({ children, at, amount = 0.05, speed = 1.6, phase = 0 }: Moving & { amount?: number; phase?: number }) {
+  const ref = useRef<Group>(null)
+  useFrame(() => {
+    if (ref.current) ref.current.position.y = wave(lookUniforms.time.value, amount, speed, phase)
+  })
+  return (
+    <group position={at}>
+      <group ref={ref} userData={MOVING}>{children}</group>
+    </group>
+  )
+}
+
+/** Turns its children steadily about their upright axis. */
+export function Spin({ children, at, speed = 0.8 }: Moving) {
+  const ref = useRef<Group>(null)
+  useFrame(() => {
+    if (ref.current) ref.current.rotation.y = spinAngle(lookUniforms.time.value, speed)
+  })
+  return (
+    <group position={at}>
+      <group ref={ref} userData={MOVING}>{children}</group>
+    </group>
+  )
+}
+
+/** Rocks its children `amount` radians either way about `axis`: a flag, a tail, a hanging sign. */
+export function Sway({
+  children,
+  at,
+  amount = 0.15,
+  speed = 1.4,
+  phase = 0,
+  axis = 'z',
+}: Moving & { amount?: number; phase?: number; axis?: 'x' | 'y' | 'z' }) {
+  const ref = useRef<Group>(null)
+  useFrame(() => {
+    if (ref.current) ref.current.rotation[axis] = wave(lookUniforms.time.value, amount, speed, phase)
+  })
+  return (
+    <group position={at}>
+      <group ref={ref} userData={MOVING}>{children}</group>
+    </group>
+  )
+}
+
+/* ───────────── the footprint check ───────────── */
+
+/**
+ * Holds a landmark and, in development only, warns once if any of it leaves
+ * the footprint (1.3 model units round, 2.6 tall). Production skips the check.
+ */
+export function Footprint({ name, children }: { name: string; children: ReactNode }) {
+  const ref = useRef<Group>(null)
+  useEffect(() => {
+    if (process.env.NODE_ENV === 'production' || !ref.current) return
+    const root = ref.current
+    root.updateWorldMatrix(true, true)
+    const toLocal = root.matrixWorld.clone().invert()
+    const v = new Vector3()
+    let outside: Vector3 | null = null
+    root.traverse((object) => {
+      const mesh = object as Mesh
+      if (outside || !mesh.isMesh) return
+      const position = mesh.geometry.getAttribute('position')
+      for (let i = 0; i < position.count && !outside; i++) {
+        v.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld).applyMatrix4(toLocal)
+        if (!withinFootprint(v)) outside = v.clone()
+      }
+    })
+    if (outside) console.warn(`The ${name} landmark leaves its footprint at`, (outside as Vector3).toArray())
+  }, [name])
+  return <group ref={ref}>{children}</group>
+}
+
+/* ───────────── batching ───────────── */
+
+/** A copy of `geometry` with only what the kit's materials read, carried by `matrix`. */
+function baked(geometry: BufferGeometry, matrix: Matrix4): BufferGeometry {
+  const out = new BufferGeometry()
+  const count = geometry.getAttribute('position').count
+  out.setAttribute('position', geometry.getAttribute('position').clone())
+  out.setAttribute('normal', geometry.getAttribute('normal').clone())
+  const bevel = geometry.getAttribute('aBevel')
+  out.setAttribute('aBevel', bevel ? bevel.clone() : new BufferAttribute(new Float32Array(count), 1))
+  // Everything indexed, so shared vertices stay shared once merged.
+  out.setIndex(geometry.index ? geometry.index.clone() : Array.from({ length: count }, (_, i) => i))
+  out.applyMatrix4(matrix)
+  return out
+}
+
+/**
+ * Merges the still kit meshes under `root` into one mesh per material, in
+ * `root`'s own space, and hides the originals: a landmark of a hundred parts
+ * and their outlines draws in about a dozen calls. Moving groups and anything
+ * not flagged as a kit part (a picture) are left as they are. `undo` shows the
+ * originals again and frees the merged geometry.
+ */
+export function batchStatic(root: Object3D): { meshes: Mesh[]; undo(): void } {
+  root.updateWorldMatrix(true, true)
+  const toRoot = root.matrixWorld.clone().invert()
+  const byMaterial = new Map<Material, BufferGeometry[]>()
+  const hidden: Mesh[] = []
+  const visit = (object: Object3D) => {
+    if (object.userData.moving) return
+    const mesh = object as Mesh
+    if (mesh.isMesh && mesh.userData.batch && mesh.visible && !Array.isArray(mesh.material)) {
+      const material = mesh.material as Material
+      const list = byMaterial.get(material) ?? []
+      list.push(baked(mesh.geometry, new Matrix4().multiplyMatrices(toRoot, mesh.matrixWorld)))
+      byMaterial.set(material, list)
+      hidden.push(mesh)
+    }
+    for (const child of object.children) visit(child)
+  }
+  visit(root)
+
+  const meshes: Mesh[] = []
+  for (const [material, list] of byMaterial) {
+    const merged = mergeGeometries(list)
+    for (const g of list) g.dispose()
+    if (!merged) continue
+    const mesh = new Mesh(merged, material)
+    mesh.userData.batched = true
+    meshes.push(mesh)
+    root.add(mesh)
+  }
+  for (const mesh of hidden) mesh.visible = false
+  return {
+    meshes,
+    undo() {
+      for (const mesh of meshes) {
+        root.remove(mesh)
+        mesh.geometry.dispose()
+      }
+      for (const mesh of hidden) mesh.visible = true
+    },
+  }
+}
+
+/**
+ * Holds a landmark and, once it is mounted, batches its still parts
+ * (`batchStatic`). Its children must not change after mounting; anything that
+ * moves goes in `Bob`, `Spin` or `Sway`, which stay live.
+ */
+export function Batched({ children }: { children: ReactNode }) {
+  const ref = useRef<Group>(null)
+  useLayoutEffect(() => {
+    if (!ref.current) return
+    const batch = batchStatic(ref.current)
+    return () => batch.undo()
+  }, [])
+  return <group ref={ref}>{children}</group>
+}

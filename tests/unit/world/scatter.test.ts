@@ -2,10 +2,14 @@ import { describe, it, expect } from 'vitest'
 import { scatter } from '@/content/sky'
 import { districts, places } from '@/content/world'
 import { angleDeg, dirOf } from '@/lib/world/geo'
+import { MODEL_SCALE } from '@/lib/world/camera'
+import { FOOTPRINT } from '@/lib/world/kit'
 import {
+  BLOCK_CLEAR,
   BLOCK_COUNT_MAX,
   ROUTE_ARCS,
   SCATTER_SEEDS,
+  TREE_CLEAR,
   TREE_COUNT,
   paddlePath,
   routes,
@@ -16,6 +20,21 @@ import { isLand } from '@/lib/world/terrain'
 
 const works = districts[0]
 const home = districts[4]
+/** How far a landmark's footprint reaches from its place, seen from the centre, in degrees. */
+const FOOTPRINT_DEG = (FOOTPRINT.radius * MODEL_SCALE * 180) / Math.PI
+
+describe('clearances', () => {
+  it('keep trees and blocks at least 7 degrees from a place, clear of any landmark footprint', () => {
+    expect(FOOTPRINT_DEG).toBeCloseTo(6.55, 1)
+    expect(TREE_CLEAR.place).toBeGreaterThanOrEqual(7)
+    expect(BLOCK_CLEAR).toBeGreaterThanOrEqual(7)
+    expect(Math.min(TREE_CLEAR.place, BLOCK_CLEAR)).toBeGreaterThan(FOOTPRINT_DEG)
+  })
+
+  it('leave room between places, which stand at least 9 degrees apart', () => {
+    for (const a of places) for (const b of places) if (a !== b) expect(angleDeg(dirOf(a.at), dirOf(b.at))).toBeGreaterThan(9)
+  })
+})
 
 describe('trees', () => {
   const trees = scatterTrees(SCATTER_SEEDS.trees, districts, places)
@@ -27,7 +46,7 @@ describe('trees', () => {
     for (const x of trees) {
       expect(isLand(x.dir, districts)).toBe(true)
       expect(angleDeg(x.dir, dirOf(works.center))).toBeGreaterThan(17)
-      for (const p of places) expect(angleDeg(x.dir, dirOf(p.at))).toBeGreaterThan(6)
+      for (const p of places) expect(angleDeg(x.dir, dirOf(p.at))).toBeGreaterThan(7.5)
     }
   })
 
@@ -71,7 +90,7 @@ describe('city blocks', () => {
     expect(blocks.length).toBeLessThanOrEqual(BLOCK_COUNT_MAX)
     for (const b of blocks) {
       expect(isLand(b.dir, districts)).toBe(true)
-      for (const p of places) expect(angleDeg(b.dir, dirOf(p.at))).toBeGreaterThan(4.6)
+      for (const p of places) expect(angleDeg(b.dir, dirOf(p.at))).toBeGreaterThan(7)
     }
   })
 

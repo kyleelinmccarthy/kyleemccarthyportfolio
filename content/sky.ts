@@ -27,13 +27,33 @@ export const terrain = {
 } as const
 
 /**
- * Colours the landmarks share, beyond their district's own. Windows are lit:
- * they glow harder as the light falls. A roof is its district's colour
- * darkened by `roofShade`.
+ * The landmarks' palette: every landmark is coloured from this and its
+ * district's colour, nothing else. It is the look test's palette, softened:
+ * no flat primaries, the whites warm, the darks indigo rather than black, so
+ * that under cel shading with coloured shadows the landmarks read as painted
+ * rather than plastic. `lit` is window glass: warm amber by day, and, drawn
+ * with the glow material, it brightens into a lit window as the light falls.
  */
 export const landmark = {
-  window: '#FFD166',
-  roofShade: 0.4,
+  offWhite: '#F7F3F9',
+  cream: '#FAEAD2',
+  coral: '#E97F74',
+  pink: '#F29CBB',
+  gold: '#EFC466',
+  orange: '#EFA06A',
+  blue: '#5C84E0',
+  sky: '#A6CDEF',
+  teal: '#46B5AB',
+  green: '#5EAC7A',
+  purple: '#8F7BDA',
+  stone: '#E1DCEA',
+  slate: '#8E98B2',
+  indigo: '#3C3767',
+  brick: '#BE6C5E',
+  wood: '#C69A6E',
+  sand: '#F1DCB4',
+  glass: '#BDDAF0',
+  lit: '#E5B172',
 } as const
 
 /**

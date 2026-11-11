@@ -9,6 +9,7 @@ import { dirOf, surfaceFrame } from '@/lib/world/geo'
 import { labelId } from '@/lib/world/labels'
 import { isClick } from '@/lib/world/rig'
 import { groundOf } from '@/lib/world/terrain'
+import { Batched, Footprint } from './models/kit'
 import { modelFor } from './models/registry'
 
 /**
@@ -95,7 +96,11 @@ export function Places({ places, districts, onVisit }: PlacesProps) {
         }
         return (
           <OnGround key={place.id} at={place.at} districts={districts}>
-            <Model place={place} district={district} />
+            <Footprint name={place.id}>
+              <Batched>
+                <Model place={place} district={district} />
+              </Batched>
+            </Footprint>
             <mesh
               geometry={hit.geometry}
               material={hit.material}
