@@ -37,6 +37,32 @@ export const landmark = {
 } as const
 
 /**
+ * The small life on the planet: trees, city blocks, routes and the
+ * paddleboarder. Tree canopies are drawn from the pair for the district they
+ * stand in, with pink blossom round The Studio and Home. A traveller on a route
+ * takes the colour of the district it leaves (`District.color`), so it is not
+ * here.
+ */
+export const scatter = {
+  blossom: '#FFB3D1',
+  leaf: {
+    works: ['#3FAE6A', '#58C27D'],
+    frenzy: ['#3FAE6A', '#7AD08A'],
+    hours: ['#3FAE6A', '#F7B267'],
+    studio: ['#FFB3D1', '#FF8FBF'],
+    home: ['#58C27D', '#FFB3D1'],
+  },
+  /** The tall blocks of The Works. */
+  blocks: ['#FBFAFF', '#C9E8FF', '#FFF1D8', '#DDE3F2', '#B8C8F0'],
+  /** The few low ones in the other districts. */
+  smallBlocks: ['#FFF1D8', '#FBFAFF'],
+  /** The dashed route lines. */
+  route: '#FFFFFF',
+  /** A generic paddleboarder: board, body, skin and paddle. */
+  paddle: { board: '#FFD166', body: '#2EC4B6', skin: '#FFD9B8', blade: '#D09B62' },
+} as const
+
+/**
  * A colour handed to a shader as it stands: red, green and blue in linear
  * light, not parsed from sRGB. Values above 1 are brighter than white, for the
  * bloom to catch.

@@ -72,7 +72,8 @@ test('the panel is readable before the 3D code arrives', async ({ page }) => {
     }
     await route.fulfill({ response, body })
   })
-  await page.goto('/places/beacon')
+  // Not the load event: under load the page's own scripts can start the 3D chunks before it fires, and `load` then waits for them.
+  await page.goto('/places/beacon', { waitUntil: 'domcontentloaded' })
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Beacon')
   expect(released).toBe(false)
   await expect(page.getByTestId('world-poster')).toBeVisible()

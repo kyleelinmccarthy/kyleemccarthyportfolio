@@ -4,6 +4,7 @@ import type { Page } from '@playwright/test'
 import { hero } from '../../content/about'
 import { placeById, places } from '../../content/world'
 import { formatCoord } from '../../lib/world/geo'
+import { drivesTheCanvas, rig } from './canvas'
 
 /**
  * A control clicked before React has hydrated is a dead click. React marks the
@@ -142,10 +143,8 @@ test('without JavaScript on a phone, the first index link clears the name and th
 
 type Box = { x: number; y: number; width: number; height: number }
 
-/** The canvas's wrapper, which reports what the camera rig is doing. */
-const rig = (page: Page) => page.locator('[data-rig-mode]')
-
 test('hammering next on the tour ends on the place the URL names', async ({ page }) => {
+  drivesTheCanvas()
   // Review Focus 3
   await page.goto('/places/home')
   await expect(page.locator('canvas')).toBeVisible({ timeout: 15000 })
@@ -165,6 +164,7 @@ test.describe('on a wide screen, at a place', () => {
   test.skip(({ isMobile }) => isMobile, 'the panel is a bottom sheet on a phone')
 
   test('the open view takes the pointer, and the panel scrolls under the wheel without moving the camera', async ({ page }) => {
+    drivesTheCanvas()
     await page.goto('/places/beacon')
     await expect(page.locator('canvas')).toBeVisible({ timeout: 15000 })
     await expect(rig(page)).toHaveAttribute('data-rig-mode', 'focus', { timeout: 10000 })
@@ -187,6 +187,7 @@ test.describe('on a wide screen, at a place', () => {
   })
 
   test('scrolling out over the planet returns to it', async ({ page }) => {
+    drivesTheCanvas()
     await page.goto('/places/beacon')
     await expect(page.locator('canvas')).toBeVisible({ timeout: 15000 })
     await expect(rig(page)).toHaveAttribute('data-rig-mode', 'focus', { timeout: 10000 })

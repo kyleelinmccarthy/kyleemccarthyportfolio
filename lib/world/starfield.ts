@@ -32,7 +32,7 @@ const BAND_SPREAD = { stars: 0.2, dust: 0.14 }
 const SIZE = { scattered: [1.6, 2.2], band: [1.2, 1.6], dust: [90, 120] } as const
 
 /** A random direction, uniform enough for a sky; a draw too near the centre to have one is drawn again. */
-function anywhere(rand: () => number): Vector3 {
+export function anywhere(rand: () => number): Vector3 {
   const d = new Vector3()
   do d.set(rand() - 0.5, rand() - 0.5, rand() - 0.5)
   while (d.lengthSq() < 1e-6)

@@ -10,6 +10,7 @@ import { Labels } from '@/components/hud/Labels'
 import { useTheme } from '@/components/hud/ThemeProvider'
 import { DOWNGRADE_SAMPLES, shouldDowngrade, type Quality } from '@/lib/world/quality'
 import { districtFromSearch, placeHref, placeIdFromPath } from '@/lib/world/route'
+import { Ambient } from './Ambient'
 import { CameraRig, type RigReport } from './CameraRig'
 import { Clouds } from './Clouds'
 import { Effects } from './Effects'
@@ -20,6 +21,7 @@ import { disposeMaterials } from './materials'
 import { NightSky } from './NightSky'
 import { Places } from './Places'
 import { Planet } from './Planet'
+import { Scatter } from './Scatter'
 import { SkyDome } from './SkyDome'
 
 export interface WorldProps {
@@ -177,6 +179,8 @@ export function WorldCanvas({ districts, places, quality: initialQuality, reduce
           <NightSky quality={quality} />
           <Clouds quality={quality} />
           <Planet districts={districts} quality={quality} />
+          <Scatter districts={districts} places={places} quality={quality} />
+          <Ambient districts={districts} quality={quality} />
           <Places places={places} districts={districts} onVisit={visit} />
           {quality === 'high' ? <Effects /> : null}
         </Canvas>

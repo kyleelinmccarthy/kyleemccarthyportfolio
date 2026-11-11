@@ -5,6 +5,7 @@ import { districts, places } from '../../content/world'
 import { MODEL_SCALE, orbitPose, overviewDistance } from '../../lib/world/camera'
 import { angleDeg, dirOf } from '../../lib/world/geo'
 import { groundOf, isLand } from '../../lib/world/terrain'
+import { drivesTheCanvas, rig } from './canvas'
 
 /**
  * On a local production build the two /_vercel/... scripts 404 and log console
@@ -111,15 +112,6 @@ test('clicks pass through empty sky to the canvas while the controls still work'
   await page.getByRole('button', { name: 'Index' }).click()
   await expect(page.locator('#index')).toBeVisible()
 })
-
-/**
- * For a test that drives the canvas or waits on the rig. Headless Chromium renders in software at 3–5 frames a second,
- * so these timings measure the test machine; real-device frame rate is measured separately.
- */
-const drivesTheCanvas = () => test.slow()
-
-/** The canvas's wrapper, which reports what the camera rig is doing. */
-const rig = (page: Page) => page.locator('[data-rig-mode]')
 
 /** Records every mode the rig reports from the page's first moment, so a passing one is not missed. */
 async function recordRigModes(page: Page) {
