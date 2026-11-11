@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Page } from './canvas'
 
 /**
  * On a local production build the two /_vercel/... scripts 404 and log console

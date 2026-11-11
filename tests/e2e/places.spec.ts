@@ -1,10 +1,8 @@
-import { test, expect } from '@playwright/test'
-import type { Page } from '@playwright/test'
+import { drivesTheCanvas, expect, rig, scaleRender, test, type Page } from './canvas'
 // Relative imports: Playwright does not know the `@/` alias.
 import { hero } from '../../content/about'
 import { placeById, places } from '../../content/world'
 import { formatCoord } from '../../lib/world/geo'
-import { drivesTheCanvas, rig } from './canvas'
 
 /**
  * A control clicked before React has hydrated is a dead click. React marks the
@@ -90,6 +88,7 @@ test('at half past five it is still night, and the greeting is already Morning',
 
 test('the index is readable without JavaScript', async ({ browser }) => {
   const ctx = await browser.newContext({ javaScriptEnabled: false })
+  await scaleRender(ctx)
   const page = await ctx.newPage()
   await page.goto('/')
   await expect(page.locator('#index a').first()).toBeVisible()
@@ -126,6 +125,7 @@ test('every place has a share image, and a project place shows its own hero', as
 
 test('without JavaScript on a phone, the first index link clears the name and the headline', async ({ browser }) => {
   const ctx = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 390, height: 844 } })
+  await scaleRender(ctx)
   const page = await ctx.newPage()
   await page.goto('/')
   const link = page.locator('#index a').first()

@@ -1,11 +1,10 @@
-import { test, expect, type Page } from '@playwright/test'
+import { drivesTheCanvas, expect, rig, test, type Page } from './canvas'
 import { PerspectiveCamera, type Vector3 } from 'three'
 // Relative imports: Playwright does not know the `@/` alias.
 import { districts, places } from '../../content/world'
 import { MODEL_SCALE, orbitPose, overviewDistance } from '../../lib/world/camera'
 import { angleDeg, dirOf } from '../../lib/world/geo'
 import { groundOf, isLand } from '../../lib/world/terrain'
-import { drivesTheCanvas, rig } from './canvas'
 
 /**
  * On a local production build the two /_vercel/... scripts 404 and log console

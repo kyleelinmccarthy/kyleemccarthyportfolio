@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './canvas'
 
 const retired: Array<[from: string, to: string]> = [
   ['/about', '/places/home'],

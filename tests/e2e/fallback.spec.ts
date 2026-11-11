@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { expect, scaleRender, test, type Page } from './canvas'
 
 /** See world.spec.ts: Vercel's scripts are missing off Vercel, and nothing else is excused. */
 const offVercel = (text: string) => text.includes('/_vercel/')
@@ -86,6 +86,7 @@ test('the panel is readable before the 3D code arrives', async ({ page }) => {
 
 test('reduced motion runs clean', async ({ browser }) => {
   const ctx = await browser.newContext({ reducedMotion: 'reduce' })
+  await scaleRender(ctx)
   const page = await ctx.newPage()
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))

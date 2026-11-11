@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Page } from './canvas'
 // Relative imports: Playwright does not know the `@/` alias.
 import { contact } from '../../content/contact'
 
