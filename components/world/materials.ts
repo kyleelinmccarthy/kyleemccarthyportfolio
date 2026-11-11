@@ -56,6 +56,12 @@ const glowCache = new Map<string, MeshBasicMaterial>()
  * shade and the key light, with a rim of sky light. `land` adds the painted
  * grass. One material per (colour, vertex colours, variant), shared by everything
  * that asks for it.
+ *
+ * Shared means no mesh owns it. react-three-fiber disposes of what a mesh holds
+ * when the mesh unmounts, so every mesh drawn with this, `outlineMaterial` or
+ * `glowMaterial` passes `dispose={null}`; otherwise one landmark leaving would
+ * free the material under all the others. The materials are freed together by
+ * `disposeMaterials`, when the world goes.
  */
 export function celMaterial(opts: { color?: string; vertexColors?: boolean }, variant: CelVariant = 'default'): MeshToonMaterial {
   const key = `${opts.color ?? ''}|${opts.vertexColors ? 'vertex' : ''}|${variant}`

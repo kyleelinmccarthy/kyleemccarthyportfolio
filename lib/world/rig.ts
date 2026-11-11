@@ -2,7 +2,7 @@ import { Quaternion, Vector3 } from 'three'
 import type { District, Place } from '@/content/types'
 import { flightAt, focusPose, orbitPose, type Pose } from './camera'
 import { dirOf, surfaceFrame } from './geo'
-import { heightAt } from './terrain'
+import { groundOf } from './terrain'
 
 /**
  * The camera rig's decisions, kept apart from the canvas so they can be tested.
@@ -40,7 +40,7 @@ const DRAG_RADIANS = 0.006
 export const AUTO_ROTATE_IDLE = 9
 /** The camera keeps this far (radians) from either pole: OrbitControls' polar limits are this and π minus this. */
 export const POLAR_LIMIT = 0.15 * Math.PI
-/** A pointer that moved this many pixels or more between down and up was dragging, not clicking. */
+/** A pointer that moved more than this many pixels between down and up was dragging, not clicking. */
 export const CLICK_SLOP = 6
 /** How far out the camera sits when it turns an island towards the visitor. */
 const ISLAND_DISTANCE = 2.75
@@ -104,14 +104,24 @@ export function rigAutoRotates(state: RigState): boolean {
 
 /** True if a pointer that moved `distance` pixels between down and up was a click. */
 export function isClick(distance: number): boolean {
-  return distance < CLICK_SLOP
+  return distance <= CLICK_SLOP
+}
+
+/**
+ * The flight under way, re-aimed to end `distance` from the centre in the same
+ * direction and facing (for a flight home when the screen changes shape and
+ * the overview moves). Anything but a flight is returned as it is.
+ */
+export function retargetFlight(state: RigState, distance: number): RigState {
+  const { flight } = state
+  if (state.mode !== 'fly' || !flight) return state
+  const position = flight.to.position.clone().setLength(distance)
+  return { ...state, flight: { ...flight, to: { ...flight.to, position } } }
 }
 
 /** Close to a place, facing it from the south, standing on its ground. */
 export function placeGoal(place: Place, districts: District[]): Pose {
-  const dir = dirOf(place.at)
-  const ground = dir.clone().multiplyScalar(1 + heightAt(dir, districts))
-  return focusPose(ground, surfaceFrame(dir), place.height, 0)
+  return focusPose(groundOf(place.at, districts), surfaceFrame(dirOf(place.at)), place.height, 0)
 }
 
 /** Out in space with an island turned towards the camera. */

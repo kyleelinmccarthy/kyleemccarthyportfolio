@@ -152,9 +152,13 @@ test('hammering next on the tour ends on the place the URL names', async ({ page
   for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowRight')
   await expect(page).toHaveURL('/places/ruckus')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Ruckus')
-  // The camera lands on the place the URL names, not on one it was sent to on the way.
-  await expect(rig(page)).toHaveAttribute('data-rig-mode', 'focus', { timeout: 10000 })
-  await expect(rig(page)).toHaveAttribute('data-rig-target', 'ruckus')
+  // The camera lands on the place the URL names, not on one it was sent to on the way. Both are
+  // read together, so a camera stuck in focus somewhere else cannot pass.
+  await expect
+    .poll(async () => [await rig(page).getAttribute('data-rig-target'), await rig(page).getAttribute('data-rig-mode')], {
+      timeout: 10000,
+    })
+    .toEqual(['ruckus', 'focus'])
 })
 
 test.describe('on a wide screen, at a place', () => {

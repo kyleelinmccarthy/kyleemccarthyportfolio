@@ -1,5 +1,5 @@
 import type { Vector3 } from 'three'
-import type { District, DistrictId } from '@/content/types'
+import type { District, DistrictId, LatLon } from '@/content/types'
 import { D2R, dirOf } from './geo'
 import { noise3 } from './rng'
 
@@ -64,4 +64,10 @@ export function heightAt(dir: Vector3, districts: District[]): number {
 /** Height of the ground for a land value already in hand, so a caller with `landValue` need not evaluate twice. */
 export function heightOfValue(v: number): number {
   return v < SHORE ? 0 : 0.012 + 0.02 * smoothstep(SHORE, 0.55, v)
+}
+
+/** The point on the ground at a latitude and longitude: sea level pushed out by the land's height. */
+export function groundOf(at: LatLon, districts: District[]): Vector3 {
+  const dir = dirOf(at)
+  return dir.multiplyScalar(1 + heightAt(dir, districts))
 }

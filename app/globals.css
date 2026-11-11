@@ -16,6 +16,9 @@
   --edge: rgba(255, 255, 255, 0.95);
   --line: rgba(22, 25, 58, 0.16);
   --shadow: 0 14px 44px rgba(20, 35, 90, 0.2);
+  /* Map labels' leader lines and the ring round their pins, the same by day and night. */
+  --label-line: #FFFFFF;
+  --label-halo: rgba(255, 255, 255, 0.28);
 }
 
 [data-theme='night'] {
@@ -150,6 +153,152 @@
     visibility: visible;
     transition-delay: 0s;
   }
+  /*
+   * Map labels, from the look test. Each is a link whose own box is a 24px
+   * square on its anchor (room enough to press), with the pin at its middle
+   * and the leader line and the tag above. The canvas moves it with a transform
+   * and sets data-on while it can be seen (on the near side, on screen, not
+   * under the panel, in the tier the camera's distance calls for) and data-tier:
+   * place, district, or dot. A label without data-on is visibility: hidden, so
+   * it leaves the tab order and the accessibility tree.
+   */
+  #labels {
+    position: fixed;
+    inset: 0;
+    z-index: 3;
+    overflow: hidden;
+    pointer-events: none;
+    transition: opacity 250ms;
+  }
+  #labels[data-flying] {
+    opacity: 0;
+  }
+  .lm {
+    position: absolute;
+    left: -12px;
+    top: -12px;
+    display: block;
+    width: 24px;
+    height: 24px;
+    color: var(--ink);
+    text-decoration: none;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+  /* A label fades in; it goes at once, so one round the back or off the screen is never left in view. */
+  .lm[data-on] {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transition: opacity 250ms;
+  }
+  #labels[data-flying] .lm {
+    pointer-events: none;
+  }
+  .lm:focus-visible {
+    outline: none;
+  }
+  .lm-pin {
+    position: absolute;
+    left: 8px;
+    top: 8px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--c);
+    box-shadow:
+      0 0 0 2px var(--label-line),
+      0 0 0 5px var(--label-halo);
+  }
+  .lm-stem {
+    position: absolute;
+    left: 12px;
+    bottom: 17px;
+    width: 1px;
+    height: 26px;
+    background: var(--label-line);
+    opacity: 0.85;
+  }
+  .lm-tag {
+    position: absolute;
+    left: 11px;
+    bottom: 42px;
+    display: grid;
+    gap: 1px;
+    padding: 5px 9px 6px;
+    white-space: nowrap;
+    text-align: left;
+    background: var(--glass);
+    border: 1px solid var(--edge);
+    border-radius: 3px;
+    box-shadow: var(--shadow);
+    -webkit-backdrop-filter: blur(12px) saturate(1.3);
+    backdrop-filter: blur(12px) saturate(1.3);
+    transition:
+      transform 150ms,
+      border-color 150ms;
+  }
+  .lm-name {
+    font-family: var(--font-sans), system-ui, sans-serif;
+    font-weight: 600;
+    font-size: 11.5px;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+  }
+  .lm-note {
+    font-family: var(--font-mono), ui-monospace, monospace;
+    font-size: 9.5px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .lm:hover .lm-tag,
+  .lm[data-hot] .lm-tag,
+  .lm:focus-visible .lm-tag {
+    transform: translateY(-2px);
+    border-color: var(--c);
+  }
+  .lm:focus-visible .lm-tag {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+  }
+  /*
+   * From afar a place is its pin alone: a mark on the map, not a link, as the
+   * places crowd too close to press one by one (the districts' labels and the
+   * index are the way in). The link stays hidden while its pin shows, until
+   * the pointer finds the landmark on the planet; then it is a whole label,
+   * and stays one while the pointer is on it. Only its tag takes the pointer,
+   * so the pin never comes between the pointer and the landmark under it.
+   */
+  .lm[data-on][data-tier='dot'] {
+    pointer-events: none;
+  }
+  .lm[data-on][data-tier='dot']:not([data-hot], :hover) {
+    visibility: hidden;
+  }
+  .lm[data-on][data-tier='dot'] .lm-pin {
+    visibility: visible;
+  }
+  .lm[data-on][data-tier='dot'] .lm-tag {
+    pointer-events: auto;
+  }
+  .lm-district .lm-tag {
+    bottom: 50px;
+    padding: 7px 11px 8px;
+    border-left: 3px solid var(--c);
+  }
+  .lm-district .lm-name {
+    font-family: var(--font-display), system-ui, sans-serif;
+    font-weight: 700;
+    font-size: 15px;
+    letter-spacing: 0.015em;
+    text-transform: none;
+  }
+  .lm-district .lm-stem {
+    height: 34px;
+  }
+
   @media (max-width: 820px) {
     .index-panel {
       left: 14px;

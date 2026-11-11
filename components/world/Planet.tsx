@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo } from 'react'
+import type { ThreeEvent } from '@react-three/fiber'
 import {
   BackSide,
   BufferAttribute,
@@ -9,8 +10,12 @@ import {
   IcosahedronGeometry,
   LineBasicMaterial,
   ShaderMaterial,
+  Sphere,
   SphereGeometry,
   Vector3,
+  type Intersection,
+  type Mesh,
+  type Raycaster,
 } from 'three'
 import { terrain } from '@/content/sky'
 import type { District } from '@/content/types'
@@ -77,10 +82,40 @@ function seaGeometry(districts: District[], detail: number): BufferGeometry {
   return geometry
 }
 
+/** Sea level: no ground lies inside it, so it stands in for the planet when picking. */
+const SEA_LEVEL = new Sphere(new Vector3(), 1)
+
+/**
+ * Picks the planet as the sphere at sea level instead of its tens of thousands
+ * of triangles, which would be tested on every pointer move. Nothing on the far
+ * side can be seen past it, which is all picking needs of the planet.
+ */
+function pickAtSeaLevel(this: Mesh, raycaster: Raycaster, intersects: Intersection[]) {
+  const point = raycaster.ray.intersectSphere(SEA_LEVEL, new Vector3())
+  if (!point) return
+  const distance = raycaster.ray.origin.distanceTo(point)
+  if (distance >= raycaster.near && distance <= raycaster.far) intersects.push({ distance, point, object: this })
+}
+
+/**
+ * The planet takes the pointer itself, so a landmark round the back is never
+ * hovered or clicked through it. Clicking the sea or bare land does nothing.
+ */
+const stopAtPlanet = (e: ThreeEvent<PointerEvent | MouseEvent>) => e.stopPropagation()
+
 /** The land's mesh. Its material is shared through the cache, which frees it with the world. */
 function Land({ geometry }: { geometry: BufferGeometry }) {
   useDisposal(geometry)
-  return <mesh geometry={geometry} material={celMaterial({ vertexColors: true }, 'land')} />
+  return (
+    <mesh
+      geometry={geometry}
+      material={celMaterial({ vertexColors: true }, 'land')}
+      dispose={null}
+      raycast={pickAtSeaLevel}
+      onPointerOver={stopAtPlanet}
+      onClick={stopAtPlanet}
+    />
+  )
 }
 
 /** The direction the sea's highlights and cel bands are lit from, in view space. */
@@ -146,7 +181,15 @@ function Sea({ geometry }: { geometry: BufferGeometry }) {
   )
   useDisposal(geometry, material)
 
-  return <mesh geometry={geometry} material={material} />
+  return (
+    <mesh
+      geometry={geometry}
+      material={material}
+      raycast={pickAtSeaLevel}
+      onPointerOver={stopAtPlanet}
+      onClick={stopAtPlanet}
+    />
+  )
 }
 
 /** How far out the halo reaches, in planet radii. */

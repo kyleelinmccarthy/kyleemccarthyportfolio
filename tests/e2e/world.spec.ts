@@ -1,4 +1,10 @@
 import { test, expect, type Page } from '@playwright/test'
+import { PerspectiveCamera, type Vector3 } from 'three'
+// Relative imports: Playwright does not know the `@/` alias.
+import { districts, places } from '../../content/world'
+import { MODEL_SCALE, orbitPose, overviewDistance } from '../../lib/world/camera'
+import { angleDeg, dirOf } from '../../lib/world/geo'
+import { groundOf, isLand } from '../../lib/world/terrain'
 
 /**
  * On a local production build the two /_vercel/... scripts 404 and log console
@@ -60,12 +66,45 @@ test('the canvas paints a sky, not a black screen', async ({ page }) => {
   expect(br + bg + bb).toBeGreaterThan(tr + tg + tb)
 })
 
+/**
+ * A point near (x, y) where the pointer reaches the canvas: not a map label, nor
+ * any of the page's own controls. Labels sit over the planet wherever it puts them.
+ */
+async function canvasPointNear(page: Page, x: number, y: number) {
+  const point = await page.evaluate(
+    ([x0, y0]) => {
+      for (let r = 0; r <= 240; r += 8) {
+        for (let k = 0; k < (r === 0 ? 1 : 16); k++) {
+          const x = x0 + r * Math.cos((k * Math.PI) / 8)
+          const y = y0 + r * Math.sin((k * Math.PI) / 8)
+          if (document.elementFromPoint(x, y)?.tagName === 'CANVAS') return { x, y }
+        }
+      }
+      return null
+    },
+    [x, y],
+  )
+  expect(point, `a point on the canvas near ${x}, ${y}`).not.toBeNull()
+  return point!
+}
+
+/** The first of `points` that falls on the canvas, clear of every label and control. */
+async function firstOnCanvas<T extends { x: number; y: number }>(page: Page, points: T[]): Promise<T> {
+  const at = await page.evaluate(
+    (list) => list.find(({ x, y }) => document.elementFromPoint(x, y)?.tagName === 'CANVAS') ?? null,
+    points,
+  )
+  expect(at, 'a point on the canvas').not.toBeNull()
+  return at as T
+}
+
 test('clicks pass through empty sky to the canvas while the controls still work', async ({ page }) => {
   await page.goto('/')
   await expect(page.locator('canvas')).toBeVisible({ timeout: 15000 })
   const viewport = page.viewportSize()!
+  // Under the middle of the screen, past any map label there, the page's content layer lets the pointer through.
   const hit = await page.evaluate(
-    ([x, y]) => document.elementFromPoint(x, y)?.tagName ?? null,
+    ([x, y]) => document.elementsFromPoint(x, y).find((el) => !el.closest('#labels'))?.tagName ?? null,
     [Math.round(viewport.width / 2), Math.round(viewport.height / 2)],
   )
   expect(hit).toBe('CANVAS')
@@ -92,7 +131,8 @@ test('an island link turns the planet to it and leaves it in orbit', async ({ pa
   const modes = await recordRigModes(page)
   await page.goto('/?district=frenzy')
   await expect(page.locator('canvas')).toBeVisible({ timeout: 15000 })
-  await expect.poll(async () => (await modes()).at(-1), { timeout: 10000 }).toBe('orbit')
+  // A flight advances at most 0.1s a frame, and software WebGL under a full suite draws only a few frames a second.
+  await expect.poll(async () => (await modes()).at(-1), { timeout: 20000 }).toBe('orbit')
   // It flew there, and never came down to a place.
   expect(await modes()).toContain('fly')
   expect(await modes()).not.toContain('focus')
@@ -102,18 +142,18 @@ test('an island link turns the planet to it and leaves it in orbit', async ({ pa
   expect(errors).toEqual([])
 })
 
-test('dragging the planet stops it turning and goes nowhere; clicking the sea does nothing', async ({ page }) => {
+test('dragging the planet stops it turning and goes nowhere', async ({ page }) => {
   await page.goto('/')
   await expect(page.locator('canvas')).toBeVisible({ timeout: 15000 })
   await expect(rig(page)).toHaveAttribute('data-rig-mode', 'orbit')
   await expect(rig(page)).toHaveAttribute('data-rig-autorotate', 'true')
   const { width, height } = page.viewportSize()!
-  await page.mouse.move(width * 0.5, height * 0.5)
+  const from = await canvasPointNear(page, width * 0.5, height * 0.5)
+  await page.mouse.move(from.x, from.y)
   await page.mouse.down()
-  await page.mouse.move(width * 0.5 + 120, height * 0.5 + 20, { steps: 8 })
+  await page.mouse.move(from.x + 120, from.y + 20, { steps: 8 })
   await page.mouse.up()
   await expect(rig(page)).toHaveAttribute('data-rig-autorotate', 'false')
-  await page.mouse.click(width * 0.5, height * 0.5)
   await page.waitForTimeout(500)
   await expect(page).toHaveURL('/')
   await expect(rig(page)).toHaveAttribute('data-rig-mode', 'orbit')
@@ -139,4 +179,213 @@ test.describe('with reduced motion', () => {
     expect(await modes()).not.toContain('fly')
     expect((await modes()).at(-1)).toBe('focus')
   })
+
+  test('clicking the sea or bare land does nothing, a drag across a landmark goes nowhere, and a click on one goes there', async ({
+    page,
+  }) => {
+    // Two loads of the planet in software WebGL: give it the slow budget.
+    test.slow()
+    await page.goto('/')
+    await expect(page.locator('canvas')).toBeVisible({ timeout: 15000 })
+    await expect(rig(page)).toHaveAttribute('data-rig-autorotate', 'false')
+    await page.waitForTimeout(500)
+    // Held still, the camera is exactly where it opens: the overview over 8°N 6°W.
+    const { width, height } = page.viewportSize()!
+    const camera = new PerspectiveCamera(35, width / height, 0.05, 300)
+    const pose = orbitPose(dirOf({ lat: 8, lon: -6 }), overviewDistance(width / height))
+    camera.position.copy(pose.position)
+    camera.quaternion.copy(pose.quaternion)
+    camera.updateMatrixWorld()
+    const onScreen = (p: Vector3) => {
+      const v = p.clone().project(camera)
+      return { x: (v.x * 0.5 + 0.5) * width, y: (-v.y * 0.5 + 0.5) * height }
+    }
+
+    // Sea and ground on the near side, at least 8° from every place, so no landmark stands there.
+    const clear: Array<{ lat: number; lon: number }> = []
+    for (let lat = -30; lat <= 40; lat += 5) {
+      for (let lon = -45; lon <= 35; lon += 5) {
+        if (places.every((p) => angleDeg(dirOf(p.at), dirOf({ lat, lon })) > 8)) clear.push({ lat, lon })
+      }
+    }
+    const sea = await firstOnCanvas(page, clear.filter((p) => !isLand(dirOf(p), districts)).map((p) => onScreen(dirOf(p))))
+    const land = await firstOnCanvas(
+      page,
+      clear.filter((p) => isLand(dirOf(p), districts)).map((p) => onScreen(groundOf(p, districts))),
+    )
+    for (const point of [sea, land]) {
+      await page.mouse.click(point.x, point.y)
+      await page.waitForTimeout(300)
+      await expect(page).toHaveURL('/')
+    }
+
+    // The middle of a landmark on the near side, where its hit sphere is.
+    const target = await firstOnCanvas(
+      page,
+      places
+        .filter((p) => angleDeg(dirOf(p.at), dirOf({ lat: 8, lon: -6 })) < 40)
+        .map((p) => ({
+          id: p.id,
+          ...onScreen(groundOf(p.at, districts).addScaledVector(dirOf(p.at), (p.height / 2) * MODEL_SCALE)),
+        })),
+    )
+    await page.mouse.move(target.x, target.y)
+    await expect(page.locator(`#label-${target.id}`)).toHaveAttribute('data-hot', '')
+    await expect(page.locator('canvas')).toHaveCSS('cursor', 'pointer')
+    // From afar its label shows itself while the landmark is hovered, and leaves the pointer on the landmark.
+    await expect(page.locator(`#label-${target.id} .lm-tag`)).toBeVisible()
+    expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.tagName, target)).toBe('CANVAS')
+    // Pressed on the landmark and dragged 40px: a drag, not a click.
+    await page.mouse.down()
+    await page.mouse.move(target.x + 40, target.y, { steps: 4 })
+    await page.mouse.up()
+    await page.waitForTimeout(300)
+    await expect(page).toHaveURL('/')
+    // Back to the opening view, and a click on it.
+    await page.reload()
+    await expect(page.locator('canvas')).toBeVisible({ timeout: 15000 })
+    await page.waitForTimeout(500)
+    await page.mouse.click(target.x, target.y)
+    await expect(page).toHaveURL(`/places/${target.id}`)
+  })
+})
+
+test.describe('on a wide screen, at a place', () => {
+  // On a phone the panel is a bottom sheet over the ground round the place, and no label shows under it.
+  test.skip(({ isMobile }) => isMobile, 'the panel covers the neighbouring places on a phone')
+
+  test('labels track the planet through a resize', async ({ page }) => {
+    // Review Focus 4
+    await page.goto('/places/beacon')
+    await expect(page.locator('canvas')).toBeVisible({ timeout: 15000 })
+    await page.waitForTimeout(3500)
+    // Landed, so the labels have stopped moving.
+    await expect(rig(page)).toHaveAttribute('data-rig-mode', 'focus', { timeout: 10000 })
+    const vis = async () => await page.locator('#labels a:visible').count()
+    expect(await vis()).toBeGreaterThan(0)
+    await page.setViewportSize({ width: 700, height: 900 })
+    await page.waitForTimeout(800)
+    for (const box of await page
+      .locator('#labels a:visible')
+      .evaluateAll((els) => els.map((e) => e.getBoundingClientRect().left)))
+      expect(box).toBeLessThan(700)
+  })
+
+  test('clicking a visible label flies there', async ({ page }) => {
+    await page.goto('/places/beacon')
+    await page.waitForTimeout(3500)
+    await expect(rig(page)).toHaveAttribute('data-rig-mode', 'focus', { timeout: 10000 })
+    const other = page.locator('#labels a:visible').first()
+    const href = await other.getAttribute('href')
+    await other.click()
+    await expect(page).toHaveURL(href!)
+  })
+
+  test('every place and district has a named label link, and the place in focus hides its own', async ({ page }) => {
+    await page.goto('/places/beacon')
+    await expect(page.locator('canvas')).toBeVisible({ timeout: 15000 })
+    await expect(rig(page)).toHaveAttribute('data-rig-mode', 'focus', { timeout: 10000 })
+    const labels = page.locator('#labels')
+    await expect(labels.locator('a')).toHaveCount(19 + 5)
+    const beacon = labels.getByRole('link', {
+      name: 'Beacon Engineering operations platform',
+      exact: true,
+      includeHidden: true,
+    })
+    await expect(beacon).toHaveId('label-beacon')
+    await expect(beacon).toHaveAttribute('href', '/places/beacon')
+    await expect(beacon).toBeHidden()
+    // A neighbour is named the same way, and can be seen.
+    await expect(labels.getByRole('link', { name: 'NBS Website Company site, 66 pages rebuilt', exact: true })).toBeVisible()
+    await expect(
+      labels.getByRole('link', { name: 'The Works 06 places · What I build for a living', exact: true, includeHidden: true }),
+    ).toHaveAttribute('href', '/?district=works')
+  })
+
+  test('no label shows under the panel', async ({ page }) => {
+    await page.goto('/places/beacon')
+    await expect(page.locator('canvas')).toBeVisible({ timeout: 15000 })
+    await expect(rig(page)).toHaveAttribute('data-rig-mode', 'focus', { timeout: 10000 })
+    await page.waitForTimeout(500)
+    const panel = (await page.locator('article').boundingBox())!
+    const pins = await page.locator('#labels a:visible').evaluateAll((els) =>
+      els.map((e) => {
+        const r = e.getBoundingClientRect()
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+      }),
+    )
+    for (const p of pins) {
+      const under = p.x >= panel.x && p.x <= panel.x + panel.width && p.y >= panel.y && p.y <= panel.y + panel.height
+      expect(under, `a label at ${p.x}, ${p.y}`).toBe(false)
+    }
+  })
+})
+
+test('from afar the districts are labelled, places are dots, and the far side is hidden', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.locator('canvas')).toBeVisible({ timeout: 15000 })
+  await page.waitForTimeout(1500)
+  // The links to be seen and pressed are the districts'.
+  const links = await page.locator('#labels a:visible').evaluateAll((els) => els.map((e) => e.getAttribute('data-tier')))
+  expect(links.length).toBeGreaterThan(0)
+  expect(links.every((tier) => tier === 'district')).toBe(true)
+  // Every place on the near side is a pin: a mark on the map, out of the tab order.
+  const dots = page.locator('#labels a[data-tier="dot"][data-on]')
+  const shown = await dots.count()
+  expect(shown).toBeGreaterThan(0)
+  // Some of the 19 are round the back.
+  expect(shown).toBeLessThan(19)
+  await expect(dots.locator('.lm-pin').first()).toBeVisible()
+  await expect(dots.first()).toBeHidden()
+  await expect(page.locator('#labels a[data-tier="place"][data-on]')).toHaveCount(0)
+})
+
+test('hovering a landmark lights its label, and clicking it, even after a six-pixel slip, goes there', async ({ page }) => {
+  await page.goto('/?district=works')
+  await expect(page.locator('canvas')).toBeVisible({ timeout: 15000 })
+  await expect(rig(page)).toHaveAttribute('data-rig-mode', 'orbit', { timeout: 10000 })
+  await page.waitForTimeout(500)
+  // The visible label nearest the middle of the screen, and the point on its building just under its pin.
+  const target = await page.locator('#labels a[data-tier="place"]:visible').evaluateAll((els) => {
+    const mid = { x: innerWidth / 2, y: innerHeight / 2 }
+    const at = els.map((e) => {
+      const r = e.getBoundingClientRect()
+      return { id: e.id, x: r.left + r.width / 2, y: r.top + r.height / 2 }
+    })
+    at.sort((a, b) => Math.hypot(a.x - mid.x, a.y - mid.y) - Math.hypot(b.x - mid.x, b.y - mid.y))
+    return at[0]
+  })
+  expect(target).toBeTruthy()
+  const below = { x: target.x, y: target.y + 22 }
+  await page.mouse.move(below.x, below.y)
+  await expect(page.locator(`#${target.id}`)).toHaveAttribute('data-hot', '')
+  await expect(page.locator('canvas')).toHaveCSS('cursor', 'pointer')
+  await page.mouse.down()
+  await page.mouse.move(below.x + 6, below.y)
+  await page.mouse.up()
+  await expect(page).toHaveURL(`/places/${target.id.replace(/^label-/, '')}`)
+})
+
+test('the map readout names the plate and the view, and steps aside for a place', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.locator('canvas')).toBeVisible({ timeout: 15000 })
+  const readout = page.locator('#view-readout')
+  await expect(readout).toContainText('Plate 01 · 5 districts · 19 places')
+  await expect(readout).toContainText(/View \d+°[NS] \d{3}°[EW] · \d+\.\d×/)
+  await page.goto('/places/beacon')
+  await expect(page.locator('canvas')).toBeVisible({ timeout: 15000 })
+  await expect(readout).toHaveCSS('visibility', 'hidden')
+})
+
+test('the hint shows on the planet until the visitor first touches it', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.locator('canvas')).toBeVisible({ timeout: 15000 })
+  const hint = page.getByText('Drag to spin · Scroll to zoom · Click a place')
+  await expect(hint).toHaveCount(1)
+  const { width, height } = page.viewportSize()!
+  await page.mouse.move(width * 0.5, height * 0.15)
+  await page.mouse.down()
+  await page.mouse.move(width * 0.5 + 80, height * 0.15, { steps: 4 })
+  await page.mouse.up()
+  await expect(hint).toHaveCount(0)
 })

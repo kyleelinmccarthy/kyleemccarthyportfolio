@@ -26,6 +26,16 @@ export const terrain = {
   outline: '#2A2352',
 } as const
 
+/**
+ * Colours the landmarks share, beyond their district's own. Windows are lit:
+ * they glow harder as the light falls. A roof is its district's colour
+ * darkened by `roofShade`.
+ */
+export const landmark = {
+  window: '#FFD166',
+  roofShade: 0.4,
+} as const
+
 /** `from` is the first hour of each band; the small hours wrap round to the last. */
 export const greetings: Array<{ from: number; text: string }> = [
   { from: 5, text: 'Morning.' },

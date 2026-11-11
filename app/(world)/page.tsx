@@ -10,7 +10,7 @@ export default function HomePage() {
       <Header home />
       <main id="main">
         {/* Districts link to their island once the canvas exists; without JavaScript there is no island to turn to. */}
-        <div className="fixed bottom-9 left-10 z-[5] max-[820px]:bottom-[84px] max-[820px]:left-[26px] [html:not([data-js])_&]:hidden">
+        <div data-covers-labels className="fixed bottom-9 left-10 z-[5] max-[820px]:bottom-[84px] max-[820px]:left-[26px] [html:not([data-js])_&]:hidden">
           <Legend districts={districts} places={places} />
         </div>
         <IndexList districts={districts} places={places} tourOrder={tourOrder} />

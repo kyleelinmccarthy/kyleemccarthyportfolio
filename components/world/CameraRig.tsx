@@ -17,6 +17,7 @@ import {
   rigAutoRotates,
   rigPose,
   rigReduce,
+  retargetFlight,
   type RigMode,
   type RigState,
 } from '@/lib/world/rig'
@@ -79,6 +80,8 @@ export function CameraRig({ placeId, district, places, districts, reducedMotion,
   const pending = useRef<Route | null>(null)
   const lastRoute = useRef('home')
   const leaving = useRef(false)
+  // Whether the flight under way, if any, is going back out to the overview.
+  const homeBound = useRef(false)
   const offset = useRef({ px: 0, width: 0, height: 0 })
   const reported = useRef<RigReport | null>(null)
   // The latest callbacks, so the listeners below need not be re-attached when they change.
@@ -121,7 +124,8 @@ export function CameraRig({ placeId, district, places, districts, reducedMotion,
     if (controls.current) controls.current.enableDamping = !reducedMotion
   }, [reducedMotion])
 
-  // A new shape of screen: the overview and the furthest zoom move with it, and so does the camera in orbit.
+  // A new shape of screen: the overview and the furthest zoom move with it, and so does the camera in
+  // orbit. A flight home lands at the new overview.
   useEffect(() => {
     const next = overviewDistance(aspect)
     const orbit = controls.current
@@ -132,6 +136,7 @@ export function CameraRig({ placeId, district, places, districts, reducedMotion,
         orbit.update()
       }
     }
+    if (rig.current.mode === 'fly' && homeBound.current) rig.current = retargetFlight(rig.current, next)
     overview.current = next
   }, [aspect, camera])
 
@@ -197,6 +202,7 @@ export function CameraRig({ placeId, district, places, districts, reducedMotion,
       // From the camera as it is now, mid-flight or not.
       const current: Pose = { position: camera.position.clone(), quaternion: camera.quaternion.clone(), up: camera.up.clone() }
       const goal = goalFor(route, current)
+      homeBound.current = goal.home
       state = rigReduce(before, {
         type: 'route',
         placeId: goal.placeId,
@@ -236,12 +242,12 @@ export function CameraRig({ placeId, district, places, districts, reducedMotion,
     report(state, orbit.enabled && orbit.autoRotate)
   })
 
-  function goalFor(route: Route, current: Pose): { placeId: string | null; pose: Pose } {
+  function goalFor(route: Route, current: Pose): { placeId: string | null; pose: Pose; home: boolean } {
     const place = route.placeId !== null ? places.find((p) => p.id === route.placeId) : undefined
-    if (place) return { placeId: place.id, pose: placeGoal(place, districts) }
+    if (place) return { placeId: place.id, pose: placeGoal(place, districts), home: false }
     const island = route.district !== null ? districts.find((d) => d.id === route.district) : undefined
-    if (island) return { placeId: null, pose: districtGoal(island) }
-    return { placeId: null, pose: homeGoal(current.position, overview.current) }
+    if (island) return { placeId: null, pose: districtGoal(island), home: false }
+    return { placeId: null, pose: homeGoal(current.position, overview.current), home: true }
   }
 
   /** Eases the view's shift towards where the URL wants it, and re-applies it when the screen changes size. */

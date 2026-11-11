@@ -35,6 +35,7 @@ export function IndexList({
       id="index"
       aria-label="Every place"
       data-open={open}
+      data-covers-labels
       className="index-panel glass"
     >
       <button

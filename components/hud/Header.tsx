@@ -23,6 +23,7 @@ export function Header({ home }: { home: boolean }) {
   return (
     <header>
       <div
+        data-covers-labels
         className={`fixed left-10 top-9 z-[5] max-w-[440px] max-[820px]:max-w-[250px] ${
           home ? 'max-[820px]:left-[26px] max-[820px]:top-[26px]' : 'max-[820px]:left-3.5 max-[820px]:top-[68px]'
         }`}
@@ -55,6 +56,7 @@ export function Header({ home }: { home: boolean }) {
 
       <nav
         aria-label="Main"
+        data-covers-labels
         className={`fixed right-10 top-9 z-[5] flex gap-2 max-[820px]:flex-wrap max-[820px]:justify-end ${
           home
             ? 'max-[820px]:bottom-[26px] max-[820px]:right-[26px] max-[820px]:top-auto'

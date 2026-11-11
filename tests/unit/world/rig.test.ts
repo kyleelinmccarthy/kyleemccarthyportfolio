@@ -15,6 +15,7 @@ import {
   rigAutoRotates,
   rigPose,
   rigReduce,
+  retargetFlight,
   type RigState,
 } from '@/lib/world/rig'
 import { districts, placeById } from '@/content/world'
@@ -217,11 +218,40 @@ describe('goals', () => {
 })
 
 describe('clicks', () => {
-  it('a pointer that moved six pixels or more is a drag, not a click', () => {
+  it('a pointer that moved more than six pixels is a drag, not a click', () => {
     expect(CLICK_SLOP).toBe(6)
     expect(isClick(0)).toBe(true)
     expect(isClick(5.9)).toBe(true)
-    expect(isClick(6)).toBe(false)
+    expect(isClick(6)).toBe(true)
+    expect(isClick(6.1)).toBe(false)
+    expect(isClick(7)).toBe(false)
     expect(isClick(40)).toBe(false)
+  })
+})
+
+describe('retargetFlight', () => {
+  it('moves the end of a flight under way to a new distance, in the same direction and facing', () => {
+    const home = homeGoal(b.position, 4.5)
+    const s = run(rigReduce(start, { type: 'route', placeId: null, current: b, goal: home, seconds: 1.5 }), 0.5)
+    const r = retargetFlight(s, 6)
+    expect(r.flight!.to.position.length()).toBeCloseTo(6)
+    expect(r.flight!.to.position.clone().normalize().distanceTo(home.position.clone().normalize())).toBeCloseTo(0)
+    expect(r.flight!.to.quaternion.angleTo(home.quaternion)).toBeCloseTo(0)
+    // The flight keeps its start, its progress and its length.
+    expect(r.flight!.from).toBe(s.flight!.from)
+    expect(r.flight!.elapsed).toBe(s.flight!.elapsed)
+    expect(r.flight!.seconds).toBe(s.flight!.seconds)
+    // The state it was given is left as it was.
+    expect(s.flight!.to.position.length()).toBeCloseTo(4.5)
+    // The last moment of the flight is at the new distance.
+    const last = run(r, 0.9)
+    expect(last.mode).toBe('fly')
+    expect(rigPose(rigReduce(last, { type: 'tick', dt: 0.0999 }))!.position.length()).toBeCloseTo(6, 2)
+  })
+
+  it('leaves the rig alone when it is not flying', () => {
+    expect(retargetFlight(start, 6)).toBe(start)
+    const focused = rigReduce(start, { type: 'route', placeId: 'beacon', current: a, goal: b, seconds: 0 })
+    expect(retargetFlight(focused, 6)).toBe(focused)
   })
 })

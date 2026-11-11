@@ -1,17 +1,22 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { Canvas, useFrame } from '@react-three/fiber'
 import type { District, Place } from '@/content/types'
+import { Hint } from '@/components/hud/Hint'
+import { Labels } from '@/components/hud/Labels'
 import { useTheme } from '@/components/hud/ThemeProvider'
 import { DOWNGRADE_SAMPLES, shouldDowngrade, type Quality } from '@/lib/world/quality'
-import { districtFromSearch, placeIdFromPath } from '@/lib/world/route'
+import { districtFromSearch, placeHref, placeIdFromPath } from '@/lib/world/route'
 import { CameraRig, type RigReport } from './CameraRig'
 import { Effects } from './Effects'
+import { LabelProjector } from './LabelProjector'
 import { Lights } from './Lights'
 import { LookDriver } from './LookDriver'
 import { disposeMaterials } from './materials'
+import { Places } from './Places'
 import { Planet } from './Planet'
 import { SkyDome } from './SkyDome'
 
@@ -33,6 +38,11 @@ interface WorldCanvasProps extends WorldProps {
 const MAX_DPR: Record<Quality, number> = { high: 2, low: 1.25 }
 /** A frame longer than this is a hidden tab or a stall, not a slow device. */
 const PAUSE_SECONDS = 0.5
+/** How long the hint takes to fade once the planet is touched, in milliseconds. */
+const HINT_FADE_MS = 300
+
+/** The hint under the planet: shown until the visitor first touches it, then fading, then gone for the visit. */
+type HintState = 'shown' | 'fading' | 'gone'
 
 /** Calls `onFrame` once, on the first frame. */
 function FirstFrame({ onFrame }: { onFrame(): void }) {
@@ -67,6 +77,11 @@ function FrameWatch({ onSlow }: { onSlow(): void }) {
  * as props. It stays hidden until its first frame is drawn, and drops to low
  * quality for good if frames run long. Its wrapper reports what the camera
  * rig is doing as `data-rig-mode`, `data-rig-target` and `data-rig-autorotate`.
+ *
+ * Once drawn, it also puts the map labels and the hint over the page. They are
+ * HTML, outside the canvas (whose wrapper is hidden from assistive technology),
+ * at the end of the body so they come after the page's own content in the tab
+ * order. The canvas pins the labels to the planet (`LabelProjector`).
  */
 export function WorldCanvas({ districts, places, quality: initialQuality, reducedMotion, onReady, onFail }: WorldCanvasProps) {
   const { look } = useTheme()
@@ -77,16 +92,26 @@ export function WorldCanvas({ districts, places, quality: initialQuality, reduce
   const [quality, setQuality] = useState(initialQuality)
   const [drawn, setDrawn] = useState(false)
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null)
+  const [hint, setHint] = useState<HintState>('shown')
   const wrapper = useRef<HTMLDivElement>(null)
+  // What the rig last reported, for the labels, which fade while it flies.
+  const rigNow = useRef<RigReport | null>(null)
 
   const leave = useCallback(() => router.push('/'), [router])
+  const visit = useCallback(
+    (id: string) => {
+      if (id !== placeId) router.push(placeHref(id))
+    },
+    [router, placeId],
+  )
   // Written straight to the element: the rig reports only on a change, and the page need not re-render.
-  const report = useCallback(({ mode, target, autoRotate }: RigReport) => {
+  const report = useCallback((next: RigReport) => {
+    rigNow.current = next
     const el = wrapper.current
     if (!el) return
-    el.dataset.rigMode = mode
-    el.dataset.rigTarget = target ?? ''
-    el.dataset.rigAutorotate = String(autoRotate)
+    el.dataset.rigMode = next.mode
+    el.dataset.rigTarget = next.target ?? ''
+    el.dataset.rigAutorotate = String(next.autoRotate)
   }, [])
 
   useEffect(() => {
@@ -96,41 +121,71 @@ export function WorldCanvas({ districts, places, quality: initialQuality, reduce
     return () => canvas.removeEventListener('webglcontextlost', lost)
   }, [canvas, onFail])
 
+  // The first touch of the planet, a drag or a scroll, sends the hint away.
+  useEffect(() => {
+    if (!canvas) return
+    const touched = () => setHint((now) => (now === 'shown' ? 'fading' : now))
+    canvas.addEventListener('pointerdown', touched)
+    canvas.addEventListener('wheel', touched, { passive: true })
+    return () => {
+      canvas.removeEventListener('pointerdown', touched)
+      canvas.removeEventListener('wheel', touched)
+    }
+  }, [canvas])
+  useEffect(() => {
+    if (hint !== 'fading') return
+    const id = window.setTimeout(() => setHint('gone'), HINT_FADE_MS)
+    return () => window.clearTimeout(id)
+  }, [hint])
+
   // The shared materials outlive any one mesh; they go when the world does.
   useEffect(() => disposeMaterials, [])
 
   return (
-    <div ref={wrapper} aria-hidden className="fixed inset-0 z-[1]" style={{ visibility: drawn ? 'visible' : 'hidden' }}>
-      <Canvas
-        dpr={[1, MAX_DPR[quality]]}
-        flat
-        // The sky covers every pixel, so the canvas is opaque. Multisampling is the bloom target's job at high quality.
-        gl={{ alpha: false, antialias: initialQuality === 'low' }}
-        camera={{ fov: 35, near: 0.05, far: 300 }}
-        onCreated={({ gl }) => setCanvas(gl.domElement)}
-      >
-        <FirstFrame
-          onFrame={() => {
-            setDrawn(true)
-            onReady()
-          }}
-        />
-        {quality === 'high' ? <FrameWatch onSlow={() => setQuality('low')} /> : null}
-        <LookDriver look={look} placeOpen={placeId !== null} reducedMotion={reducedMotion} />
-        <CameraRig
-          placeId={placeId}
-          district={district}
-          places={places}
-          districts={districts}
-          reducedMotion={reducedMotion}
-          onLeave={leave}
-          onReport={report}
-        />
-        <Lights />
-        <SkyDome night={look === 'night'} reducedMotion={reducedMotion} />
-        <Planet districts={districts} quality={quality} />
-        {quality === 'high' ? <Effects /> : null}
-      </Canvas>
-    </div>
+    <>
+      <div ref={wrapper} aria-hidden className="fixed inset-0 z-[1]" style={{ visibility: drawn ? 'visible' : 'hidden' }}>
+        <Canvas
+          dpr={[1, MAX_DPR[quality]]}
+          flat
+          // The sky covers every pixel, so the canvas is opaque. Multisampling is the bloom target's job at high quality.
+          gl={{ alpha: false, antialias: initialQuality === 'low' }}
+          camera={{ fov: 35, near: 0.05, far: 300 }}
+          onCreated={({ gl }) => setCanvas(gl.domElement)}
+        >
+          <FirstFrame
+            onFrame={() => {
+              setDrawn(true)
+              onReady()
+            }}
+          />
+          {quality === 'high' ? <FrameWatch onSlow={() => setQuality('low')} /> : null}
+          <LookDriver look={look} placeOpen={placeId !== null} reducedMotion={reducedMotion} />
+          <CameraRig
+            placeId={placeId}
+            district={district}
+            places={places}
+            districts={districts}
+            reducedMotion={reducedMotion}
+            onLeave={leave}
+            onReport={report}
+          />
+          <LabelProjector places={places} districts={districts} placeId={placeId} rig={rigNow} />
+          <Lights />
+          <SkyDome night={look === 'night'} reducedMotion={reducedMotion} />
+          <Planet districts={districts} quality={quality} />
+          <Places places={places} districts={districts} onVisit={visit} />
+          {quality === 'high' ? <Effects /> : null}
+        </Canvas>
+      </div>
+      {drawn
+        ? createPortal(
+            <>
+              <Labels districts={districts} places={places} />
+              {placeId === null && hint !== 'gone' ? <Hint fading={hint === 'fading'} /> : null}
+            </>,
+            document.body,
+          )
+        : null}
+    </>
   )
 }

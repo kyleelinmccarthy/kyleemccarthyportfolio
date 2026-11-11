@@ -20,6 +20,7 @@ export function PanelShell({
   return (
     <article
       aria-labelledby="place-name"
+      data-covers-labels
       style={{ '--c': district.color } as CSSProperties}
       className="glass fixed bottom-[98px] right-10 top-[98px] z-[8] flex w-[400px] flex-col max-[820px]:bottom-3.5 max-[820px]:left-3.5 max-[820px]:right-3.5 max-[820px]:top-auto max-[820px]:max-h-[58vh] max-[820px]:w-auto"
     >
