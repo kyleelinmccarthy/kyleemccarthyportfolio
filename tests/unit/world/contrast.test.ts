@@ -49,6 +49,19 @@ describe('the name on its plate, over the planet (R31)', () => {
   }
 })
 
+describe('the legend on its plate, over anything a cloud or the planet puts behind it', () => {
+  for (const theme of ['day', 'night'] as const) {
+    for (const token of ['ink', 'muted'] as const) {
+      for (const backdrop of EXTREMES) {
+        it(`${theme} ${token} holds ${AA}:1 over the plate on ${backdrop}`, () => {
+          const plate = composite(plates[theme].color, plates[theme].alpha, backdrop)
+          expect(contrastRatio(textColors[theme][token], plate)).toBeGreaterThanOrEqual(AA)
+        })
+      }
+    }
+  }
+})
+
 describe('text on the bare sky', () => {
   const cases: Array<[theme: 'day' | 'night', look: LookKey]> = [
     ['day', 'morning'],

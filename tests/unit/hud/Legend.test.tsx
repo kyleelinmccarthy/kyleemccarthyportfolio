@@ -11,6 +11,11 @@ describe('Legend', () => {
     expect(screen.getByText(/06/)).toBeInTheDocument()
   })
 
+  it('stands on a plate, so its text holds whatever drifts behind it', () => {
+    render(<Legend districts={districts} places={places} />)
+    expect(screen.getByRole('list')).toHaveClass('hud-plate')
+  })
+
   it('links each district to its own island', () => {
     render(<Legend districts={districts} places={places} />)
     expect(screen.getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual([

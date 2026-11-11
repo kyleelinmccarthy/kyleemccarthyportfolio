@@ -4,9 +4,21 @@ import { scatter } from '@/content/sky'
 import { districts, places } from '@/content/world'
 import { MODEL_SCALE } from '@/lib/world/camera'
 import { SHADOW } from '@/lib/world/kit'
-import { SCATTER_SEEDS, TREE_FORMS, buildingHeight, reachOf, scatterBlocks, scatterTrees, type Building, type Tree } from '@/lib/world/scatter'
+import {
+  BUILDING,
+  SCATTER_SEEDS,
+  TREE_FORMS,
+  buildingHeight,
+  reachOf,
+  scatterBlocks,
+  scatterTrees,
+  type Building,
+  type Rooftop,
+  type Tree,
+} from '@/lib/world/scatter'
 import {
   SCATTER_DRAW_CALLS,
+  SCATTER_LINES,
   SCATTER_TRIANGLE_BUDGET,
   buildingMesh,
   scatterMeshes,
@@ -88,10 +100,34 @@ describe('a tree', () => {
         low = Math.min(low, y)
         high = Math.max(high, y)
       }
-      expect(Math.max(...sectors) / Math.min(...sectors)).toBeGreaterThan(1.08)
+      // Pronounced lobes: a broken silhouette, not a smooth lump.
+      expect(Math.max(...sectors) / Math.min(...sectors)).toBeGreaterThan(1.15)
       // A round canopy is a little squashed: less tall than wide.
       if (t.form === 'round') expect(high - low).toBeLessThan(2 * reachOf(t))
     }
+  })
+
+  it('turns a conifer’s tiers smooth: no facets in their silhouette', () => {
+    for (const t of forms.filter((x) => x.form === 'conifer')) {
+      const mesh = treeMesh(t)
+      // The widest ring of the lowest tier, seen from above: how much its distance from the axis varies round it.
+      let rim = 0
+      for (let i = 0; i < mesh.position.length; i += 3) rim = Math.max(rim, Math.hypot(mesh.position[i]!, mesh.position[i + 2]!))
+      const ring: number[] = []
+      for (let i = 0; i < mesh.position.length; i += 3) {
+        const d = Math.hypot(mesh.position[i]!, mesh.position[i + 2]!)
+        if (d > rim * 0.97) ring.push(Math.atan2(mesh.position[i + 2]!, mesh.position[i]!))
+      }
+      // Rim points every so often round: no gap wider than a twelfth of a turn, so no flat facet shows.
+      ring.sort((a, b) => a - b)
+      const gaps = ring.map((a, i) => (i === 0 ? a + Math.PI * 2 - ring[ring.length - 1]! : a - ring[i - 1]!))
+      expect(Math.max(...gaps)).toBeLessThanOrEqual((Math.PI * 2) / 12 + 1e-6)
+    }
+  })
+
+  it('is outlined more finely than a building, so a canopy’s long silhouette does not read as a sticker', () => {
+    expect(SCATTER_LINES.tree).toBeLessThan(SCATTER_LINES.building)
+    expect(SCATTER_LINES.tree).toBeGreaterThan(0)
   })
 
   it('differs from tree to tree', () => {
@@ -122,20 +158,59 @@ describe('a tree', () => {
 })
 
 describe('a building', () => {
-  const sample = (form: Building['form'], storeys: number): Building => ({
+  const sample = (form: Building['form'], storeys: number, rooftop: Rooftop = 'tank'): Building => ({
     dir: up,
     form,
     width: 0.42,
     depth: 0.36,
     storeys,
-    height: buildingHeight(form, storeys, 0.18),
+    height: buildingHeight(form, storeys, 0.18, rooftop),
     yaw: 0,
     wall: scatter.walls[0],
     trim: scatter.trim[0],
-    roof: form === 'house' ? scatter.roofs[0] : scatter.trim[0],
+    roof: scatter.roofs[form === 'house' ? 0 : 1],
+    rooftop: form === 'house' ? 'none' : rooftop,
+    rooftopAt: [0.8, -0.5],
     seed: 3,
   })
-  const all = [sample('block', 2), sample('block', 3), sample('tower', 4), sample('house', 1), sample('house', 2), ...buildings]
+  const all = [
+    sample('block', 2),
+    sample('block', 3, 'hut'),
+    sample('block', 1, 'skylight'),
+    sample('block', 2, 'none'),
+    sample('tower', 4),
+    sample('house', 1),
+    sample('house', 2),
+    ...buildings,
+  ]
+
+  /** The top of a flat roof's deck, in model units. */
+  const deckTop = (b: Building) => BUILDING.plinth + b.storeys * BUILDING.storey + BUILDING.cap + BUILDING.deck.lift
+
+  it('lays its flat roof in its roof colour, darker than its walls, and puts its rooftop detail off the middle', () => {
+    for (const kind of ['tank', 'hut', 'skylight'] as const) {
+      const b = sample('block', 2, kind)
+      const { body } = buildingMesh(b)
+      const roof = new Color(b.roof)
+      const top = deckTop(b)
+      let deck = 0
+      const above: Vector3[] = []
+      for (let i = 0; i < body.position.length; i += 3) {
+        const y = body.position[i + 1]!
+        if (Math.abs(y - top) < 1e-4 && Math.abs(body.color[i]! - roof.r) < 1e-6 && Math.abs(body.color[i + 2]! - roof.b) < 1e-6) deck++
+        if (y > top + 0.01) above.push(new Vector3().fromArray(body.position, i))
+      }
+      expect(deck, kind).toBeGreaterThan(0)
+      expect(above.length, kind).toBeGreaterThan(0)
+      const mid = above.reduce((a, p) => a.add(p), new Vector3()).divideScalar(above.length)
+      // Toward a corner or an edge, not in the middle of the roof.
+      expect(Math.max(Math.abs(mid.x), Math.abs(mid.z)), kind).toBeGreaterThan(0.06)
+    }
+    // Nothing on a roof that has nothing.
+    const bare = sample('block', 2, 'none')
+    const { body } = buildingMesh(bare)
+    for (let i = 1; i < body.position.length; i += 3) expect(body.position[i]!).toBeLessThanOrEqual(deckTop(bare) + 1e-6)
+  })
 
   it('is sound and stays within its reach and height', () => {
     for (const b of all) {

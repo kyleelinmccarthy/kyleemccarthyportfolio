@@ -10,6 +10,41 @@ async function framesPass(page: Page, n: number) {
   await expect.poll(async () => (await counters(page)).frames - start, { timeout: 60000 }).toBeGreaterThanOrEqual(n)
 }
 
+test.describe('on a phone, from afar', () => {
+  test.use({ viewport: { width: 412, height: 915 } })
+
+  test('district tags are compact, their names alone, and never over a place’s pin', async ({ page }) => {
+    drivesTheCanvas()
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto('/')
+    await expect(page.locator('canvas')).toBeVisible({ timeout: 15000 })
+    await expect(rig(page)).toHaveAttribute('data-rig-autorotate', 'false')
+    await framesPass(page, 10)
+    const found = await page.evaluate(() => {
+      const shown = (el: Element) => Number(getComputedStyle(el).opacity) > 0 && getComputedStyle(el).visibility === 'visible'
+      const tags = Array.from(document.querySelectorAll('#labels a.lm-district[data-on] .lm-tag'))
+        .filter(shown)
+        .map((t) => {
+          const r = t.getBoundingClientRect()
+          return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, note: getComputedStyle(t.querySelector('.lm-note')!).display }
+        })
+      const pins = Array.from(document.querySelectorAll('#labels a[data-on]:not(.lm-district) .lm-pin'))
+        .filter((p) => getComputedStyle(p).visibility === 'visible')
+        .map((p) => {
+          const r = p.getBoundingClientRect()
+          return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+        })
+      return { tags, pins }
+    })
+    expect(found.tags.length).toBeGreaterThan(0)
+    for (const t of found.tags) {
+      expect(t.note).toBe('none')
+      expect(t.right - t.left).toBeLessThanOrEqual(412 * 0.4)
+      for (const p of found.pins) expect(p.x > t.left && p.x < t.right && p.y > t.top && p.y < t.bottom, 'a pin under a district tag').toBe(false)
+    }
+  })
+})
+
 test.describe('label measuring', () => {
   test.beforeEach(async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })

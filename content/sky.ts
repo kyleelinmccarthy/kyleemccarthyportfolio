@@ -77,14 +77,16 @@ export const scatter = {
   autumn: ['#CF9C62', '#C48C62'],
   /** Bark: the landmarks' wood taken toward indigo. */
   trunk: '#85675D',
-  /** Background buildings: pale, greyed walls, quieter than any landmark's. */
-  walls: ['#E4DEE8', '#E9DFD1', '#D3DAE6', '#DCD3CE', '#CBD2E0'],
-  /** Their plinths, parapets and rooftop boxes. */
-  trim: ['#9CA3BC', '#A79EB4', '#8E97AF'],
-  /** The pitched roofs of the small houses outside The Works. */
-  roofs: ['#A97C74', '#8792B2', '#9A8BA6', '#80939F'],
+  /** Background buildings: muted, greyed walls a step darker than any landmark's, so the landmarks lead. */
+  walls: ['#A29CAC', '#A69E93', '#97A0AE', '#A3999A', '#98A0A8'],
+  /** Their plinths, parapets and rooftop huts. */
+  trim: ['#8A8FA3', '#958B98', '#7F8899'],
+  /** Roofs, flat and pitched, darker than the walls: slate, dusty indigo, dusty teal, softened terracotta. */
+  roofs: ['#7A839C', '#7B7597', '#6C918F', '#A97B6C', '#7088A0'],
   /** A window with nobody home: dark glass that stays dark at night. */
-  windowOff: '#9DADCB',
+  windowOff: '#7F8DAA',
+  /** A background window lit at night: warm, and dimmer than a landmark's (`landmark.lit`). */
+  windowLit: '#B69466',
   /** The dashed route lines. */
   route: '#FFFFFF',
   /** A generic paddleboarder: board, body, skin and paddle. */

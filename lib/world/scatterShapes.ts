@@ -3,9 +3,9 @@ import { landmark, scatter } from '@/content/sky'
 import type { District } from '@/content/types'
 import { MODEL_SCALE } from './camera'
 import { surfaceFrame } from './geo'
-import { SHADOW, blend, chamferedBox, revolve, roofCorners, roundedHull, shadowDisc, softProfile, type MeshData } from './kit'
+import { OUTLINE, SHADOW, blend, chamferedBox, revolve, roofCorners, roundedHull, shadowDisc, softProfile, type MeshData, type SoftProfile } from './kit'
 import { mulberry32 } from './rng'
-import { BUILDING, reachOf, type Building, type Tree } from './scatter'
+import { BUILDING, ROOFTOP, reachOf, type Building, type Tree } from './scatter'
 import { heightAt } from './terrain'
 
 /**
@@ -176,9 +176,17 @@ export function sphereDirections(cuts: number): { dirs: Vector3[]; index: Uint32
  * trunk is a tapering open tube of `sides`, sunk `sink` into the ground and
  * reaching up into the canopy. A conifer is three tiers, each a rounded cone.
  */
-const CANOPY = { cuts: 4, sharp: 9, tint: 0.07 }
+const CANOPY = { cuts: 4, sharp: 16, tint: 0.07 }
 const TRUNK = { sides: 7, sink: 0.06, bottom: 0.055, top: 0.034 }
-const CONIFER = { tiers: 3, sides: 8, shrink: 0.27, rise: 0.62, tall: 1.7, underside: 0.22, bevel: 0.025 }
+/** A conifer's tiers: smooth (12 sides), each a little narrower and higher than the last. */
+const CONIFER = { tiers: 3, sides: 12, shrink: 0.27, rise: 0.62, tall: 1.7, underside: 0.22, bevel: 0.025 }
+
+/**
+ * The scatter's outline widths, in world units: a building's is the kit's
+ * line at a landmark's scale; a tree's is finer, as a canopy's long, round
+ * silhouette reads heavier on screen than a building's short straight edges.
+ */
+export const SCATTER_LINES = { building: OUTLINE.part * MODEL_SCALE, tree: OUTLINE.part * MODEL_SCALE * 0.6 } as const
 
 interface Lobe {
   centre: Vector3
@@ -209,16 +217,17 @@ function leaves(lobe: Lobe, d: Vector3): number {
 function lobesOf(form: 'round' | 'tall', rand: () => number): Lobe[] {
   const tint = () => 1 + (rand() * 2 - 1) * CANOPY.tint
   if (form === 'round') {
-    const lobes: Lobe[] = [{ centre: new Vector3(0, 0, 0), radii: new Vector3(0.75, 0.68, 0.75), tint: tint() }]
-    const n = 4 + Math.floor(rand() * 2)
+    // A smaller heart, so the lobes round it stand out of the silhouette as clumps.
+    const lobes: Lobe[] = [{ centre: new Vector3(0, 0, 0), radii: new Vector3(0.6, 0.56, 0.6), tint: tint() }]
+    const n = 5 + Math.floor(rand() * 2)
     const turn = rand() * Math.PI * 2
     for (let k = 0; k < n; k++) {
-      const a = turn + (k / n) * Math.PI * 2 + (rand() - 0.5) * 0.7
-      const e = -0.15 + rand() * 0.7
-      const r = 0.42 + rand() * 0.16
-      lobes.push({ centre: new Vector3(Math.cos(a) * Math.cos(e), Math.sin(e), Math.sin(a) * Math.cos(e)).multiplyScalar(0.45), radii: new Vector3(r, r * 0.88, r), tint: tint() })
+      const a = turn + (k / n) * Math.PI * 2 + (rand() - 0.5) * 0.6
+      const e = -0.2 + rand() * 0.75
+      const r = 0.36 + rand() * 0.16
+      lobes.push({ centre: new Vector3(Math.cos(a) * Math.cos(e), Math.sin(e), Math.sin(a) * Math.cos(e)).multiplyScalar(0.64), radii: new Vector3(r, r * 0.88, r), tint: tint() })
     }
-    lobes.push({ centre: new Vector3((rand() - 0.5) * 0.2, 0.36, (rand() - 0.5) * 0.2), radii: new Vector3(0.5, 0.44, 0.5), tint: tint() })
+    lobes.push({ centre: new Vector3((rand() - 0.5) * 0.24, 0.42, (rand() - 0.5) * 0.24), radii: new Vector3(0.44, 0.4, 0.44), tint: tint() })
     return lobes
   }
   // Tall: lobes stacked up the trunk's line, narrowing toward the top, and two at the sides.
@@ -233,10 +242,12 @@ function lobesOf(form: 'round' | 'tall', rand: () => number): Lobe[] {
     radii: new Vector3(r, r * 1.1, r),
     tint: tint(),
   }))
-  for (let k = 0; k < 2; k++) {
-    const a = rand() * Math.PI * 2
-    const r = 0.36 + rand() * 0.1
-    lobes.push({ centre: new Vector3(Math.cos(a) * 0.38, -0.3 + k * 0.6 + rand() * 0.2, Math.sin(a) * 0.38), radii: new Vector3(r, r * 1.1, r), tint: tint() })
+  // Three clumps standing out at the sides, a third of a turn apart, at different heights.
+  const turn = rand() * Math.PI * 2
+  for (let k = 0; k < 3; k++) {
+    const a = turn + (k / 3) * Math.PI * 2 + (rand() - 0.5) * 0.8
+    const r = 0.34 + rand() * 0.1
+    lobes.push({ centre: new Vector3(Math.cos(a) * 0.5, -0.45 + k * 0.5 + rand() * 0.2, Math.sin(a) * 0.5), radii: new Vector3(r, r * 1.1, r), tint: tint() })
   }
   return lobes
 }
@@ -305,6 +316,35 @@ function trunk(top: number, scale: number): MeshData {
   return { positions: new Float32Array(positions), normals: new Float32Array(normals), bevel: new Float32Array(n * 2), index: new Uint32Array(index) }
 }
 
+/**
+ * One conifer tier's lathe profile, lean so it can turn on many sides: up the
+ * axis from its shallow underside (`under` above the rim) out to a softly
+ * rounded rim `r` from the axis, and in to its tip `h` up. Five points, each
+ * with its true normal; the rim's is half way between the underside's and
+ * the side's, so it catches the light as a rounded edge (bevel 1).
+ */
+function tierProfile(r: number, h: number, under: number): SoftProfile {
+  const unit = (x: number, y: number): [number, number] => {
+    const l = Math.hypot(x, y) || 1
+    return [x / l, y / l]
+  }
+  const below = unit(-under, -r)
+  const side = unit(h, r)
+  const rim = unit(below[0] + side[0], below[1] + side[1])
+  const soft = CONIFER.bevel
+  return {
+    points: [
+      [0, under],
+      [r - soft, soft * (under / r)],
+      [r, soft * 0.5],
+      [soft, h - soft * (h / r)],
+      [0, h],
+    ],
+    normals: [[0, -1], below, rim, side, [0, 1]],
+    bevel: [0, 0, 1, 0, 0],
+  }
+}
+
 /** A colour multiplied by `k`, kept within 0..1, so a tint never brightens anything past white. */
 const tinted = (c: Color, k: number) => new Color(Math.min(1, c.r * k), Math.min(1, c.g * k), Math.min(1, c.b * k))
 
@@ -329,8 +369,7 @@ export function treeMesh(tree: Tree): LocalMesh {
       const r = tree.radius * (1 - CONIFER.shrink * k) * (1 - rand() * 0.06)
       const h = r * CONIFER.tall
       const base = tree.trunk + k * CONIFER.rise * tree.radius
-      const profile = softProfile([[0, r * CONIFER.underside], [r, 0], [0, h]], CONIFER.bevel)
-      out.add(revolve(profile, CONIFER.sides), turn.clone().multiply(at(0, base, 0)).multiply(new Matrix4().makeRotationY(rand() * Math.PI)), tinted(leaf, 1 + 0.035 * k))
+      out.add(revolve(tierProfile(r, h, r * CONIFER.underside), CONIFER.sides), turn.clone().multiply(at(0, base, 0)).multiply(new Matrix4().makeRotationY(rand() * Math.PI)), tinted(leaf, 1 + 0.035 * k))
     }
     return out.done()
   }
@@ -360,8 +399,6 @@ const DRESS = {
   towerPane: { width: 0.05, height: 0.16, pitch: 0.085, margin: 0.06, sill: 0.09, off: 0.004 },
   /** The trim band at each floor line: how far it stands off the walls, how tall it is, and its bevel. */
   band: { reach: 0.008, height: 0.024, bevel: 0.008 },
-  /** How far a flat roof's deck is taken from the walls' colour toward off-white. */
-  deckTone: 0.45,
   gable: 0.7,
   dark: 0.4,
   door: { width: 0.09, height: 0.19 },
@@ -397,6 +434,55 @@ function quad(centre: Vector3, normal: Vector3, right: Vector3, w: number, h: nu
 const box = (size: [number, number, number], bevel: number) => chamferedBox(size, bevel)
 
 /**
+ * The rooftop details, in model units: a squat water tank (a drum with a
+ * shallow cone for a lid), a stair hut with its own slab of roof, a low
+ * skylight. Each fits under its `ROOFTOP` height and keeps `margin` inside
+ * the roof deck's edge.
+ */
+const ROOF_KIT = {
+  margin: 0.03,
+  tank: { radius: 0.045, sides: 12, bevel: 0.008 },
+  hut: { size: [0.1, 0.075, 0.085] as const, slab: 0.02, over: 0.012 },
+  skylight: { size: [0.12, 0.028, 0.075] as const },
+}
+
+/**
+ * Stands a building's rooftop detail on its deck (top at `deckY`, `deckW` by
+ * `deckD`), at its `rooftopAt` spot across the room the deck leaves: a tank,
+ * a stair hut, a skylight, or nothing.
+ */
+function addRooftop(body: MeshBuilder, b: Building, placed: (x: number, y: number, z: number) => Matrix4, deckY: number, deckW: number, deckD: number) {
+  if (b.rooftop === 'none') return
+  const tall = ROOFTOP[b.rooftop].height
+  const foot: [number, number] =
+    b.rooftop === 'tank' ? [ROOF_KIT.tank.radius * 2, ROOF_KIT.tank.radius * 2] : b.rooftop === 'hut' ? [ROOF_KIT.hut.size[0] + 2 * ROOF_KIT.hut.over, ROOF_KIT.hut.size[2] + 2 * ROOF_KIT.hut.over] : [ROOF_KIT.skylight.size[0], ROOF_KIT.skylight.size[2]]
+  const x = b.rooftopAt[0] * Math.max(0, deckW / 2 - foot[0] / 2 - ROOF_KIT.margin)
+  const z = b.rooftopAt[1] * Math.max(0, deckD / 2 - foot[1] / 2 - ROOF_KIT.margin)
+  if (b.rooftop === 'tank') {
+    const r = ROOF_KIT.tank.radius
+    const profile = softProfile(
+      [
+        [0, 0],
+        [r, 0],
+        [r, tall * 0.78],
+        [r * 0.25, tall],
+        [0, tall],
+      ],
+      ROOF_KIT.tank.bevel,
+    )
+    body.add(revolve(profile, ROOF_KIT.tank.sides), placed(x, deckY, z), linear(blend(b.trim, landmark.indigo, 0.12)))
+  } else if (b.rooftop === 'hut') {
+    const [w, h, d] = ROOF_KIT.hut.size
+    body.add(box([w, h, d], DRESS.capBevel), placed(x, deckY + h / 2, z), linear(blend(b.wall, b.trim, 0.5)))
+    const slab = Math.min(ROOF_KIT.hut.slab, tall - h)
+    body.add(box([w + 2 * ROOF_KIT.hut.over, slab, d + 2 * ROOF_KIT.hut.over], DRESS.capBevel / 2), placed(x, deckY + h + slab / 2, z), linear(b.roof))
+  } else {
+    const [w, h, d] = ROOF_KIT.skylight.size
+    body.add(box([w, h, d], DRESS.capBevel / 2), placed(x, deckY + h / 2, z), linear(scatter.windowOff))
+  }
+}
+
+/**
  * One background building in its own model units, turned by its yaw: a plinth
  * sunk into the ground, bevelled walls, and on top a parapet and a rooftop
  * box (a city block or tower) or a gable or hipped roof (a house); windows on
@@ -428,14 +514,13 @@ export function buildingMesh(b: Building): { body: LocalMesh; glass: PaneMesh } 
     for (let s = 1; s < b.storeys; s++) {
       body.add(box([b.width + 2 * DRESS.band.reach, DRESS.band.height, b.depth + 2 * DRESS.band.reach], DRESS.band.bevel), placed(0, BUILDING.plinth + s * BUILDING.storey, 0), trim)
     }
-    // A parapet in the trim colour round a paler roof deck, and a box on the deck.
-    const [uw, uh, ud] = BUILDING.unit
+    // A parapet in the trim colour round a roof deck in the roof's colour, darker than the walls.
     const { lift, inset } = BUILDING.deck
+    const deckW = b.width + 2 * over - 2 * inset
+    const deckD = b.depth + 2 * over - 2 * inset
     body.add(box([b.width + 2 * over, BUILDING.cap, b.depth + 2 * over], DRESS.capBevel), placed(0, top + BUILDING.cap / 2, 0), trim)
-    body.add(box([b.width + 2 * over - 2 * inset, BUILDING.cap, b.depth + 2 * over - 2 * inset], DRESS.capBevel), placed(0, top + BUILDING.cap / 2 + lift, 0), linear(blend(b.wall, landmark.offWhite, DRESS.deckTone)))
-    const ux = (rand() - 0.5) * Math.max(0, b.width - uw - 0.1)
-    const uz = (rand() - 0.5) * Math.max(0, b.depth - ud - 0.1)
-    body.add(box([uw, uh, ud], DRESS.capBevel), placed(ux, top + BUILDING.cap + lift + uh / 2, uz), trim)
+    body.add(box([deckW, BUILDING.cap, deckD], DRESS.capBevel), placed(0, top + BUILDING.cap / 2 + lift, 0), roof)
+    addRooftop(body, b, placed, top + BUILDING.cap + lift, deckW, deckD)
   }
 
   // Windows: a row on every storey of every wall, glass or dark.

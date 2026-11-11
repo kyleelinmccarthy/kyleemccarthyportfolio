@@ -2,17 +2,13 @@
 
 import { useEffect, useMemo } from 'react'
 import { BufferAttribute, BufferGeometry } from 'three'
-import { landmark } from '@/content/sky'
+import { landmark, scatter } from '@/content/sky'
 import type { District, Place } from '@/content/types'
-import { MODEL_SCALE } from '@/lib/world/camera'
-import { OUTLINE } from '@/lib/world/kit'
 import type { Quality } from '@/lib/world/quality'
 import { SCATTER_SEEDS, scatterBlocks, scatterTrees } from '@/lib/world/scatter'
-import { scatterMeshes, type PlacedMesh } from '@/lib/world/scatterShapes'
+import { SCATTER_LINES, scatterMeshes, type PlacedMesh } from '@/lib/world/scatterShapes'
 import { celMaterial, contactShadowMaterial, glassMaterial, outlineShellMaterial } from './materials'
 
-/** The kit's line width, in world units: the scatter is merged on the planet, not drawn at a landmark's scale. */
-const LINE = OUTLINE.part * MODEL_SCALE
 
 /** A solid layer as geometry, with the attributes the kit's cel material reads. */
 function solid(mesh: PlacedMesh): BufferGeometry {
@@ -76,15 +72,15 @@ export function Scatter({ districts, places, quality }: { districts: District[];
   }, [geometry, meshes, quality])
 
   const body = celMaterial({ vertexColors: true }, 'kit')
-  const line = outlineShellMaterial(LINE)
 
   return (
     <group>
       <mesh geometry={geometry.trees} material={body} dispose={null} />
-      <mesh geometry={geometry.trees} material={line} dispose={null} />
+      <mesh geometry={geometry.trees} material={outlineShellMaterial(SCATTER_LINES.tree)} dispose={null} />
       <mesh geometry={geometry.buildings} material={body} dispose={null} />
-      <mesh geometry={geometry.buildings} material={line} dispose={null} />
-      <mesh geometry={geometry.glass} material={glassMaterial(landmark.glass, landmark.offWhite, landmark.lit)} dispose={null} />
+      <mesh geometry={geometry.buildings} material={outlineShellMaterial(SCATTER_LINES.building)} dispose={null} />
+      {/* Background windows glow more dimly at night than a landmark's (`scatter.windowLit`). */}
+      <mesh geometry={geometry.glass} material={glassMaterial(landmark.glass, landmark.offWhite, scatter.windowLit)} dispose={null} />
       <mesh geometry={geometry.shadows} material={contactShadowMaterial()} renderOrder={1} dispose={null} />
     </group>
   )

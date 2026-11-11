@@ -1,14 +1,17 @@
 import { describe, it, expect } from 'vitest'
-import { scatter } from '@/content/sky'
+import { landmark, scatter } from '@/content/sky'
 import { districts, places } from '@/content/world'
 import { D2R, angleDeg, dirOf, latLonOf, surfaceFrame } from '@/lib/world/geo'
 import { MODEL_SCALE } from '@/lib/world/camera'
-import { FOOTPRINT, footprintRadius } from '@/lib/world/kit'
+import { FOOTPRINT, blend, footprintRadius } from '@/lib/world/kit'
 import {
   BLOCK_CLEAR,
   BLOCK_COUNT_MAX,
   BUILDING,
+  CITY_CROWD,
+  FORM_SHARE,
   GRID,
+  blocksView,
   MODEL_DEG,
   ROUTE_ARCS,
   ROUTE_HEADROOM,
@@ -30,8 +33,17 @@ import {
 } from '@/lib/world/scatter'
 import { heightAt, isLand, landValue } from '@/lib/world/terrain'
 
-const works = districts[0]
-const home = districts[4]
+const works = districts[0]!
+const home = districts[4]!
+
+/** WCAG relative luminance of a `#RRGGBB` colour. */
+function luminance(hex: string): number {
+  const v = parseInt(hex.slice(1), 16)
+  return [(v >> 16) & 255, (v >> 8) & 255, v & 255]
+    .map((c) => c / 255)
+    .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+    .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i]!, 0)
+}
 /** How far a landmark's footprint reaches from its place, seen from the centre, in degrees. */
 const FOOTPRINT_DEG = (FOOTPRINT.radius * MODEL_SCALE * 180) / Math.PI
 
@@ -91,16 +103,74 @@ describe('buildings', () => {
     }
   })
 
-  it('fill The Works on a 3.3 degree grid of blocks and towers, square to it', () => {
+  it('fill The Works loosely round a 3.3 degree grid of blocks and towers, square to it but not in file', () => {
     expect(inWorks.length).toBeGreaterThan(20)
+    const offsets: number[] = []
     for (const b of inWorks) {
       expect(offCityGrid(b.dir, 0, districts)).toBe(false)
-      // On the grid: each block is a whole number of 3.3 degree steps of latitude from the centre.
+      // Near a grid cell, but nudged off it: a whole number of 3.3 degree steps of latitude from the centre, give or take.
       const steps = (latLonOf(b.dir).lat - works.center.lat) / GRID.step
-      expect(Math.abs(steps - Math.round(steps))).toBeLessThan(1e-6)
+      const off = steps - Math.round(steps)
+      expect(Math.abs(off)).toBeLessThanOrEqual(GRID.jitter + 1e-9)
+      offsets.push(off)
       expect([0, Math.PI / 2]).toContain(b.yaw)
     }
+    // Not a regiment: the nudges spread.
+    const mean = offsets.reduce((a, b) => a + b, 0) / offsets.length
+    const spread = Math.sqrt(offsets.reduce((a, b) => a + (b - mean) ** 2, 0) / offsets.length)
+    expect(spread).toBeGreaterThan(0.08)
     expect(new Set(inWorks.map((b) => b.form))).toEqual(new Set(['block', 'tower']))
+  })
+
+  it('thin out where they crowd: no city building has more than four others close round it', () => {
+    for (const a of inWorks) {
+      const close = inWorks.filter((b) => b !== a && angleDeg(a.dir, b.dir) < CITY_CROWD.within)
+      expect(close.length).toBeLessThanOrEqual(CITY_CROWD.most)
+    }
+  })
+
+  it('vary their heights and footprints', () => {
+    expect(new Set(inWorks.map((b) => b.storeys)).size).toBeGreaterThanOrEqual(3)
+    const widths = inWorks.map((b) => b.width)
+    expect(Math.max(...widths) - Math.min(...widths)).toBeGreaterThan(0.08)
+  })
+
+  it('never hide any part of a landmark from its place’s camera, losing storeys or the building itself to keep the view', () => {
+    for (const b of buildings) expect(blocksView(b.dir, reachDeg(b), b.height, places, districts), `${latLonOf(b.dir).lat.toFixed(1)},${latLonOf(b.dir).lon.toFixed(1)}`).toBe(false)
+    // The check itself: a tall building straight between a place's camera and its landmark is caught.
+    const beacon = places.find((p) => p.id === 'beacon')!
+    const between = dirOf({ lat: beacon.at.lat - 5, lon: beacon.at.lon })
+    expect(blocksView(between, 1, 3, places, districts)).toBe(true)
+  })
+
+  it('have walls a step darker than any landmark’s, and flat roofs darker than their walls, varied between neighbours', () => {
+    const landmarkWalls = districts.map((d) => luminance(blend(d.color, landmark.cream, 0.45)))
+    for (const w of scatter.walls) expect(luminance(w), w).toBeLessThanOrEqual(Math.min(...landmarkWalls) * 0.85)
+    for (const b of inWorks) {
+      expect(scatter.roofs).toContain(b.roof)
+      expect(luminance(b.roof)).toBeLessThan(luminance(b.wall) * 0.8)
+    }
+    // Next door rarely has the same roof.
+    let same = 0
+    for (const a of inWorks) {
+      const nearest = inWorks.filter((b) => b !== a).reduce((m, b) => (angleDeg(a.dir, b.dir) < angleDeg(a.dir, m.dir) ? b : m))
+      if (nearest.roof === a.roof) same++
+    }
+    expect(same / inWorks.length).toBeLessThan(0.2)
+    expect(new Set(inWorks.map((b) => b.roof)).size).toBeGreaterThanOrEqual(4)
+  })
+
+  it('carry a small rooftop detail, varied: a water tank, a stair hut, a skylight or nothing, never in the middle', () => {
+    const kinds = new Set(inWorks.map((b) => b.rooftop))
+    expect(kinds).toEqual(new Set(['tank', 'hut', 'skylight', 'none']))
+    for (const b of inWorks) {
+      expect(Math.max(Math.abs(b.rooftopAt[0]), Math.abs(b.rooftopAt[1]))).toBeGreaterThanOrEqual(0.35)
+      expect(Math.max(Math.abs(b.rooftopAt[0]), Math.abs(b.rooftopAt[1]))).toBeLessThanOrEqual(1)
+    }
+  })
+
+  it('light their windows at night more dimly than a landmark does', () => {
+    expect(luminance(scatter.windowLit)).toBeLessThan(luminance(landmark.lit) * 0.8)
   })
 
   it('are small houses with pitched roofs outside The Works, no two of them overlapping', () => {
@@ -189,10 +259,10 @@ describe('trees', () => {
     for (const x of trees) expect(topOf(x)).toBeLessThan(routeCeiling(x.dir, reachDeg(x), districts) - ROUTE_HEADROOM + 1e-9)
   })
 
-  it('grow in groves of the three forms', () => {
+  it('grow in groves of the three forms, in the shares the layout asks for', () => {
     const forms = new Map<string, number>()
     for (const x of trees) forms.set(x.form, (forms.get(x.form) ?? 0) + 1)
-    for (const form of ['round', 'tall', 'conifer']) expect(forms.get(form)).toBeGreaterThan(TREE_COUNT * 0.1)
+    for (const [form, share] of FORM_SHARE) expect(Math.abs((forms.get(form) ?? 0) / trees.length - share), form).toBeLessThanOrEqual(0.05)
     // In groves: most trees have a neighbour within a few of their own widths.
     const near = trees.filter((x) => trees.some((y) => y !== x && angleDeg(x.dir, y.dir) < 3 * (reachDeg(x) + reachDeg(y))))
     expect(near.length).toBeGreaterThan(TREE_COUNT * 0.7)

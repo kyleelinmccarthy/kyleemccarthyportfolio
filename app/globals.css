@@ -180,6 +180,16 @@
     border-radius: 4px;
     transition: background-color 300ms;
   }
+  /* A frosted plate for HUD text that can have anything behind it, as the legend over a drifting cloud. */
+  .hud-plate {
+    padding: 8px 14px 9px 12px;
+    margin: -8px -14px -9px -12px;
+    background: var(--plate);
+    border: 1px solid var(--edge);
+    border-radius: 4px;
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+  }
   [data-hud-away] .hud-name {
     background: var(--plate);
     -webkit-backdrop-filter: blur(10px);
@@ -416,6 +426,16 @@
   }
 
   @media (max-width: 820px) {
+    /* On a phone a district's tag is its name alone, smaller, so it does not cover the planet and the places' pins. */
+    .lm-district .lm-note {
+      display: none;
+    }
+    .lm-district .lm-tag {
+      padding: 4px 8px 5px;
+    }
+    .lm-district .lm-name {
+      font-size: 12.5px;
+    }
     .index-panel {
       left: 14px;
       right: 14px;

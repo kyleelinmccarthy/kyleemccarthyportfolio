@@ -3,10 +3,14 @@ import type { CSSProperties } from 'react'
 import type { District, Place } from '@/content/types'
 import { districtHref } from '@/lib/world/route'
 
-/** The five districts, each linking to its island with a count of the places in it. */
+/**
+ * The five districts, each linking to its island with a count of the places
+ * in it. It stands on a plate (`.hud-plate`), so its text holds AA whatever
+ * drifts behind it: a cloud, the planet.
+ */
 export function Legend({ districts, places }: { districts: District[]; places: Place[] }) {
   return (
-    <ul className="m-0 grid list-none gap-0.5 p-0">
+    <ul className="hud-plate m-0 grid list-none gap-0.5">
       {districts.map((district) => {
         const count = places.filter((place) => place.district === district.id).length
         return (
