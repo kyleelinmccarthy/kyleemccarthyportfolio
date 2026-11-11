@@ -436,17 +436,18 @@ export function Beam({ length, near, far, color, sides = 16, at, rot }: Placed &
  * middle), its surface on `at`: a pond, a fountain's basin, a puddle. It
  * takes the look's sea colours, deeper in the middle and turning to the
  * shallows at the bank, with faint rings drifting across it (`waterMaterial`).
- * Set it in a rim of its own (stones, a `Ring`, a turned basin); it has no
- * outline and is never batched.
+ * A `tint` (a palette or district colour) is mixed in for water that is not
+ * the open sea, a garden pond's green. Set it in a rim of its own (stones, a
+ * `Ring`, a turned basin); it has no outline and is never batched.
  */
-export function Water({ shape, rings = 4, at, rot }: Placed & { shape: Point2[]; rings?: number }) {
+export function Water({ shape, rings = 4, tint, at, rot }: Placed & { shape: Point2[]; rings?: number; tint?: string }) {
   const geometry = useShared(geometryKey('water', shape.flat(), rings), () => {
     const data = waterMesh(shape, rings)
     const g = fromMeshData(data)
     g.setAttribute('aEdge', new BufferAttribute(data.edge, 1))
     return g
   })
-  return <mesh geometry={geometry} material={waterMaterial()} position={at} rotation={rot} dispose={null} />
+  return <mesh geometry={geometry} material={waterMaterial(tint)} position={at} rotation={rot} dispose={null} />
 }
 
 /** The planet's radius in model units, which the contact shadow bends to follow. */

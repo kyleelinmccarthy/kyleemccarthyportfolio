@@ -1027,8 +1027,9 @@ export function ellipseOutline(rx: number, ry: number, steps = 24, notch = 0): P
  * A `Ring`: a hoop `thickness` thick whose tube runs round a circle `radius`
  * from the upright axis, lying flat with its middle at the origin: a rail, a
  * rim, a lifebuoy. `sides` steps round the tube, `around` round the hoop. The
- * tube never reaches the axis. All of it is round, so all of it is marked as
- * bevel and catches the edge light. A ring with no radius or no thickness
+ * tube never reaches the axis. All of it is round, so all of it catches the
+ * edge light, at `RING_EDGE` of a bevel's strength: at full strength a ring
+ * seen from above turns almost white. A ring with no radius or no thickness
  * draws nothing.
  */
 export function ringMesh(radius: number, thickness: number, sides: number, around: number): MeshData {
@@ -1063,8 +1064,11 @@ export function ringMesh(radius: number, thickness: number, sides: number, aroun
       t += 6
     }
   }
-  return { positions, normals, bevel: new Float32Array(count).fill(1), index }
+  return { positions, normals, bevel: new Float32Array(count).fill(RING_EDGE), index }
 }
+
+/** How strongly a ring catches the edge light, as a share of a bevel's. */
+export const RING_EDGE = 0.35
 
 /**
  * How a lighthouse beam shows: by day a soft, pale shaft (`alpha` its
@@ -1124,9 +1128,9 @@ export function beamMesh(length: number, near: number, far: number, sides: numbe
  * Still water's painting: the sea colour turns to the shallows from
  * `shallows` of the way to the bank, and `rings` faint rings of glint drift
  * out across it at `speed` (of the way to the bank a second), as strong as
- * `ripple`.
+ * `ripple`. Water given a tint takes this share of it in its middle.
  */
-export const WATER = { shallows: 0.3, rings: 2.5, speed: 0.08, ripple: 0.35 } as const
+export const WATER = { shallows: 0.3, rings: 2.5, speed: 0.08, ripple: 0.35, tint: 0.7 } as const
 
 /**
  * A `Water` surface: the outline `shape` (seen from above, as x and z pairs)

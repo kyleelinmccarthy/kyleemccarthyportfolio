@@ -99,8 +99,8 @@ const glowCache = new Map<string, MeshBasicMaterial>()
 const shellCache = new Map<number, MeshBasicMaterial>()
 const glassCache = new Map<string, MeshBasicMaterial>()
 const beamCache = new Map<string, MeshBasicMaterial>()
+const waterCache = new Map<string, MeshBasicMaterial>()
 let shadow: MeshBasicMaterial | null = null
-let water: MeshBasicMaterial | null = null
 
 /** A new cel material, owned by whoever asked for it. */
 function makeCel(opts: { color?: string; vertexColors?: boolean; map?: Texture }, variant: CelVariant): MeshToonMaterial {
@@ -303,26 +303,34 @@ export function beamMaterial(color: string): MeshBasicMaterial {
  * day, warmer at sunset and deep at night. Deeper in the middle and turning
  * to the shallows toward the bank (`aEdge`: 0 in the middle, 1 at the bank),
  * with faint rings of light drifting out across it from the shared clock, so
- * they stand still under reduced motion. Unlit, and never past white.
+ * they stand still under reduced motion. A `tint` (a palette colour, lit by
+ * the look's light) is mixed in, most in the middle, for water that is not
+ * the open sea: a garden pond's green. Unlit, and never past white.
  */
 const WATER_VERTEX_PARS = 'attribute float aEdge;\nvarying float vEdge;\n#include <common>'
 const WATER_VERTEX = '#include <begin_vertex>\nvEdge = aEdge;'
-const WATER_FRAGMENT_PARS = 'uniform vec3 uSea, uShallow, uGlint;\nuniform float uTime;\nvarying float vEdge;\n'
+const WATER_FRAGMENT_PARS = 'uniform vec3 uSea, uShallow, uGlint, uTint, uLitColour;\nuniform float uTime, uTintK;\nvarying float vEdge;\n'
 const WATER_FRAGMENT = `#include <color_fragment>
 float waterE = clamp(vEdge, 0.0, 1.0);
 vec3 water = mix(uSea, uShallow, smoothstep(${glsl(WATER.shallows)}, 1.0, waterE));
+water = mix(water, uTint * uLitColour, clamp(uTintK, 0.0, 1.0) * (1.0 - 0.2 * waterE));
 float waterR = fract(waterE * ${glsl(WATER.rings)} - uTime * ${glsl(WATER.speed)});
 float waterRing = smoothstep(0.0, 0.06, waterR) * (1.0 - smoothstep(0.06, 0.2, waterR)) * (1.0 - waterE * 0.6);
 diffuseColor.rgb = min(mix(water, uGlint, waterRing * ${glsl(WATER.ripple)}), vec3(1.0));`
 
-/** The material for still water (see above). There is one, shared like `celMaterial`. */
-export function waterMaterial(): MeshBasicMaterial {
-  if (water) return water
+/** The material for still water (see above), tinted by `tint` if given. One per tint, shared like `celMaterial`. */
+export function waterMaterial(tint?: string): MeshBasicMaterial {
+  const key = tint ?? ''
+  const cached = waterCache.get(key)
+  if (cached) return cached
   const material = new MeshBasicMaterial({ color: '#FFFFFF' })
+  const own = { uTint: { value: new Color(tint ?? '#FFFFFF') }, uTintK: { value: tint ? WATER.tint : 0 } }
   material.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms) => {
+    Object.assign(shader.uniforms, own)
     shader.uniforms.uSea = lookUniforms.colors.sea
     shader.uniforms.uShallow = lookUniforms.colors.shallow
     shader.uniforms.uGlint = lookUniforms.colors.glint
+    shader.uniforms.uLitColour = lookUniforms.colors.lit
     shader.uniforms.uTime = lookUniforms.time
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', WATER_VERTEX_PARS)
@@ -332,7 +340,7 @@ export function waterMaterial(): MeshBasicMaterial {
       .replace('#include <color_fragment>', WATER_FRAGMENT)
   }
   material.customProgramCacheKey = () => 'water'
-  water = material
+  waterCache.set(key, material)
   return material
 }
 
@@ -394,16 +402,15 @@ export function contactShadowMaterial(): MeshBasicMaterial {
  * uploaded again on their next use.
  */
 export function disposeMaterials(): void {
-  const all: Material[] = [...celCache.values(), ...glowCache.values(), ...shellCache.values(), ...glassCache.values(), ...beamCache.values(), outlineMaterial]
+  const all: Material[] = [...celCache.values(), ...glowCache.values(), ...shellCache.values(), ...glassCache.values(), ...beamCache.values(), ...waterCache.values(), outlineMaterial]
   if (shadow) all.push(shadow)
-  if (water) all.push(water)
   for (const material of all) material.dispose()
   celCache.clear()
   glowCache.clear()
   shellCache.clear()
   glassCache.clear()
   beamCache.clear()
+  waterCache.clear()
   shadow = null
-  water = null
   gradient.dispose()
 }

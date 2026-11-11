@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { Vector3 } from 'three'
 import {
   BEAM,
+  RING_EDGE,
   archOutline,
   beamMesh,
   beamStrength,
@@ -67,8 +68,10 @@ describe('a ring', () => {
       expect(at(mesh.normals, i).dot(p.clone().sub(core).normalize())).toBeGreaterThan(0.999)
     }
     expect(windsWithNormals(mesh)).toBe(true)
-    // It is all rounded, so all of it catches the edge light.
-    expect(Array.from(mesh.bevel).every((b) => b === 1)).toBe(true)
+    // It is all rounded, so all of it catches the edge light, but softly: at full strength a ring seen from above goes white.
+    expect(Array.from(mesh.bevel).every((b) => Math.abs(b - RING_EDGE) < 1e-6)).toBe(true)
+    expect(RING_EDGE).toBeGreaterThan(0)
+    expect(RING_EDGE).toBeLessThan(0.5)
   })
 
   it('keeps its tube from passing through the middle, and draws nothing with no radius or no thickness', () => {
