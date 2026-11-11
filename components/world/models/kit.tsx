@@ -577,6 +577,7 @@ const DOOR = { border: 0.036, frameDepth: 0.05, slab: 0.03, step: { height: 0.04
 /**
  * A panelled door in a frame, with a knob and a step: `at` is the middle of
  * its threshold on the wall's surface, and it stands out toward its +Z.
+ * `border` is the frame's width round the door (slimmer for a cottage).
  */
 export function Door({
   size: [w, h],
@@ -586,9 +587,10 @@ export function Door({
   frame = landmark.offWhite,
   knob = landmark.gold,
   step = landmark.stone,
-}: Placed & { size: [number, number]; color: string; frame?: string; knob?: string; step?: string }) {
+  border = DOOR.border,
+}: Placed & { size: [number, number]; color: string; frame?: string; knob?: string; step?: string; border?: number }) {
   useRebatch(`door|${at}|${rot}`)
-  const { border, frameDepth, slab } = DOOR
+  const { frameDepth, slab } = DOOR
   const face = frameDepth - 0.012 + slab / 2
   const panel: Vec3 = [w * 0.62, h * 0.3, 0.012]
   return (
@@ -682,9 +684,11 @@ export function Bob({ children, at, amount = 0.05, speed = 1.6, phase = 0 }: Mov
   useFrame(() => {
     if (ref.current) ref.current.position.y = wave(lookUniforms.time.value, amount, speed, phase)
   })
+  // It says how far it carries its parts, for the check of where moving parts can reach. Frozen, as `MOVING`.
+  const marker = useMemo(() => Object.freeze({ ...MOVING, reach: Math.abs(Number.isFinite(amount) ? amount : 0) }), [amount])
   return (
     <group position={at}>
-      <group ref={ref} userData={MOVING}>{children}</group>
+      <group ref={ref} userData={marker}>{children}</group>
     </group>
   )
 }
@@ -748,11 +752,15 @@ export function Flag({
   const line = lineWidth([width, height, CLOTH.thickness])
   const body = useShared(geometryKey('cloth', width, height, 0), () => fromMeshData(clothMesh(width, height, CLOTH.columns, 0)))
   const shell = useShared(geometryKey('cloth', width, height, line), () => fromMeshData(clothMesh(width, height, CLOTH.columns, line)))
+  // It says how far its ripple carries the cloth out of its plane (the shader's own limit), for the check of where moving parts can reach.
+  const marker = useMemo(() => Object.freeze({ moving: true, motion: 'cloth', reach: wave.amplitude }), [wave.amplitude])
   // It bends out of its bounds as it ripples, so it is never culled for leaving them.
   return (
     <group position={at} rotation={rot}>
-      <mesh geometry={body} material={clothMaterial(color, wave)} frustumCulled={false} dispose={null} />
-      {outline && <mesh geometry={shell} material={clothOutlineMaterial(wave)} frustumCulled={false} dispose={null} />}
+      <group userData={marker}>
+        <mesh geometry={body} material={clothMaterial(color, wave)} frustumCulled={false} dispose={null} />
+        {outline && <mesh geometry={shell} material={clothOutlineMaterial(wave)} frustumCulled={false} dispose={null} />}
+      </group>
     </group>
   )
 }

@@ -26,10 +26,16 @@ const DOG_MARKINGS = blend(landmark.wood, landmark.indigo, 0.2)
  */
 const COTTAGE = { x: -0.2, z: -0.24, width: 0.72, depth: 0.5, plinth: 0.05, overhang: 0.07, wallShare: 0.47, chimneyAbove: 0.14 }
 /** The door, the front windows and the dormer, across the front from the cottage's middle. */
-const DOOR = { x: 0.15, width: 0.15, height: 0.3, wallShare: 0.62 }
+const DOOR = { x: 0.13, width: 0.15, height: 0.3, wallShare: 0.62 }
+/** The porch's posts stand this far out from the door's sides; the lamp hangs this far from the door's middle, beyond them. */
+const PORCH_POST = 0.045
+const LAMP_FROM_DOOR = 0.175
 const WINDOW: [number, number] = [0.13, 0.16]
-const WINDOWS_FRONT = [-0.2, 0.33]
-/** Window frames: slimmer than the kit's, as a cottage's are. */
+/** One shuttered window at the front, left of the door: two did not fit beside the porch without burying one in the other. */
+const WINDOWS_FRONT = [-0.17]
+/** A window box: its height, the kit sill's height above it, and the gap between them where the flowers grow. */
+const BOX = { height: 0.035, sill: 0.035, gap: 0.035 }
+/** Window and door frames: slimmer than the kit's, as a cottage's are. */
 const FRAME = 0.02
 /** The dormer in the front slope, over the left-hand window, its top a share of the way up the roof. */
 const DORMER = { x: -0.18, width: 0.2, riseShare: 0.62 }
@@ -64,10 +70,55 @@ function Cat({ at, turn, colour }: { at: Vec3; turn: number; colour: Colours }) 
       {[-1, 1].map((s) => (
         <Peak key={s} radius={0.012} height={0.028} sides={12} bevel={0.003} at={[s * 0.018, 0.134, 0.014]} rot={[0.12, 0, -s * 0.3]} color={CAT_COAT} />
       ))}
-      {/* The tail lies along the stones beside it, its tip curling up, twitching. */}
-      <Sway at={[0.03, 0.01, -0.03]} axis="y" amount={0.3} speed={1.3}>
-        <Tube top={0.0065} bottom={0.009} height={0.08} sides={12} bevel={0.004} rot={[0, 0, -Math.PI / 2 + 0.1]} color={CAT_COAT} />
-        <Tube top={0.005} bottom={0.0065} height={0.045} sides={12} bevel={0.003} at={[0.078, 0.006, 0]} rot={[0, 0, -0.5]} color={CAT_COAT} />
+      <CatTail />
+    </group>
+  )
+}
+
+/** The cat's tail: an arc round its haunches, `reach` from their middle, from behind it round its side to lie in front of its paws. */
+const TAIL = { centre: [0, 0.009, -0.012] as Vec3, reach: 0.052, from: Math.PI * 0.95, to: Math.PI * 0.1, segments: 7, base: 0.009, tip: 0.005, twitch: 2 }
+
+/**
+ * The cat's tail lying relaxed on the stones, curled round its haunches: a
+ * chain of short tapering segments along an arc, each laid along it. The last
+ * `TAIL.twitch` segments twitch gently about the joint before them, as a
+ * resting cat's tail tip does.
+ */
+function CatTail() {
+  const [cx, cy, cz] = TAIL.centre
+  const points = Array.from({ length: TAIL.segments + 1 }, (_, i) => {
+    const a = TAIL.from + ((TAIL.to - TAIL.from) * i) / TAIL.segments
+    return [cx + TAIL.reach * Math.sin(a), cy, cz + TAIL.reach * Math.cos(a)] as Vec3
+  })
+  const radius = (i: number) => TAIL.base + ((TAIL.tip - TAIL.base) * i) / TAIL.segments
+  /** The `i`th segment, from point `i` to point `i + 1`, as a tube laid along it (overlapping the next a little, so no seam opens), placed from `origin`. */
+  const segment = (i: number, origin: Vec3) => {
+    const [x0, , z0] = points[i]
+    const [x1, , z1] = points[i + 1]
+    const length = Math.hypot(x1 - x0, z1 - z0)
+    // A tube stands along +Y: turned onto its side along +X, then round the upright to point along the arc.
+    const turn = Math.atan2(-(z1 - z0), x1 - x0)
+    return (
+      <Tube
+        key={i}
+        top={radius(i + 1)}
+        bottom={radius(i)}
+        height={length + 0.004}
+        sides={12}
+        bevel={0.003}
+        at={[x0 - origin[0], cy - origin[1], z0 - origin[2]]}
+        rot={[0, turn, -Math.PI / 2]}
+        color={CAT_COAT}
+      />
+    )
+  }
+  const still = TAIL.segments - TAIL.twitch
+  const joint = points[still]
+  return (
+    <group>
+      {Array.from({ length: still }, (_, i) => segment(i, [0, 0, 0]))}
+      <Sway at={joint} axis="y" amount={0.22} speed={1.1}>
+        {Array.from({ length: TAIL.twitch }, (_, k) => segment(still + k, joint))}
       </Sway>
     </group>
   )
@@ -137,6 +188,10 @@ function Cottage({ colour, height }: { colour: Colours; height: number }) {
   const windowY = plinth + wall * 0.52
   const dormerTop = eaves + rise * DORMER.riseShare
   const chimney: Vec3 = [width / 2 - 0.14, 0, -0.08]
+  // The window's sill hangs this far below the middle of the window (the kit's sill: its height, less its overlap);
+  // the window box hangs a gap below that, so the flowers stand in front of the wall between them.
+  const sillBottom = -WINDOW[1] / 2 - FRAME - BOX.sill + 0.008
+  const boxTop = sillBottom - BOX.gap
   return (
     <group>
       <Block size={[width + 0.06, plinth, depth + 0.06]} at={[0, plinth / 2, 0]} color={colour.stone} bevel={0.015} />
@@ -161,9 +216,9 @@ function Cottage({ colour, height }: { colour: Colours; height: number }) {
       <Window size={[0.08, 0.08]} at={[DORMER.x, dormerTop - 0.065, front - 0.02]} frame={colour.trim} sill={false} border={FRAME} />
 
       {/* The front: a teal door under a porch on two posts, a lamp, shuttered windows with flower boxes. */}
-      <Door size={[DOOR.width, door]} at={[DOOR.x, plinth, front]} color={colour.door} frame={colour.trim} />
+      <Door size={[DOOR.width, door]} at={[DOOR.x, plinth, front]} color={colour.door} frame={colour.trim} border={FRAME} />
       <Roof
-        size={[DOOR.width + 0.16, 0.08, 0.18]}
+        size={[DOOR.width + 0.13, 0.08, 0.18]}
         style="shed"
         overhang={0.02}
         fascia={0.03}
@@ -173,19 +228,21 @@ function Cottage({ colour, height }: { colour: Colours; height: number }) {
         color={colour.roof}
       />
       {[-1, 1].map((s) => (
-        <Block key={s} size={[0.022, door + 0.06, 0.022]} at={[DOOR.x + s * (DOOR.width / 2 + 0.06), plinth + (door + 0.06) / 2, front + 0.17]} color={colour.trim} bevel={0.006} />
+        <Block key={s} size={[0.022, door + 0.06, 0.022]} at={[DOOR.x + s * (DOOR.width / 2 + PORCH_POST), plinth + (door + 0.06) / 2, front + 0.17]} color={colour.trim} bevel={0.006} />
       ))}
-      <Block size={[0.03, 0.03, 0.04]} at={[DOOR.x + 0.14, plinth + door * 0.75, front + 0.02]} color={colour.door} bevel={0.008} />
-      <Lit size={[0.03, 0.045, 0.03]} at={[DOOR.x + 0.14, plinth + door * 0.75 + 0.035, front + 0.03]} color={landmark.lit} />
+      {/* The lamp on the wall beyond the porch, clear of its post and its roof. */}
+      <Block size={[0.03, 0.03, 0.04]} at={[DOOR.x + LAMP_FROM_DOOR, plinth + door * 0.75, front + 0.02]} color={colour.door} bevel={0.008} />
+      <Lit size={[0.03, 0.045, 0.03]} at={[DOOR.x + LAMP_FROM_DOOR, plinth + door * 0.75 + 0.035, front + 0.03]} color={landmark.lit} />
       {WINDOWS_FRONT.map((wx) => (
         <group key={wx}>
           <Window size={WINDOW} at={[wx, windowY, front]} frame={colour.trim} border={FRAME} />
           {[-1, 1].map((s) => (
             <Block key={s} size={[0.045, WINDOW[1] + 0.04, 0.014]} at={[wx + s * (WINDOW[0] / 2 + 0.05), windowY, front + 0.01]} color={colour.shutter} bevel={0.005} />
           ))}
-          <Block size={[WINDOW[0] + 0.06, 0.035, 0.045]} at={[wx, windowY - WINDOW[1] / 2 - 0.05, front + 0.03]} color={colour.wood} bevel={0.008} />
+          {/* A window box hung under the sill (not inside it), flowers growing up in front of the wall between them. */}
+          <Block size={[WINDOW[0] + 0.06, BOX.height, 0.045]} at={[wx, windowY + boxTop - BOX.height / 2, front + 0.03]} color={colour.wood} bevel={0.008} />
           {[-0.03, 0.03].map((fx, i) => (
-            <Blob key={fx} radius={0.024} squash={[1.3, 0.75, 1]} at={[wx + fx, windowY - WINDOW[1] / 2 - 0.025, front + 0.03]} color={i === 1 ? colour.leaf : colour.bloom} outline={false} />
+            <Blob key={fx} radius={0.024} squash={[1.3, 0.75, 1]} at={[wx + fx, windowY + boxTop + 0.008, front + 0.03]} color={i === 1 ? colour.leaf : colour.bloom} outline={false} />
           ))}
         </group>
       ))}

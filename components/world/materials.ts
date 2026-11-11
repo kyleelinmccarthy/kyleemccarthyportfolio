@@ -304,25 +304,26 @@ export function beamMaterial(color: string): MeshBasicMaterial {
  * A flag's cloth, rippled in the vertex shader as `clothOffset` in
  * lib/world/kit.ts: still at the hoist, standing out of its plane more toward
  * the fly end, waves running outward from the shared clock (so it holds still
- * under reduced motion). The normal is tilted by the ripple's slope, so the
- * light moves across the folds. Every division is guarded, and the tilted
- * normal is never shorter than its unrippled self, so it never normalises zero.
+ * under reduced motion). It is lit from its own flat normal, so the cel ramp's
+ * hard step never bands across a fold; the folds are painted instead, a soft
+ * darkening that follows the ripple's slope (`clothFold`), interpolated
+ * smoothly between the cloth's columns. The division is guarded.
  */
 const CLOTH_GLSL = `uniform float uTime, uClothAmp, uClothSpeed, uClothWidth;
+varying float vClothFold;
 float clothK(float x) { return clamp(x / max(uClothWidth, 0.0001), 0.0, 1.0); }
 float clothPhase(float k) { return ${glsl(Math.PI * 2 * CLOTH.waves)} * k - uTime * uClothSpeed; }
 float clothZ(float x) { float k = clothK(x); return uClothAmp * k * sin(clothPhase(k)); }
-float clothSlope(float x) {
+float clothFold(float x) {
   float k = clothK(x);
-  float dk = step(0.0, x) * step(x, uClothWidth) / max(uClothWidth, 0.0001);
   float ph = clothPhase(k);
-  return uClothAmp * dk * (sin(ph) + k * ${glsl(Math.PI * 2 * CLOTH.waves)} * cos(ph));
+  float slope = (sin(ph) + k * ${glsl(Math.PI * 2 * CLOTH.waves)} * cos(ph)) / ${glsl(1 + Math.PI * 2 * CLOTH.waves)};
+  return 1.0 - step(0.000001, uClothAmp) * ${glsl(CLOTH.fold * 0.5)} * (slope + 1.0);
 }
 #include <common>`
-const CLOTH_NORMAL = `#include <beginnormal_vertex>
-{ vec3 clothN = vec3(objectNormal.x - clothSlope(position.x) * objectNormal.z, objectNormal.y, objectNormal.z);
-  objectNormal = clothN / max(length(clothN), 0.0001); }`
-const CLOTH_VERTEX = '#include <begin_vertex>\ntransformed.z += clothZ(position.x);'
+const CLOTH_VERTEX = '#include <begin_vertex>\ntransformed.z += clothZ(position.x);\nvClothFold = clothFold(position.x);'
+const CLOTH_FRAGMENT_PARS = 'varying float vClothFold;\n'
+const CLOTH_FRAGMENT = '#include <color_fragment>\ndiffuseColor.rgb *= clamp(vClothFold, 0.0, 1.0);'
 
 /** The ripple's uniforms for `wave`, shared by a flag's cloth and its outline. */
 function clothUniforms(wave: ClothWave) {
@@ -333,8 +334,9 @@ const clothKey = (wave: ClothWave) => `${wave.amplitude}|${wave.speed}|${wave.wi
 
 /**
  * The cel material for a flag's cloth of `color`, rippling as `wave` says
- * (see above). It shades as any cel surface, with the rim light; it carries no
- * painted edge light, so the cloth reads as one piece of fabric. One per
+ * (see above). It shades as any cel surface from the cloth's flat normal, with
+ * the rim light and the painted folds; it carries no painted edge light, so
+ * the cloth reads as one piece of fabric. One per
  * colour and ripple, shared like `celMaterial`.
  */
 export function clothMaterial(color: string, wave: ClothWave): MeshToonMaterial {
@@ -347,10 +349,10 @@ export function clothMaterial(color: string, wave: ClothWave): MeshToonMaterial 
   material.onBeforeCompile = (shader, renderer) => {
     cel(shader, renderer)
     Object.assign(shader.uniforms, uniforms)
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', CLOTH_GLSL)
-      .replace('#include <beginnormal_vertex>', CLOTH_NORMAL)
-      .replace('#include <begin_vertex>', CLOTH_VERTEX)
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', CLOTH_GLSL).replace('#include <begin_vertex>', CLOTH_VERTEX)
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `${CLOTH_FRAGMENT_PARS}#include <common>`)
+      .replace('#include <color_fragment>', CLOTH_FRAGMENT)
   }
   material.customProgramCacheKey = () => 'cel-cloth'
   clothCache.set(key, material)

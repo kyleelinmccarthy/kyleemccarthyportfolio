@@ -104,22 +104,26 @@ describe('lines on small parts', () => {
     expect(lineWidth([1.0, 0.024, 0.13])).toBe(OUTLINE.part)
   })
 
-  it('thin with a part’s breadth below that, down to a floor, so a knob or a rail post is not drawn as heavily as a wall', () => {
+  it('thin with a part’s breadth below that, to a fine line, so a knob or a rail post is not drawn as heavily as a wall', () => {
     const post = lineWidth([0.016, 0.12, 0.016])
     const knob = lineWidth([0.04, 0.04, 0.04])
     const pet = lineWidth([0.07, 0.07, 0.08])
-    expect(post).toBeCloseTo(OUTLINE.part * LINE.floor)
+    expect(post).toBeCloseTo(OUTLINE.part * LINE.steps.fine)
     expect(knob).toBeGreaterThanOrEqual(post)
     expect(pet).toBeGreaterThan(knob)
     expect(pet).toBeLessThan(OUTLINE.part)
-    // Never below the floor, however small.
-    expect(lineWidth([0.001, 0.001, 0.001])).toBeCloseTo(OUTLINE.part * LINE.floor)
+    // Never below the fine line, however small.
+    expect(lineWidth([0.001, 0.001, 0.001])).toBeCloseTo(OUTLINE.part * LINE.steps.fine)
   })
 
-  it('come in a few steps only, so a landmark’s lines share a handful of materials', () => {
+  it('come in three named steps only, so a landmark’s lines are at most three merged draws', () => {
+    const named = Object.values(LINE.steps).map((k) => OUTLINE.part * k)
+    expect(named).toHaveLength(3)
+    expect(LINE.steps.full).toBe(1)
     const widths = new Set<number>()
     for (let b = 0; b <= 0.3; b += 0.001) widths.add(lineWidth([b, b, b]))
-    expect(widths.size).toBeLessThanOrEqual(LINE.steps)
+    expect(widths.size).toBe(3)
+    for (const w of widths) expect(named.some((n) => Math.abs(n - w) < 1e-12)).toBe(true)
     // And never thicker as a part gets smaller.
     let last = Infinity
     for (let b = 0.3; b >= 0; b -= 0.001) {
@@ -133,7 +137,7 @@ describe('lines on small parts', () => {
     for (const bad of [[], [NaN, NaN, NaN], [Infinity, 1, 1], [-1, -1, -1]]) {
       const w = lineWidth(bad)
       expect(Number.isFinite(w)).toBe(true)
-      expect(w).toBeGreaterThanOrEqual(OUTLINE.part * LINE.floor)
+      expect(w).toBeGreaterThanOrEqual(OUTLINE.part * LINE.steps.fine)
       expect(w).toBeLessThanOrEqual(OUTLINE.part)
     }
   })

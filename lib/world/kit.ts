@@ -47,25 +47,26 @@ export function outlineScale(radius: number, thickness: number = OUTLINE.thickne
 
 /**
  * Lines on small parts: a part at least `fullAt` across has the full line
- * (`OUTLINE.part`); below that the line thins with the part's breadth, down to
- * `floor` of it, in `steps` steps (so a landmark's lines share a few
- * materials). A knob, a rail post or a cat is not drawn as heavily as a wall.
+ * (`OUTLINE.part`); a smaller one a thinner line, in three named `steps`
+ * (shares of the full line), so a landmark's lines are at most three merged
+ * draws. A part at least `mediumFrom` of `fullAt` across takes the medium
+ * line, a smaller one the fine. A knob, a rail post or a cat is not drawn as
+ * heavily as a wall.
  */
-export const LINE = { fullAt: 0.1, floor: 0.4, steps: 4 } as const
+export const LINE = { fullAt: 0.1, mediumFrom: 0.55, steps: { fine: 0.4, medium: 0.7, full: 1 } } as const
 
 /**
  * The outline width for a part whose bounding box is `size` (its three
  * extents): by its breadth, the middle extent, so a long thin post counts as
- * thin and a broad thin slab as broad. Sizes that are not numbers give the
- * full width.
+ * thin and a broad thin slab as broad; always one of the three `LINE.steps`.
+ * Sizes that are not numbers give the full width.
  */
 export function lineWidth(size: readonly number[]): number {
   const extents = size.filter((s) => Number.isFinite(s)).map((s) => Math.max(0, s)).sort((a, b) => a - b)
   if (extents.length === 0 || extents.length < size.length) return OUTLINE.part
-  const breadth = extents[Math.floor((extents.length - 1) / 2)]
-  const k = Math.min(1, Math.max(LINE.floor, breadth / LINE.fullAt))
-  const step = Math.round(((k - LINE.floor) / (1 - LINE.floor)) * (LINE.steps - 1)) / (LINE.steps - 1)
-  return OUTLINE.part * (LINE.floor + step * (1 - LINE.floor))
+  const k = extents[Math.floor((extents.length - 1) / 2)] / LINE.fullAt
+  const step = k >= 1 ? LINE.steps.full : k >= LINE.mediumFrom ? LINE.steps.medium : LINE.steps.fine
+  return OUTLINE.part * step
 }
 
 /**
@@ -1338,7 +1339,7 @@ export function waterMesh(shape: Point2[], rings: number): MeshData & { edge: Fl
  * ripple may be (`maxAmount` of its width deep) and how fast (`maxSpeed`,
  * radians a second).
  */
-export const CLOTH = { thickness: 0.01, columns: 12, waves: 1, maxAmount: 0.4, maxSpeed: 8 } as const
+export const CLOTH = { thickness: 0.01, columns: 12, waves: 1, maxAmount: 0.4, maxSpeed: 8, fold: 0.16 } as const
 
 /**
  * A `Flag`'s cloth: a thin slab `width` long and `height` deep, its hoist (the
@@ -1422,6 +1423,25 @@ export function clothWave(width: number, amount: number, speed: number): ClothWa
   const a = Math.min(CLOTH.maxAmount, Math.max(0, Number.isNaN(amount) ? 0 : amount))
   const s = Math.min(CLOTH.maxSpeed, Math.max(0, Number.isNaN(speed) ? 0 : speed))
   return { amplitude: w * a, speed: s, width: w }
+}
+
+/**
+ * How a flag's folds are painted `x` along it at time `t`: a factor its colour
+ * is multiplied by, from 1 down to `1 - CLOTH.fold`, following the ripple's
+ * slope so the folds shade smoothly as the cloth turns. It only ever darkens
+ * (so never feeds the bloom), and a still flag is one even colour. The cloth
+ * is lit from its own flat normal, so the cel ramp's hard step never bands
+ * across a fold; this soft shade carries the folds instead. The flag's shaders
+ * do the same sum.
+ */
+export function clothFold(x: number, t: number, wave: ClothWave): number {
+  if (!(wave.width > 0) || !(wave.amplitude > 0)) return 1
+  const k = Math.min(1, Math.max(0, finiteOr(x, 0) / wave.width))
+  const turns = Math.PI * 2 * CLOTH.waves
+  const phase = turns * k - finiteOr(t, 0) * wave.speed
+  // The ripple's slope along the cloth, d/dk of k·sin(phase), brought into -1..1.
+  const slope = (Math.sin(phase) + k * turns * Math.cos(phase)) / (1 + turns)
+  return 1 - CLOTH.fold * 0.5 * (slope + 1)
 }
 
 /**

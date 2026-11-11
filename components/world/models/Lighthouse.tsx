@@ -46,7 +46,7 @@ const FINIAL = { ball: 0.035, spike: 0.14, spikeRadius: 0.012 }
  */
 const BEAM = { length: 2.4, near: 0.06, far: 0.42, speed: 0.32 }
 const COTTAGE = { x: -0.64, z: 0.14, width: 0.48, depth: 0.36, plinth: 0.04, wall: 0.42, rise: 0.22 }
-/** Window frames on the cottage: slimmer than the kit's, as a small cottage's are. */
+/** Window and door frames on the cottage: slimmer than the kit's, as a small cottage's are. */
 const COTTAGE_FRAME = 0.02
 
 /** The radius of the shaft `y` up from the ground, between `from` and `to`. */
@@ -303,7 +303,7 @@ function Cottage({ colour }: { colour: Record<'white' | 'walls' | 'iron' | 'ston
       <Block size={[width + 0.06, plinth, depth + 0.06]} at={[x, plinth / 2, z]} color={colour.stone} bevel={0.015} />
       <Block size={[width, wall + 0.02, depth]} at={[x, plinth + wall / 2 - 0.01, z]} color={colour.walls} bevel={0.025} />
       <Roof size={[width, rise, depth]} at={[x, eaves, z]} overhang={0.05} fascia={0.04} gable={colour.walls} color={colour.roof} />
-      <Door size={[0.11, 0.26]} at={[x + 0.12, plinth, front]} color={colour.iron} frame={colour.white} />
+      <Door size={[0.11, 0.26]} at={[x + 0.12, plinth, front]} color={colour.iron} frame={colour.white} border={COTTAGE_FRAME} />
       <Window size={[0.1, 0.13]} at={[x - 0.1, plinth + 0.25, front]} frame={colour.white} border={COTTAGE_FRAME} />
       <Window size={[0.1, 0.13]} at={[x - width / 2, plinth + 0.25, z]} rot={[0, -Math.PI / 2, 0]} frame={colour.white} border={COTTAGE_FRAME} />
       <Block size={[0.08, 0.3, 0.08]} at={[x - 0.15, eaves + rise * 0.55, z - 0.08]} color={landmark.brick} bevel={0.015} />

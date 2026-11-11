@@ -8,6 +8,7 @@ import {
   archOutline,
   beamMesh,
   beamStrength,
+  clothFold,
   clothMesh,
   clothOffset,
   clothWave,
@@ -217,6 +218,27 @@ describe('a flag of cloth', () => {
     expect(clothOffset(0.2, 5, wave)).toBe(clothOffset(0.2, 5, wave))
     // And it does move as time passes.
     expect(clothOffset(0.25, 0, wave)).not.toBeCloseTo(clothOffset(0.25, 1, wave), 4)
+  })
+
+  it('paints its folds as a soft shade that only darkens, at most CLOTH.fold, and none on a still flag', () => {
+    const wave = clothWave(0.3, 0.12, 1.6)
+    let darkest = 1
+    let lightest = 0
+    for (let x = 0; x <= 0.3; x += 0.005) {
+      for (const t of [0, 0.7, 2.1, 9]) {
+        const f = clothFold(x, t, wave)
+        expect(f).toBeGreaterThanOrEqual(1 - CLOTH.fold - 1e-9)
+        expect(f).toBeLessThanOrEqual(1)
+        darkest = Math.min(darkest, f)
+        lightest = Math.max(lightest, f)
+      }
+    }
+    // It does vary across the ripple, smoothly: neighbouring points along the cloth differ by little.
+    expect(lightest - darkest).toBeGreaterThan(CLOTH.fold * 0.5)
+    for (let x = 0; x < 0.3; x += 0.005) expect(Math.abs(clothFold(x + 0.005, 1, wave) - clothFold(x, 1, wave))).toBeLessThan(CLOTH.fold * 0.2)
+    // A flag with no ripple is one even colour.
+    const still = clothWave(0.3, 0, 1.6)
+    for (const x of [0, 0.1, 0.3]) expect(clothFold(x, 1, still)).toBe(1)
   })
 
   it('makes any amount and speed usable', () => {
