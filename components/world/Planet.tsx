@@ -15,9 +15,8 @@ import {
 import { terrain } from '@/content/sky'
 import type { District } from '@/content/types'
 import { D2R } from '@/lib/world/geo'
-import { buildLand } from '@/lib/world/landMesh'
+import { buildLand, indexDirections, shoreValues } from '@/lib/world/landMesh'
 import type { Quality } from '@/lib/world/quality'
-import { landValue } from '@/lib/world/terrain'
 import { lookUniforms } from './lookUniforms'
 import { NOISE_GLSL, celMaterial } from './materials'
 
@@ -27,8 +26,8 @@ const DETAIL: Record<Quality, { land: number; sea: number }> = {
   low: { land: 40, sea: 32 },
 }
 
-/** The User Timing entry the land build is recorded under, for the performance panel. */
-export const LAND_BUILD_MEASURE = 'world:land-build'
+/** The User Timing entry the whole terrain build (land and sea) is recorded under, for the performance panel. */
+export const TERRAIN_BUILD_MEASURE = 'world:terrain-build'
 
 /** Frees a geometry and a material when the component holding them goes away. */
 function useDisposal(geometry: BufferGeometry, material?: { dispose(): void }) {
@@ -42,29 +41,46 @@ function useDisposal(geometry: BufferGeometry, material?: { dispose(): void }) {
 }
 
 /**
+ * A unit icosphere as an indexed geometry: each direction appears once, so the
+ * terrain is evaluated once per direction, and it doubles as the normal.
+ */
+function indexedSphere(detail: number): { geometry: BufferGeometry; directions: Float32Array } {
+  const soup = new IcosahedronGeometry(1, detail)
+  const { directions, index } = indexDirections(soup.getAttribute('position').array as Float32Array)
+  soup.dispose()
+  const geometry = new BufferGeometry()
+  geometry.setIndex(new BufferAttribute(index, 1))
+  geometry.setAttribute('normal', new BufferAttribute(directions, 3))
+  return { geometry, directions }
+}
+
+/**
  * The ground: an icosphere pushed out to the land's height, with smooth vertex
  * colours (grass, district tint, sand) and sphere normals, so the cel bands
  * follow the globe rather than every bump.
  */
-function Land({ districts, detail }: { districts: District[]; detail: number }) {
-  const geometry = useMemo(() => {
-    const start = performance.now()
-    const geometry = new IcosahedronGeometry(1, detail)
-    // An icosphere's vertices are already unit directions; they double as its normals.
-    const directions = (geometry.getAttribute('position').array as Float32Array).slice()
-    const { positions, colors } = buildLand(directions, districts)
-    geometry.setAttribute('position', new BufferAttribute(positions, 3))
-    geometry.setAttribute('normal', new BufferAttribute(directions, 3))
-    geometry.setAttribute('color', new BufferAttribute(colors, 3))
-    geometry.computeBoundingSphere()
-    performance.measure(LAND_BUILD_MEASURE, { start, detail: { detail, vertices: positions.length / 3 } })
-    return geometry
-  }, [districts, detail])
-  // The material is shared through the cache, which frees it with the world.
-  const material = celMaterial({ vertexColors: true }, 'land')
-  useDisposal(geometry)
+function landGeometry(districts: District[], detail: number): BufferGeometry {
+  const { geometry, directions } = indexedSphere(detail)
+  const { positions, colors } = buildLand(directions, districts)
+  geometry.setAttribute('position', new BufferAttribute(positions, 3))
+  geometry.setAttribute('color', new BufferAttribute(colors, 3))
+  geometry.computeBoundingSphere()
+  return geometry
+}
 
-  return <mesh geometry={geometry} material={material} />
+/** The sea: a unit sphere whose every vertex carries the land value beneath it. */
+function seaGeometry(districts: District[], detail: number): BufferGeometry {
+  const { geometry, directions } = indexedSphere(detail)
+  geometry.setAttribute('position', new BufferAttribute(directions, 3))
+  geometry.setAttribute('aShore', new BufferAttribute(shoreValues(directions, districts), 1))
+  geometry.computeBoundingSphere()
+  return geometry
+}
+
+/** The land's mesh. Its material is shared through the cache, which frees it with the world. */
+function Land({ geometry }: { geometry: BufferGeometry }) {
+  useDisposal(geometry)
+  return <mesh geometry={geometry} material={celMaterial({ vertexColors: true }, 'land')} />
 }
 
 /** The direction the sea's highlights and cel bands are lit from, in view space. */
@@ -103,20 +119,11 @@ const seaFragmentShader = /* glsl */ `
 
 /**
  * The sea: a plain sphere at sea level that the land rises through. Each
- * vertex carries the land value beneath it, which sets the depth colour and
+ * vertex carries the land value beneath it (see `seaGeometry`), which sets the depth colour and
  * where the surf breaks. Surf and glitter move with the shared clock, which
  * stands still under reduced motion.
  */
-function Sea({ districts, detail }: { districts: District[]; detail: number }) {
-  const geometry = useMemo(() => {
-    const geometry = new IcosahedronGeometry(1, detail)
-    const position = geometry.getAttribute('position')
-    const shore = new Float32Array(position.count)
-    const dir = new Vector3()
-    for (let i = 0; i < position.count; i++) shore[i] = landValue(dir.fromBufferAttribute(position, i), districts).v
-    geometry.setAttribute('aShore', new BufferAttribute(shore, 1))
-    return geometry
-  }, [districts, detail])
+function Sea({ geometry }: { geometry: BufferGeometry }) {
   const material = useMemo(
     () =>
       new ShaderMaterial({
@@ -235,10 +242,20 @@ function Graticule() {
 /** The tiny planet: land rising out of an animated sea, under a glowing atmosphere and a faint map grid. */
 export function Planet({ districts, quality }: { districts: District[]; quality: Quality }) {
   const detail = DETAIL[quality]
+  const ground = useMemo(() => {
+    const start = performance.now()
+    const land = landGeometry(districts, detail.land)
+    const sea = seaGeometry(districts, detail.sea)
+    performance.measure(TERRAIN_BUILD_MEASURE, {
+      start,
+      detail: { land: land.getAttribute('position').count, sea: sea.getAttribute('position').count },
+    })
+    return { land, sea }
+  }, [districts, detail])
   return (
     <group>
-      <Land districts={districts} detail={detail.land} />
-      <Sea districts={districts} detail={detail.sea} />
+      <Land geometry={ground.land} />
+      <Sea geometry={ground.sea} />
       <Atmosphere />
       <Graticule />
     </group>

@@ -58,6 +58,10 @@ export function isLand(dir: Vector3, districts: District[]): boolean {
 
 /** Height of the ground above sea level, as a fraction of the planet radius. Zero at sea. */
 export function heightAt(dir: Vector3, districts: District[]): number {
-  const v = evaluate(dir, districts)
+  return heightOfValue(evaluate(dir, districts))
+}
+
+/** Height of the ground for a land value already in hand, so a caller with `landValue` need not evaluate twice. */
+export function heightOfValue(v: number): number {
   return v < SHORE ? 0 : 0.012 + 0.02 * smoothstep(SHORE, 0.55, v)
 }

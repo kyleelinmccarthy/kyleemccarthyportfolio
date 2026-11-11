@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest'
-import { Color } from 'three'
+import { Color, IcosahedronGeometry, Vector3 } from 'three'
 import { districts, places } from '@/content/world'
 import { dirOf } from '@/lib/world/geo'
-import { heightAt } from '@/lib/world/terrain'
-import { buildLand, landColor, landRadius } from '@/lib/world/landMesh'
+import { heightAt, landValue } from '@/lib/world/terrain'
+import { buildLand, indexDirections, landColor, landRadius, shoreValues } from '@/lib/world/landMesh'
 
 describe('landMesh', () => {
   it('lifts land above the sea and sinks the sea floor below it', () => {
@@ -50,6 +50,27 @@ describe('landMesh', () => {
       expect(colors[i * 3]).toBeCloseTo(out.r, 6)
       expect(colors[i * 3 + 1]).toBeCloseTo(out.g, 6)
       expect(colors[i * 3 + 2]).toBeCloseTo(out.b, 6)
+    })
+  })
+
+  it('evaluates each direction of a sphere once, and rebuilds every triangle from the unique ones', () => {
+    const detail = 3
+    const sphere = new IcosahedronGeometry(1, detail).getAttribute('position').array as Float32Array
+    const { directions, index } = indexDirections(sphere)
+    // A subdivided icosahedron has 10(n + 1)^2 + 2 distinct vertices.
+    expect(directions.length / 3).toBe(10 * (detail + 1) ** 2 + 2)
+    expect(index).toHaveLength(sphere.length / 3)
+    for (let i = 0; i < index.length; i++)
+      for (let k = 0; k < 3; k++) expect(Math.abs(directions[index[i] * 3 + k] - sphere[i * 3 + k]), `vertex ${i}`).toBeLessThan(1e-4)
+  })
+
+  it('gives the sea the land value under each direction', () => {
+    const dirs = [dirOf(places[0].at), dirOf({ lat: 0, lon: 25 }), dirOf(districts[2].center)]
+    const values = shoreValues(new Float32Array(dirs.flatMap((d) => [d.x, d.y, d.z])), districts)
+    expect(values).toHaveLength(3)
+    dirs.forEach((d, i) => {
+      const dir = new Vector3(Math.fround(d.x), Math.fround(d.y), Math.fround(d.z))
+      expect(values[i]).toBeCloseTo(landValue(dir, districts).v, 5)
     })
   })
 })
