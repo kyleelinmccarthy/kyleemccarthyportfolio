@@ -4,7 +4,7 @@ import { useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { looks } from '@/content/sky'
 import type { LookKey } from '@/content/types'
-import { easeAmount, easeLook, lookColorKeys, lookNumberKeys, toLookState } from '@/lib/world/look'
+import { easeAmount, easeLook, keyLight, lookColorKeys, lookNumberKeys, toLookState } from '@/lib/world/look'
 import { lookUniforms } from './lookUniforms'
 
 /** The phone layout ends here; wider, an open panel covers the right of the view. */
@@ -34,6 +34,7 @@ export function LookDriver({ look, placeOpen, reducedMotion }: { look: LookKey; 
     easeLook(now, goal, k)
     for (const key of lookColorKeys) lookUniforms.colors[key].value.copy(now.colors[key])
     for (const key of lookNumberKeys) lookUniforms.numbers[key].value = now.numbers[key]
+    keyLight(now.colors.lit, now.colors.shade, lookUniforms.key.value)
 
     const sun = lookUniforms.sun.value
     const sunX = placeOpen && width > PHONE_WIDTH ? SUN_X.open : SUN_X.clear

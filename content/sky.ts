@@ -11,6 +11,21 @@ export const looks: Record<LookKey, SkyLook> = {
   night: { top: '#04071A', mid: '#0D1340', bot: '#252F78', sunCol: '#000000', sunK: 0, moonK: 1, star: 1, shade: '#39428F', lit: '#97A8F5', rim: '#7F9BFF', rimK: 0.65, atmo: '#5B78FF', cloudLit: '#6272B4', cloudShade: '#151B42', deep: '#0A1C66', sea: '#12308F', shallow: '#2A5CC4', glint: '#BFD0FF', sunY: 0.8, glow: 2.3, city: '#8A6A22' },
 }
 
+/**
+ * The planet's own colours, the same at every hour; the light of the look
+ * tints them. Grass blends between the two greens, sand rings each shore and
+ * floors the sea, foam is the surf, and the graticule is the faint grid.
+ */
+export const terrain = {
+  grassA: '#7FD67A',
+  grassB: '#A6E27E',
+  sand: '#FFE6B3',
+  foam: '#FFFFFF',
+  graticule: '#FFFFFF',
+  /** Thin outlines round landmarks: dark indigo, never black. */
+  outline: '#2A2352',
+} as const
+
 /** `from` is the first hour of each band; the small hours wrap round to the last. */
 export const greetings: Array<{ from: number; text: string }> = [
   { from: 5, text: 'Morning.' },

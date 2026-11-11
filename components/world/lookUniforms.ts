@@ -8,7 +8,8 @@ export interface Uniform<T> {
 /**
  * The uniforms every material in the world reads, shared by reference so one
  * write reaches them all. `LookDriver` is the only writer: it eases the colours
- * and numbers toward the current look each frame, places the sun, and keeps time.
+ * and numbers toward the current look each frame, derives the key light, places
+ * the sun, and keeps time.
  * Colours are in linear space, as the shaders and the bloom pass expect.
  */
 export const lookUniforms = {
@@ -17,6 +18,8 @@ export const lookUniforms = {
     Uniform<Color>
   >,
   numbers: Object.fromEntries(lookNumberKeys.map((key) => [key, { value: 0 }])) as Record<LookNumberKey, Uniform<number>>,
+  /** The key light's colour, `lit - shade`: the directional light and the sea both use it. */
+  key: { value: new Color() } as Uniform<Color>,
   /** Where the sun (or moon) sits, as a fraction of the screen from the bottom left. */
   sun: { value: new Vector2(0.8, 0.8) } as Uniform<Vector2>,
   /** Seconds of ambient animation. It stands still under reduced motion. */

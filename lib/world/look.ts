@@ -44,6 +44,15 @@ export function easeLook(current: LookState, goal: LookState, k: number): void {
   }
 }
 
+/**
+ * The key light's colour, written into `out`. Ambient light is the shade
+ * colour, so shadows are tinted rather than grey; the key light is whatever
+ * lifts the shade up to full light (`lit - shade`), never below black.
+ */
+export function keyLight(lit: Color, shade: Color, out: Color): Color {
+  return out.setRGB(Math.max(0, lit.r - shade.r), Math.max(0, lit.g - shade.g), Math.max(0, lit.b - shade.b))
+}
+
 /** The fraction of the remaining way to cover in `seconds`: frame-rate independent. */
 export function easeAmount(seconds: number): number {
   return 1 - Math.exp(-seconds * EASE_RATE)

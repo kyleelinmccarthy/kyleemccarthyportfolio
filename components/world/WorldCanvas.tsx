@@ -8,7 +8,11 @@ import { useTheme } from '@/components/hud/ThemeProvider'
 import { DOWNGRADE_SAMPLES, shouldDowngrade, type Quality } from '@/lib/world/quality'
 import { placeIdFromPath } from '@/lib/world/route'
 import { Effects } from './Effects'
+import { Lights } from './Lights'
 import { LookDriver } from './LookDriver'
+import { disposeMaterials } from './materials'
+import { OverviewCamera } from './OverviewCamera'
+import { Planet } from './Planet'
 import { SkyDome } from './SkyDome'
 
 export interface WorldProps {
@@ -63,7 +67,7 @@ function FrameWatch({ onSlow }: { onSlow(): void }) {
  * It stays hidden until its first frame is drawn, and drops to low quality
  * for good if frames run long.
  */
-export function WorldCanvas({ quality: initialQuality, reducedMotion, onReady, onFail }: WorldCanvasProps) {
+export function WorldCanvas({ districts, quality: initialQuality, reducedMotion, onReady, onFail }: WorldCanvasProps) {
   const { look } = useTheme()
   const placeOpen = placeIdFromPath(usePathname()) !== null
   const [quality, setQuality] = useState(initialQuality)
@@ -77,6 +81,9 @@ export function WorldCanvas({ quality: initialQuality, reducedMotion, onReady, o
     return () => canvas.removeEventListener('webglcontextlost', lost)
   }, [canvas, onFail])
 
+  // The shared materials outlive any one mesh; they go when the world does.
+  useEffect(() => disposeMaterials, [])
+
   return (
     <div aria-hidden className="fixed inset-0 z-[1]" style={{ visibility: drawn ? 'visible' : 'hidden' }}>
       <Canvas
@@ -84,7 +91,7 @@ export function WorldCanvas({ quality: initialQuality, reducedMotion, onReady, o
         flat
         // The sky covers every pixel, so the canvas is opaque. Multisampling is the bloom target's job at high quality.
         gl={{ alpha: false, antialias: initialQuality === 'low' }}
-        camera={{ fov: 35, near: 0.05, far: 300, position: [0, 0, 4.5] }}
+        camera={{ fov: 35, near: 0.05, far: 300 }}
         onCreated={({ gl }) => setCanvas(gl.domElement)}
       >
         <FirstFrame
@@ -95,7 +102,10 @@ export function WorldCanvas({ quality: initialQuality, reducedMotion, onReady, o
         />
         {quality === 'high' ? <FrameWatch onSlow={() => setQuality('low')} /> : null}
         <LookDriver look={look} placeOpen={placeOpen} reducedMotion={reducedMotion} />
+        <OverviewCamera />
+        <Lights />
         <SkyDome night={look === 'night'} reducedMotion={reducedMotion} />
+        <Planet districts={districts} quality={quality} />
         {quality === 'high' ? <Effects /> : null}
       </Canvas>
     </div>

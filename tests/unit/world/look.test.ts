@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { Color } from 'three'
 import { looks } from '@/content/sky'
-import { easeAmount, easeLook, lookColorKeys, lookNumberKeys, toLookState } from '@/lib/world/look'
+import { easeAmount, easeLook, keyLight, lookColorKeys, lookNumberKeys, toLookState } from '@/lib/world/look'
 
 describe('toLookState', () => {
   it('carries every colour and number of the look', () => {
@@ -62,5 +62,22 @@ describe('easeAmount', () => {
     expect(easeAmount(1 / 60)).toBeLessThan(0.1)
     expect(easeAmount(3)).toBeGreaterThan(0.99)
     expect(easeAmount(3)).toBeLessThanOrEqual(1)
+  })
+})
+
+describe('keyLight', () => {
+  it('is what lifts the shade up to full light, so shade plus key is lit', () => {
+    const { colors } = toLookState(looks.afternoon)
+    const key = keyLight(colors.lit, colors.shade, new Color())
+    expect(key.r + colors.shade.r).toBeCloseTo(colors.lit.r, 6)
+    expect(key.g + colors.shade.g).toBeCloseTo(colors.lit.g, 6)
+    expect(key.b + colors.shade.b).toBeCloseTo(colors.lit.b, 6)
+  })
+
+  it('never goes below black where the shade is brighter than the light', () => {
+    const key = keyLight(new Color(0.2, 0.8, 0.5), new Color(0.6, 0.3, 0.5), new Color())
+    expect(key.r).toBe(0)
+    expect(key.g).toBeCloseTo(0.5, 6)
+    expect(key.b).toBe(0)
   })
 })
