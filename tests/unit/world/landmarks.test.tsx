@@ -16,8 +16,21 @@ import { mount } from './r3f'
 const built = (Object.keys(MODELS) as ModelKey[]).filter((key) => MODELS[key] !== GenericModel)
 const cases = built.flatMap((key) => places.filter((p) => p.model === key).map((place) => [`${key} at ${place.id}`, place] as const))
 
+type PlaceOf = (typeof places)[number]
+
+/**
+ * Each built landmark at the two ends of the range of heights it states it is
+ * built for (`heights`), at a place that uses it: a model follows its place's
+ * height with every dependent part, or clamps it to that range.
+ */
+const heightCases = built.flatMap((key) => {
+  const place = places.find((p) => p.model === key)!
+  const range = MODELS[key].heights ?? [place.height, place.height]
+  return range.map((height) => [`${key} at ${height} tall`, { ...place, height }] as const)
+})
+
 /** What a landmark draws, from its real geometry as react-three-fiber builds it, batched as `Places` batches it. */
-async function survey(place: (typeof places)[number]) {
+async function survey(place: PlaceOf) {
   const district = districts.find((d) => d.id === place.district)!
   const Model = MODELS[place.model]
   const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined)
@@ -50,18 +63,59 @@ async function survey(place: (typeof places)[number]) {
         continue
       }
       v.applyMatrix4(mesh.matrixWorld)
+      if (normal && !(n.fromBufferAttribute(normal, i).length() > 0.5)) found.zeroNormals++
       if (light) continue
       if (!withinFootprint(v, radius) && found.outside.length < 3) found.outside.push(v.toArray().map((x) => +x.toFixed(3)))
       found.top = Math.max(found.top, v.y)
       found.bottom = Math.min(found.bottom, v.y)
-      if (normal && !(n.fromBufferAttribute(normal, i).length() > 0.5)) found.zeroNormals++
     }
+  })
+  // A moving part is seen here only in one pose; check everywhere its motion can take it (light aside), across the
+  // ground and under 2.6. A turn about the upright (a `Spin`, a `Sway` about y) sweeps a circle round its pivot and
+  // keeps every height; any other motion is held to the whole sphere of its reach round its pivot.
+  const swept: string[] = []
+  root.traverse((group) => {
+    if (!group.userData.moving || !group.parent) return
+    const pivot = group.parent.getWorldPosition(new Vector3())
+    const upright = group.userData.motion === 'y'
+    let reach = 0
+    let top = -Infinity
+    group.traverse((o) => {
+      const mesh = o as Mesh
+      if (!mesh.isMesh || mesh.userData.light) return
+      const position = mesh.geometry.getAttribute('position')
+      for (let i = 0; i < position.count; i++) {
+        v.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld)
+        reach = Math.max(reach, upright ? Math.hypot(v.x - pivot.x, v.z - pivot.z) : v.distanceTo(pivot))
+        top = Math.max(top, v.y)
+      }
+    })
+    const across = Math.hypot(pivot.x, pivot.z) + reach
+    const highest = upright ? top : pivot.y + reach
+    if (across > radius + OUTLINE.max || highest > FOOTPRINT.height + OUTLINE.max) swept.push(`pivot ${pivot.toArray().map((x) => x.toFixed(2))} reach ${reach.toFixed(3)}`)
   })
   const triangles = triangleCount(root)
   const errorCount = errors.mock.calls.length
   errors.mockRestore()
   await app.unmount()
-  return { ...found, triangles, errorCount }
+  return { ...found, swept, triangles, errorCount }
+}
+
+/** The checks every landmark passes, at its place's height (or any it is mounted at). */
+function expectSound(s: Awaited<ReturnType<typeof survey>>, height: number) {
+  expect(s.errorCount, 'console errors while mounting').toBe(0)
+  expect(s.meshes).toBeGreaterThan(0)
+  // Inside the place's allowed radius across the ground, and between the ground and 2.6 (rocks may bed in by a line's width).
+  expect(s.outside, 'vertices outside the footprint').toEqual([])
+  expect(s.swept, 'moving parts that sweep out of the footprint').toEqual([])
+  expect(s.bottom).toBeGreaterThanOrEqual(-OUTLINE.max)
+  expect(s.top).toBeLessThanOrEqual(FOOTPRINT.height)
+  // Its tallest point at or near the height it is given, which the camera and label are placed from.
+  expect(s.top).toBeGreaterThanOrEqual(height * 0.95)
+  expect(s.top).toBeLessThanOrEqual(height + 0.15)
+  expect(s.triangles).toBeLessThanOrEqual(TRIANGLE_BUDGET)
+  expect(s.nonFinite, 'non-finite positions').toBe(0)
+  expect(s.zeroNormals, 'zero-length normals').toBe(0)
 }
 
 describe('the built landmarks', () => {
@@ -71,19 +125,24 @@ describe('the built landmarks', () => {
   })
 
   it.each(cases)('%s mounts, fits its footprint, stands as tall as its place, is in budget and sound', async (_, place) => {
-    const s = await survey(place)
-    expect(s.errorCount, 'console errors while mounting').toBe(0)
-    expect(s.meshes).toBeGreaterThan(0)
-    // Inside the place's allowed radius across the ground, and between the ground and 2.6 (rocks may bed in by a line's width).
-    expect(s.outside, 'vertices outside the footprint').toEqual([])
-    expect(s.bottom).toBeGreaterThanOrEqual(-OUTLINE.max)
-    expect(s.top).toBeLessThanOrEqual(FOOTPRINT.height)
-    // Its tallest point at or near the height its place gives, which the camera and label are placed from.
-    expect(s.top).toBeGreaterThanOrEqual(place.height * 0.95)
-    expect(s.top).toBeLessThanOrEqual(place.height + 0.15)
-    expect(s.triangles).toBeLessThanOrEqual(TRIANGLE_BUDGET)
-    expect(s.nonFinite, 'non-finite positions').toBe(0)
-    expect(s.zeroNormals, 'zero-length normals').toBe(0)
+    expectSound(await survey(place), place.height)
+  })
+
+  it.each(built)('%s states the heights it is built for, within 1.0 to 2.6, its places’ among them', (key) => {
+    const range = MODELS[key].heights
+    expect(range, 'a built landmark says what heights it follows (LandmarkComponent.heights)').toBeDefined()
+    const [low, high] = range!
+    expect(low).toBeGreaterThanOrEqual(1.0)
+    expect(high).toBeLessThanOrEqual(FOOTPRINT.height)
+    expect(low).toBeLessThan(high)
+    for (const p of places.filter((pl) => pl.model === key)) {
+      expect(p.height, p.id).toBeGreaterThanOrEqual(low)
+      expect(p.height, p.id).toBeLessThanOrEqual(high)
+    }
+  })
+
+  it.each(heightCases)('%s: every part follows the height, and it is still sound', async (_, place) => {
+    expectSound(await survey(place), place.height)
   })
 })
 
