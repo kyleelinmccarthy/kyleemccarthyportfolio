@@ -178,8 +178,11 @@ test.describe('while the tab is hidden', () => {
     })
     await page.goto('/')
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    // The 3D code has mounted (the counter is there, at zero) before the wait, so the wait proves something.
+    await expect.poll(() => frames(page), { timeout: 20000 }).toBe(0)
+    await expect(page.locator('canvas')).toBeAttached()
     await page.waitForTimeout(5000)
-    expect(await page.evaluate(() => window.__worldFrames ?? 0)).toBe(0)
+    expect(await frames(page)).toBe(0)
     await setHidden(page, false)
     await expect.poll(() => frames(page), { timeout: 20000 }).toBeGreaterThan(2)
     await expect(page.locator('canvas')).toBeVisible()

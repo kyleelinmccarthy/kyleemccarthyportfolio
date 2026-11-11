@@ -12,6 +12,7 @@ export interface PauseStore {
     clock: { elapsedTime: number; getElapsedTime(): number }
     setFrameloop(frameloop: Frameloop): void
     invalidate(): void
+    internal: { frames: number }
   }
 }
 
@@ -50,6 +51,9 @@ export function pauseWhenHidden(store: PauseStore, doc: Pick<Document, 'hidden' 
     if (resumeTo !== null || state.frameloop === 'never') return
     resumeTo = state.frameloop
     elapsed = state.clock.getElapsedTime()
+    // A frame already asked for (`invalidate`) would still run once from the rAF callback that is queued, and in
+    // `never` mode that frame sets the clock from the rAF timestamp; none is wanted while paused.
+    state.internal.frames = 0
     state.setFrameloop('never')
   }
   const follow = () => (doc.hidden ? pause() : resume())

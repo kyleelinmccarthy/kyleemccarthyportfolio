@@ -38,8 +38,16 @@ const retiredPages = [
   { source: '/work', destination: '/#index' },
 ]
 
+/**
+ * The e2e suite builds with test keys, the test hooks and `NEXT_PUBLIC_SITE_URL` pointing at its own port
+ * (see playwright.config.ts). Those builds go in their own folder, so a later plain `npm start` or
+ * `npm run capture:poster -- --no-build` serves the ordinary build in `.next`, never the test one.
+ */
+const distDir = process.env.NEXT_PUBLIC_E2E === '1' ? '.next-e2e' : '.next'
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  distDir,
   reactStrictMode: true,
   poweredByHeader: false,
   images: {

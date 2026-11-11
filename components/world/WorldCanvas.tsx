@@ -95,7 +95,8 @@ function FrameWatch({ onSlow }: { onSlow(): void }) {
  * canvas, so the theme, the route and the router are read here and handed in
  * as props. It stays hidden until its first frame is drawn, and drops to low
  * quality for good if frames run long. Its wrapper reports what the camera
- * rig is doing as `data-rig-mode`, `data-rig-target` and `data-rig-autorotate`.
+ * rig is doing as `data-rig-mode`, `data-rig-target` and `data-rig-autorotate`, and
+ * the quality it is drawing at as `data-quality` (which the poster capture checks).
  *
  * Once drawn, it also puts the map labels and the hint over the page. They are
  * HTML, outside the canvas (whose wrapper is hidden from assistive technology),
@@ -166,7 +167,7 @@ export function WorldCanvas({ districts, places, quality: initialQuality, reduce
 
   return (
     <>
-      <div ref={wrapper} aria-hidden className="fixed inset-0 z-[1]" style={{ visibility: drawn ? 'visible' : 'hidden' }}>
+      <div ref={wrapper} aria-hidden data-quality={quality} className="fixed inset-0 z-[1]" style={{ visibility: drawn ? 'visible' : 'hidden' }}>
         <Canvas
           dpr={scale === 1 ? [1, MAX_DPR[quality]] : Math.min(window.devicePixelRatio, MAX_DPR[quality]) * scale}
           flat

@@ -25,6 +25,7 @@ function fakeStore(frameloop: 'always' | 'demand' | 'never' = 'always') {
       state.clock.elapsedTime = 0
     }),
     invalidate: vi.fn(),
+    internal: { frames: 0 },
   }
   const store: PauseStore = { getState: () => state }
   return { store, state }
@@ -42,6 +43,15 @@ describe('pausing while the tab is hidden', () => {
     expect(state.frameloop).toBe('always')
     // Asks for a frame, so the loop starts again even if the browser's own callback had stopped.
     expect(state.invalidate).toHaveBeenCalledTimes(1)
+    stop()
+  })
+
+  it('drops a frame already asked for, so none runs while paused', () => {
+    const { store, state } = fakeStore('demand')
+    const stop = pauseWhenHidden(store, document)
+    state.internal.frames = 1
+    setHidden(true)
+    expect(state.internal.frames).toBe(0)
     stop()
   })
 
@@ -109,8 +119,12 @@ describe('the clock across a pause, with react-three-fiber itself', () => {
     const stop = pauseWhenHidden(store, document)
 
     now.mockReturnValue(3_000)
+    // A frame asked for just before the tab was hidden: its queued callback would still run once in `never` mode,
+    // where react-three-fiber sets the clock from the animation timestamp.
+    store.getState().internal.frames = 1
     setHidden(true)
     expect(store.getState().frameloop).toBe('never')
+    expect(store.getState().internal.frames).toBe(0)
 
     // An hour in a background tab.
     now.mockReturnValue(3_603_000)
