@@ -5,6 +5,7 @@ import { overviewDistance } from '@/lib/world/camera'
 import { angleDeg, dirOf, latLonOf, surfaceFrame } from '@/lib/world/geo'
 import { WORLD_SEED, mulberry32 } from '@/lib/world/rng'
 import {
+  CLOUD_SEEDS,
   FAR_CLOUDS,
   SKY_RADIUS,
   buildStarField,
@@ -131,11 +132,12 @@ describe('cumulus', () => {
 })
 
 describe('cloud layers', () => {
+  // Always the seeds the scene draws with, so these check the clouds that are on the screen.
   const centreOf = (m: Matrix4) => new Vector3().setFromMatrixPosition(m)
 
   it('rings the sky with thirteen far clouds, or seven at low quality, all 14 to 20 units out', () => {
     for (const [quality, count] of [['high', 13], ['low', 7]] as const) {
-      const far = farClouds(WORLD_SEED, quality)
+      const far = farClouds(CLOUD_SEEDS.far, quality)
       expect(far).toHaveLength(count)
       expect(FAR_CLOUDS[quality]).toBe(count)
       for (const c of far) {
@@ -156,7 +158,7 @@ describe('cloud layers', () => {
     // A narrow phone's overview, plus the rig's 2.5 of zoom-out room.
     const cameraReach = overviewDistance(360 / 800) + 2.5
     for (const quality of ['high', 'low'] as const) {
-      for (const c of farClouds(WORLD_SEED, quality)) {
+      for (const c of farClouds(CLOUD_SEEDS.far, quality)) {
         for (const p of c.puffs) {
           const m = puffMatrix(c.matrix, p)
           const nearest = centreOf(m).length() - m.getMaxScaleOnAxis()
@@ -167,7 +169,7 @@ describe('cloud layers', () => {
   })
 
   it('stands each far cloud upright, its base towards the bottom of the sky', () => {
-    for (const c of farClouds(WORLD_SEED, 'high')) {
+    for (const c of farClouds(CLOUD_SEEDS.far, 'high')) {
       const up = new Vector3(0, 1, 0).transformDirection(c.matrix)
       expect(up.y).toBeGreaterThan(0.85)
       // Its face is towards the planet.
@@ -177,7 +179,7 @@ describe('cloud layers', () => {
   })
 
   it('floats eight small clouds just over the planet, upright on it, each turning slowly about its own axis', () => {
-    const low = lowClouds(WORLD_SEED)
+    const low = lowClouds(CLOUD_SEEDS.low)
     expect(low).toHaveLength(8)
     for (const c of low) {
       const at = centreOf(c.matrix)
@@ -194,7 +196,7 @@ describe('cloud layers', () => {
   })
 
   it('is the same sky on every visit', () => {
-    expect(farClouds(WORLD_SEED, 'high')).toEqual(farClouds(WORLD_SEED, 'high'))
-    expect(lowClouds(WORLD_SEED)).toEqual(lowClouds(WORLD_SEED))
+    expect(farClouds(CLOUD_SEEDS.far, 'high')).toEqual(farClouds(CLOUD_SEEDS.far, 'high'))
+    expect(lowClouds(CLOUD_SEEDS.low)).toEqual(lowClouds(CLOUD_SEEDS.low))
   })
 })

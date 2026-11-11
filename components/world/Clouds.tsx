@@ -4,14 +4,16 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { InstancedMesh, Matrix4, ShaderMaterial, SphereGeometry, type BufferGeometry } from 'three'
 import type { Quality } from '@/lib/world/quality'
-import { WORLD_SEED } from '@/lib/world/rng'
-import { farClouds, lowClouds, puffMatrix, type CloudLayout } from '@/lib/world/starfield'
+import { CLOUD_SEEDS, farClouds, lowClouds, puffMatrix, type CloudLayout } from '@/lib/world/starfield'
 import { lookUniforms } from './lookUniforms'
 
 /** The far clouds turn round the sky this fast, in radians a second. */
 const FAR_DRIFT = 0.005
-/** Each layer's own seeded stream, apart from the stars'. */
-const SEED = { far: WORLD_SEED + 1, low: WORLD_SEED + 2 }
+/**
+ * Every puff is this one sphere. Coarser than the look test's 22 x 16: far
+ * puffs are 13 or more units away and low ones tiny, so the facets do not show.
+ */
+const PUFF_SEGMENTS = { around: 16, down: 12 }
 
 /*
  * The look test's cloud: two tones from the look (`cloudLit`, `cloudShade`)
@@ -60,7 +62,7 @@ function puffMesh(geometry: BufferGeometry, material: ShaderMaterial, clouds: Cl
  * Both drift on the shared clock, which stands still under reduced motion.
  */
 export function Clouds({ quality }: { quality: Quality }) {
-  const geometry = useMemo(() => new SphereGeometry(1, 22, 16), [])
+  const geometry = useMemo(() => new SphereGeometry(1, PUFF_SEGMENTS.around, PUFF_SEGMENTS.down), [])
   const material = useMemo(
     () =>
       new ShaderMaterial({
@@ -75,9 +77,9 @@ export function Clouds({ quality }: { quality: Quality }) {
     [],
   )
 
-  const far = useMemo(() => puffMesh(geometry, material, farClouds(SEED.far, quality)), [geometry, material, quality])
+  const far = useMemo(() => puffMesh(geometry, material, farClouds(CLOUD_SEEDS.far, quality)), [geometry, material, quality])
   const low = useMemo(() => {
-    const clouds = lowClouds(SEED.low)
+    const clouds = lowClouds(CLOUD_SEEDS.low)
     const mesh = puffMesh(geometry, material, clouds)
     // They move every frame, so the bounds worked out from where they start would not hold.
     mesh.frustumCulled = false

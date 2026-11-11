@@ -112,6 +112,12 @@ test('clicks pass through empty sky to the canvas while the controls still work'
   await expect(page.locator('#index')).toBeVisible()
 })
 
+/**
+ * For a test that drives the canvas or waits on the rig. Headless Chromium renders in software at 3–5 frames a second,
+ * so these timings measure the test machine; real-device frame rate is measured separately.
+ */
+const drivesTheCanvas = () => test.slow()
+
 /** The canvas's wrapper, which reports what the camera rig is doing. */
 const rig = (page: Page) => page.locator('[data-rig-mode]')
 
@@ -127,6 +133,7 @@ async function recordRigModes(page: Page) {
 }
 
 test('an island link turns the planet to it and leaves it in orbit', async ({ page }) => {
+  drivesTheCanvas()
   const errors = watchForErrors(page)
   const modes = await recordRigModes(page)
   await page.goto('/?district=frenzy')
@@ -143,6 +150,7 @@ test('an island link turns the planet to it and leaves it in orbit', async ({ pa
 })
 
 test('dragging the planet stops it turning and goes nowhere', async ({ page }) => {
+  drivesTheCanvas()
   await page.goto('/')
   await expect(page.locator('canvas')).toBeVisible({ timeout: 15000 })
   await expect(rig(page)).toHaveAttribute('data-rig-mode', 'orbit')
@@ -166,6 +174,7 @@ test.describe('with reduced motion', () => {
   })
 
   test('the planet holds still and the camera cuts to a place', async ({ page }) => {
+    drivesTheCanvas()
     const modes = await recordRigModes(page)
     await page.goto('/')
     await expect(page.locator('canvas')).toBeVisible({ timeout: 15000 })
@@ -183,8 +192,8 @@ test.describe('with reduced motion', () => {
   test('clicking the sea or bare land does nothing, a drag across a landmark goes nowhere, and a click on one goes there', async ({
     page,
   }) => {
-    // Two loads of the planet in software WebGL: give it the slow budget.
-    test.slow()
+    // Two loads of the planet in software WebGL.
+    drivesTheCanvas()
     await page.goto('/')
     await expect(page.locator('canvas')).toBeVisible({ timeout: 15000 })
     await expect(rig(page)).toHaveAttribute('data-rig-autorotate', 'false')
@@ -253,6 +262,8 @@ test.describe('with reduced motion', () => {
 test.describe('on a wide screen, at a place', () => {
   // On a phone the panel is a bottom sheet over the ground round the place, and no label shows under it.
   test.skip(({ isMobile }) => isMobile, 'the panel covers the neighbouring places on a phone')
+  // Every test here tracks labels or waits on the rig.
+  drivesTheCanvas()
 
   test('labels track the planet through a resize', async ({ page }) => {
     // Review Focus 4
@@ -322,6 +333,7 @@ test.describe('on a wide screen, at a place', () => {
 })
 
 test('from afar the districts are labelled, places are dots, and the far side is hidden', async ({ page }) => {
+  drivesTheCanvas()
   await page.goto('/')
   await expect(page.locator('canvas')).toBeVisible({ timeout: 15000 })
   await page.waitForTimeout(1500)
@@ -341,6 +353,7 @@ test('from afar the districts are labelled, places are dots, and the far side is
 })
 
 test('hovering a landmark lights its label, and clicking it, even after a six-pixel slip, goes there', async ({ page }) => {
+  drivesTheCanvas()
   await page.goto('/?district=works')
   await expect(page.locator('canvas')).toBeVisible({ timeout: 15000 })
   await expect(rig(page)).toHaveAttribute('data-rig-mode', 'orbit', { timeout: 10000 })
@@ -378,6 +391,7 @@ test('the map readout names the plate and the view, and steps aside for a place'
 })
 
 test('the hint shows on the planet until the visitor first touches it', async ({ page }) => {
+  drivesTheCanvas()
   await page.goto('/')
   await expect(page.locator('canvas')).toBeVisible({ timeout: 15000 })
   const hint = page.getByText('Drag to spin · Scroll to zoom · Click a place')

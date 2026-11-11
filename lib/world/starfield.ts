@@ -3,7 +3,7 @@ import { night, type LinearRgb } from '@/content/sky'
 import type { Constellation } from '@/content/types'
 import { dirOf, surfaceFrame } from './geo'
 import type { Quality } from './quality'
-import { mulberry32 } from './rng'
+import { WORLD_SEED, mulberry32 } from './rng'
 
 /** The stars sit on a sphere this far from the centre: inside the sky dome, well beyond the clouds. */
 export const SKY_RADIUS = 40
@@ -154,6 +154,9 @@ export function cumulus(rand: () => number, puffs: number, tall: number): Puff[]
   }
   return out
 }
+
+/** The seeds the drawn cloud layers use: each its own stream, apart from the stars' (`WORLD_SEED`). */
+export const CLOUD_SEEDS = { far: WORLD_SEED + 1, low: WORLD_SEED + 2 } as const
 
 /** How many far clouds ring the sky at each quality. */
 export const FAR_CLOUDS: Record<Quality, number> = { high: 13, low: 7 }
