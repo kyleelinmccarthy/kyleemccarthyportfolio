@@ -1,4 +1,5 @@
 import type { FullConfig } from '@playwright/test'
+import { isE2eBuild } from '../../scripts/lib/e2eBuild'
 
 /**
  * Locally the web server is reused if one is already running (see
@@ -11,7 +12,7 @@ export default async function globalSetup(config: FullConfig): Promise<void> {
   const baseURL = config.projects[0]?.use.baseURL
   if (!baseURL) throw new Error('playwright.config.ts has no baseURL for the e2e suite.')
   const html = await (await fetch(baseURL)).text()
-  if (!/<html[^>]*\sdata-e2e/.test(html)) {
+  if (!isE2eBuild(html)) {
     throw new Error(
       `The server at ${baseURL} was not built for the e2e suite (NEXT_PUBLIC_E2E=1), so the test hooks are missing. ` +
         'It is probably a leftover server from an earlier session: stop it and run the tests again, which builds and starts a fresh one.',

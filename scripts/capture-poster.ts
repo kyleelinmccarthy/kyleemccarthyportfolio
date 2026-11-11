@@ -28,6 +28,7 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import sharp from 'sharp'
+import { isE2eBuild } from './lib/e2eBuild'
 
 const WIDTH = 1600
 const HEIGHT = 1000
@@ -47,12 +48,20 @@ const PICTURES = [
 /** A picture needs at least this much variation in brightness, and this many different colours, to count as a picture of something. */
 const BLANK = { minDeviation: 10, minColours: 200 }
 
-function build(): void {
-  console.log('Building the site...')
-  // A normal build: no test hooks, as the visitor gets it.
+/**
+ * The environment for building and serving the site as a visitor gets it: the shell's own, without
+ * `NEXT_PUBLIC_E2E`. The flag changes where the site is built and served from (`.next-e2e`; see
+ * next.config.mjs), so with it set for `next start` alone the pictures would come from a test build.
+ */
+function visitorEnv(): NodeJS.ProcessEnv {
   const env = { ...process.env }
   delete env.NEXT_PUBLIC_E2E
-  const result = spawnSync('npm run build', { stdio: 'inherit', shell: true, env })
+  return env
+}
+
+function build(): void {
+  console.log('Building the site...')
+  const result = spawnSync('npm run build', { stdio: 'inherit', shell: true, env: visitorEnv() })
   if (result.status !== 0) throw new Error('The build failed.')
 }
 
@@ -78,9 +87,11 @@ async function waitForServer(server: ChildProcess): Promise<string> {
   throw new Error(`The site did not come up at ${ORIGIN}.`)
 }
 
-/** Stops the server and everything it started. Safe to call twice. */
+/** Stops the server and everything it started. Runs once: a second call (from the exit handler after `finally`) does nothing. */
+let stopped = false
 function stop(server: ChildProcess | null): void {
-  if (!server || server.pid === undefined || server.exitCode !== null) return
+  if (stopped || !server || server.pid === undefined) return
+  stopped = true
   // `shell: true` puts the server under a shell (and npx): take the whole tree down.
   if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(server.pid), '/T', '/F'])
   else {
@@ -206,7 +217,12 @@ async function main(): Promise<void> {
     throw new Error(`Something already answers on ${ORIGIN}: it could be a stale server, and the pictures would come from it. Stop it and run this again.`)
   }
   console.log(`Starting the site on ${ORIGIN}...`)
-  const server = spawn(`npx next start --port ${PORT}`, { shell: true, stdio: 'ignore', detached: process.platform !== 'win32' })
+  const server = spawn(`npx next start --port ${PORT}`, {
+    shell: true,
+    stdio: 'ignore',
+    detached: process.platform !== 'win32',
+    env: visitorEnv(),
+  })
   // Whatever ends this process (an error, Ctrl-C, a kill), the server it started must not outlive it.
   const cleanUp = () => stop(server)
   process.on('exit', cleanUp)
@@ -218,7 +234,7 @@ async function main(): Promise<void> {
   }
   try {
     const html = await waitForServer(server)
-    if (/<html[^>]*sdata-e2e/.test(html)) {
+    if (isE2eBuild(html)) {
       throw new Error('The build in .next was made for the e2e tests (NEXT_PUBLIC_E2E=1), not as a visitor gets it. Run this again without --no-build.')
     }
     const shots: Shot[] = []
@@ -241,7 +257,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((error) => {
-  console.error(`
-capture:poster failed: ${error instanceof Error ? error.message : error}`)
+  console.error(`\ncapture:poster failed: ${error instanceof Error ? error.message : error}`)
   process.exit(1)
 })
