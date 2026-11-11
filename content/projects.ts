@@ -11,7 +11,8 @@ export const projects: Project[] = [
   {
     slug: '403hq',
     name: '403HQ',
-    descriptor: 'Client Portal · Two Deployments · ~10,000 Employees Each',    status: 'production',
+    descriptor: 'Client Portal · Two Deployments · ~10,000 Employees Each',
+    status: 'production',
     headline: 'A client put their contract out to bid. I shipped the portal in six weeks and kept them.',
     problem:
       'A high-value client posted their contract for bid. No online portal existed that met their needs, and the timeline was weeks, not months.',
@@ -30,7 +31,8 @@ export const projects: Project[] = [
   {
     slug: 'aura',
     name: 'AURA',
-    descriptor: 'Accessibility Compliance · One Script Tag',    status: 'production',
+    descriptor: 'Accessibility Compliance · One Script Tag',
+    status: 'production',
     headline: 'Built the accessibility layer once, then deployed it everywhere for nothing.',
     problem:
       'The company licensed accessiBe at $800 a year per site. Two sites at the time, with more coming — a model that got more expensive with every new web property.',
@@ -52,7 +54,8 @@ export const projects: Project[] = [
   {
     slug: 'beacon',
     name: 'Beacon',
-    descriptor: 'Engineering Operations Platform · Replaced Azure DevOps',    status: 'production',
+    descriptor: 'Engineering Operations Platform · Replaced Azure DevOps',
+    status: 'production',
     headline: 'One platform replaced the stack the department ran on — and it reviews our pull requests.',
     problem:
       'Work lived in Azure DevOps, GitHub Enterprise and ServiceDesk Plus at once. Context-switching was constant, and leadership had no single source of truth.',
@@ -72,7 +75,8 @@ export const projects: Project[] = [
   {
     slug: 'ruckus',
     name: 'Ruckus',
-    descriptor: 'Remote Engagement Platform · Ten Multiplayer Games',    status: 'production',
+    descriptor: 'Remote Engagement Platform · Ten Multiplayer Games',
+    status: 'production',
     headline: 'Replaced the engagement tool nobody liked with ten games people actually play.',
     problem:
       'A fully remote company was paying for AhaSlides — low adoption, shared logins, and nothing employees found compelling.',
@@ -95,7 +99,8 @@ export const projects: Project[] = [
   {
     slug: 'nbs-website',
     name: 'NBS Website',
-    descriptor: 'Company Site · 66 Pages Rebuilt',    status: 'releasing',
+    descriptor: 'Company Site · 66 Pages Rebuilt',
+    status: 'releasing',
     headline: 'A dated WordPress site rebuilt around the people who actually use it.',
     problem:
       "The public site was dated WordPress that didn't reflect the product or the brand, and marketing couldn't change a word without a developer.",
@@ -114,7 +119,8 @@ export const projects: Project[] = [
   {
     slug: 'paragon',
     name: 'Paragon',
-    descriptor: 'Recordkeeping Platform · Replacing FIS Relius',    status: 'building',
+    descriptor: 'Recordkeeping Platform · Replacing FIS Relius',
+    status: 'building',
     headline: 'Replacing the recordkeeping platform the business runs on.',
     problem:
       'FIS Relius is a licensed vendor platform sitting underneath 403(b), 457 and FICA Alternative administration.',
@@ -133,7 +139,8 @@ export const projects: Project[] = [
   {
     slug: 'onboarding',
     name: 'Onboarding',
-    descriptor: 'Client Onboarding · Multi-Tenant Service',    status: 'releasing',
+    descriptor: 'Client Onboarding · Multi-Tenant Service',
+    status: 'releasing',
     headline: 'Client onboarding built once, as a shared service.',
     problem:
       'Client onboarding was heading toward separate implementations in the website and in Paragon.',
@@ -145,7 +152,8 @@ export const projects: Project[] = [
   {
     slug: 'kingdoms-and-crowns',
     name: 'Kingdoms & Crowns',
-    descriptor: 'Homeschool Platform · With a 3D World Inside',    status: 'beta',
+    descriptor: 'Homeschool Platform · With a 3D World Inside',
+    status: 'beta',
     headline: 'A homeschool hub with a 3D world inside it.',
     problem:
       'Homeschool planning is fragmented across curriculum sites and paper, and none of it is built for the person actually doing the work: the kid.',
@@ -174,7 +182,8 @@ export const projects: Project[] = [
   {
     slug: 'eliminated',
     name: 'Eliminated',
-    descriptor: 'Party Game · 2–8 Players · Unity',    status: 'building',
+    descriptor: 'Party Game · 2–8 Players · Unity',
+    status: 'building',
     statusLabel: 'Coming soon to Steam',
     headline: 'A wholesome party game where everyone dies.',
     problem: 'I wanted to find out whether I could build a game end to end on my own.',
@@ -230,7 +239,8 @@ export const projects: Project[] = [
   {
     slug: 'eliminated-site',
     name: 'Eliminated — the website',
-    descriptor: 'Marketing Site · Press Kit',    status: 'production',
+    descriptor: 'Marketing Site · Press Kit',
+    status: 'production',
     headline: 'The front door for the game.',
     built:
       'A single page covering the games, the powerups, the players and the screenshots, with a downloadable press kit. A static Astro site on Cloudflare with a strict content security policy and no cookies or trackers.',
@@ -248,7 +258,8 @@ export const projects: Project[] = [
   {
     slug: 'jimothy-and-pidge',
     name: 'Jimothy & Pidge: Shenanigans in Seattle',
-    descriptor: '3D Collect-a-thon Platformer · Unity',    status: 'building',
+    descriptor: '3D Collect-a-thon Platformer · Unity',
+    status: 'building',
     statusLabel: 'In development',
     headline: 'A round raccoon and his pigeon pal take Seattle back from the Terrible Trapper.',
     built:
@@ -271,7 +282,8 @@ export const projects: Project[] = [
   {
     slug: 'tiny-frenzy-games',
     name: 'Tiny Frenzy Games',
-    descriptor: 'Studio Site · One Dev',    status: 'production',
+    descriptor: 'Studio Site · One Dev',
+    status: 'production',
     headline: 'One dev. All the frenzy.',
     built:
       'The home of my one-person game studio: both games, a mailing list for playtest invites, a contact form and a private admin with its own newsletter editor.',
@@ -289,7 +301,8 @@ export const projects: Project[] = [
   {
     slug: 'ember-tattoo',
     name: 'Ember Tattoo & Piercing',
-    descriptor: 'Studio Site · Booking, Artists, Gallery',    status: 'production',
+    descriptor: 'Studio Site · Booking, Artists, Gallery',
+    status: 'production',
     headline: "A friend's studio had a site that didn't match the work. Nobody hired me; I saw the gap.",
     problem:
       "A friend owns a tattoo studio whose website didn't reflect the quality of the work coming out of it.",
@@ -305,7 +318,8 @@ export const projects: Project[] = [
   {
     slug: 'the-budget',
     name: 'The Budget',
-    descriptor: 'Budgeting by Pay Period, Not by Month',    status: 'production',
+    descriptor: 'Budgeting by Pay Period, Not by Month',
+    status: 'production',
     headline: 'Every budgeting app assumes you get paid on the first. We do not.',
     problem:
       'Budgeting tools are built around the calendar month, which is not when money actually arrives.',

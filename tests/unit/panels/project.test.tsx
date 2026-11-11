@@ -91,7 +91,8 @@ describe('project panel', () => {
     const bare: Project = {
       slug: 'bare',
       name: 'Bare',
-      descriptor: 'Nothing optional',      headline: 'A headline.',
+      descriptor: 'Nothing optional',
+      headline: 'A headline.',
       built: 'It was built.',
       status: 'concept',
       isPersonal: false,
