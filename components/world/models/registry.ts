@@ -10,6 +10,7 @@ import { House } from './House'
 import { Lighthouse } from './Lighthouse'
 import { Playground } from './Playground'
 import { SignalMast } from './SignalMast'
+import { Studio } from './Studio'
 import { Towers } from './Towers'
 
 /** What every landmark is drawn from: its place, and the district it stands in. */
@@ -41,7 +42,7 @@ export const MODELS: Record<ModelKey, LandmarkComponent> = {
   'big-top': BigTop,
   civic: Civic,
   construction: Construction,
-  studio: GenericModel,
+  studio: Studio,
   playground: Playground,
   billboard: GenericModel,
   alley: Alley,
