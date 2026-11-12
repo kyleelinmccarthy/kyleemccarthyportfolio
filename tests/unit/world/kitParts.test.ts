@@ -11,6 +11,9 @@ import {
   clothOffset,
   clothWave,
   ellipseOutline,
+  flameOutline,
+  flameProfile,
+  turnedMesh,
   gableRoofParts,
   ringMesh,
   roofCourses,
@@ -307,6 +310,20 @@ describe('a ring, a beam, water and a flag survive every prop', () => {
             expect(finite([wave.amplitude, wave.speed, wave.width, clothOffset(0.1, 2, wave), clothOffset(w, 1e6, wave)]), `${w} ${amount} ${speed}`).toBe(true)
           }
         }
+      }
+    }
+  })
+
+  it('a flame is a sound turned teardrop or nothing, and its flat outline a plate or nothing, for any size', () => {
+    for (const r of values) {
+      for (const h of values) {
+        const label = `${r} ${h}`
+        const profile = flameProfile(r, h)
+        expect(finite(profile.flat()), label).toBe(true)
+        if (profile.length) expect(soundMesh(turnedMesh(profile, 12, Math.min(r, h) * 0.15)), label).toBeNull()
+        const shape = flameOutline(r, h)
+        expect(finite(shape.flat()), label).toBe(true)
+        expect(soundGeometry(extrudedGeometry(shape, 0.01, 0.002, 0)), label).toBeNull()
       }
     }
   })

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { GenericModel } from '@/components/world/models/GenericModel'
-import { Block, Bob, Flag, Rain, Sway } from '@/components/world/models/kit'
+import { Block, Bob, Drop, Flag, Flame, Rain, Sway } from '@/components/world/models/kit'
 import { landmark } from '@/content/sky'
 import { MODELS } from '@/components/world/models/registry'
 import type { ModelKey } from '@/content/types'
@@ -45,6 +45,18 @@ describe('the check of where moving parts reach', () => {
     // Its block's top at rest is 2.5, under 2.6; bobbing 0.2 takes it to 2.7.
     expect(await leaves(<Bob at={[0, 2.45, 0]} amount={0.2}><Block size={[0.1, 0.1, 0.1]} color={RED} /></Bob>)).not.toEqual([])
     expect(await leaves(<Bob at={[0, 2.3, 0]} amount={0.2}><Block size={[0.1, 0.1, 0.1]} color={RED} /></Bob>)).toEqual([])
+  })
+
+  it('counts how far a Drop carries its parts down, and only down', async () => {
+    // A coin resting at 0.3 dropping 0.4 would sink 0.1 under the ground; dropping 0.2 it stays above.
+    expect(await leaves(<Drop at={[0, 0.3, 0]} fall={0.4}><Block size={[0.1, 0.1, 0.1]} color={RED} /></Drop>)).not.toEqual([])
+    expect(await leaves(<Drop at={[0, 0.3, 0]} fall={0.2}><Block size={[0.1, 0.1, 0.1]} color={RED} /></Drop>)).toEqual([])
+    // Near the top of the footprint it never rises: resting at 2.5 it stays under 2.6 however far it falls.
+    expect(await leaves(<Drop at={[0, 2.5, 0]} fall={0.6}><Block size={[0.1, 0.1, 0.1]} color={RED} /></Drop>)).toEqual([])
+  })
+
+  it('holds a flame to no footprint: it is light, as a beam is', async () => {
+    expect(await leaves(<Flame at={[0, 2.55, 0.98]} radius={0.05} height={0.2} color={RED} />)).toEqual([])
   })
 
   it('counts how far rain carries its streaks down its column, and only that far', async () => {

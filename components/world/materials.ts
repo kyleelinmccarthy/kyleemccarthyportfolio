@@ -216,6 +216,37 @@ export function glowMaterial(color: string): MeshBasicMaterial {
   return material
 }
 
+const flameCache = new Map<string, MeshBasicMaterial>()
+
+/**
+ * The breath every flame shares (`flameBreath`'s glow, a factor near 1). One
+ * clock drives every flame, so one uniform: whatever draws a flame sets it
+ * each frame from the clock wrapped to the flame's period.
+ */
+export const flameUniforms = { breath: { value: 1 } }
+
+/**
+ * A flame of `color`: unlit colour that brightens with the look's `glow` as a
+ * lamp that is always lit does (`glowMaterial`), times its gentle breath
+ * (`flameUniforms.breath`, held between 0 and 2 in the shader). One material
+ * per colour.
+ */
+export function flameMaterial(color: string): MeshBasicMaterial {
+  const cached = flameCache.get(color)
+  if (cached) return cached
+  const material = new MeshBasicMaterial({ color })
+  material.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms) => {
+    shader.uniforms.uGlow = lookUniforms.numbers.glow
+    shader.uniforms.uBreath = flameUniforms.breath
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', 'uniform float uGlow, uBreath;\n#include <common>')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= uGlow * clamp(uBreath, 0.0, 2.0);')
+  }
+  material.customProgramCacheKey = () => 'flame'
+  flameCache.set(color, material)
+  return material
+}
+
 /*
  * Window glass. By day a pane is cool glass with the sky in it: the palette's
  * glass colour, darker toward the bottom, one soft highlight band from corner
@@ -721,6 +752,7 @@ export function disposeMaterials(): void {
   const all: Material[] = [
     ...celCache.values(),
     ...glowCache.values(),
+    ...flameCache.values(),
     ...shellCache.values(),
     ...glassCache.values(),
     ...beamCache.values(),
@@ -736,6 +768,7 @@ export function disposeMaterials(): void {
   for (const material of all) material.dispose()
   celCache.clear()
   glowCache.clear()
+  flameCache.clear()
   shellCache.clear()
   glassCache.clear()
   beamCache.clear()

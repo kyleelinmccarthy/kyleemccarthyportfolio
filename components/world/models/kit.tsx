@@ -77,6 +77,10 @@ import {
   turnedMesh,
   wave,
   withinFootprint,
+  FLAME,
+  dropPose,
+  flameBreath,
+  flameProfile,
   type MeshData,
   type Opening,
   type Point2,
@@ -90,6 +94,9 @@ import {
   clothMaterial,
   clothOutlineMaterial,
   contactShadowMaterial,
+  clock,
+  flameMaterial,
+  flameUniforms,
   glassMaterial,
   glowMaterial,
   outlineMaterial,
@@ -126,6 +133,7 @@ export {
   archOutline,
   blend,
   ellipseOutline,
+  flameOutline,
   heightWithin,
   peakTop,
   pointing,
@@ -1099,6 +1107,83 @@ export function Flag({
         <mesh geometry={body} material={clothMaterial(color, wave)} frustumCulled={false} dispose={null} />
         {outline && <mesh geometry={shell} material={clothOutlineMaterial(wave)} frustumCulled={false} dispose={null} />}
       </group>
+    </group>
+  )
+}
+
+/** A flame's paler core: its size as shares of the flame's, and how far it stands forward of the flame's axis (of its radius), so it shows at the front. */
+const FLAME_CORE = { radius: 0.6, height: 0.62, forward: 0.6, lift: 0.04 }
+
+/** The lathe for a flame `radius` wide and `height` tall (`flameProfile`), or nothing. */
+function flameGeometry(radius: number, height: number): BufferGeometry {
+  const profile = flameProfile(radius, height)
+  return profile.length ? fromMeshData(turnedMesh(profile, 12, Math.min(radius, height) * 0.15)) : emptyGeometry()
+}
+
+/**
+ * A flame standing on `at` (its foot): a teardrop of light `radius` wide and
+ * `height` tall in `color`, with a paler `core` glowing at its front, always
+ * lit and brightening as the light falls, as a lamp that is always lit does.
+ * It breathes, slowly and gently (`FLAME`, `flameBreath`): once every three
+ * seconds its size swells and settles by a few percent and its glow by
+ * under a tenth, never a flicker or a flash (WCAG 2.3.1); from the shared
+ * clock wrapped to its period (`tickClock`), so it holds still under reduced
+ * motion. Light, not solid: marked as such, it is exempt from the footprint
+ * (its triangles still count). No outline, never batched.
+ */
+export function Flame({ radius, height, color, core, at, rot }: Placed & { radius: number; height: number; color: string; core?: string }) {
+  const outer = useShared(geometryKey('flame', radius, height), () => flameGeometry(radius, height))
+  const inner = useShared(geometryKey('flame', radius * FLAME_CORE.radius, height * FLAME_CORE.height), () =>
+    flameGeometry(radius * FLAME_CORE.radius, height * FLAME_CORE.height),
+  )
+  const ref = useRef<Group>(null)
+  useFrame(() => {
+    tickClock(FLAME.period)
+    const breath = flameBreath(clock(FLAME.period).value)
+    flameUniforms.breath.value = breath.glow
+    ref.current?.scale.set(breath.width, breath.height, breath.width)
+  })
+  // It says how far its breath carries it (a share of its height), for the check of where moving parts can reach.
+  const reach = (Number.isFinite(height) ? Math.max(0, height) : 0) * FLAME.size
+  const marker = useMemo(() => Object.freeze({ moving: true, motion: 'breathe', reach }), [reach])
+  const r = Number.isFinite(radius) ? Math.max(0, radius) : 0
+  const h = Number.isFinite(height) ? Math.max(0, height) : 0
+  return (
+    <group position={at} rotation={rot}>
+      <group ref={ref} userData={marker}>
+        <mesh geometry={outer} material={flameMaterial(color)} userData={LIGHT} dispose={null} />
+        {core && <mesh geometry={inner} material={flameMaterial(core)} position={[0, h * FLAME_CORE.lift, r * FLAME_CORE.forward]} userData={LIGHT} dispose={null} />}
+      </group>
+    </group>
+  )
+}
+
+/**
+ * Drops its children `fall` straight down on a slow loop (`DROP`,
+ * `dropPose`): they grow from nothing, hang a moment, fall smoothly the whole
+ * way and shrink to nothing at the foot, hidden as the loop wraps, so it never
+ * pops: a coin into a money box's slot. Build the children round the top of
+ * the fall, at `at`; put its foot where something hides them. From the shared
+ * clock, so it holds still under reduced motion.
+ */
+export function Drop({ children, at, fall }: { children: ReactNode; at?: Vec3; fall: number }) {
+  const ref = useRef<Group>(null)
+  const depth = Number.isFinite(fall) ? Math.max(0, fall) : 0
+  // Moving the pivot moves what is inside: the batch takes its parts' new heights.
+  useRebatch(`motion|${at}`)
+  useFrame(() => {
+    const group = ref.current
+    if (!group) return
+    const pose = dropPose(lookUniforms.time.value)
+    group.position.y = -depth * pose.down
+    group.scale.setScalar(Math.max(pose.scale, 1e-3))
+    group.visible = pose.scale > 1e-3
+  })
+  // It says how far down it carries its parts, for the check of where moving parts can reach. Frozen, as `MOVING`.
+  const marker = useMemo(() => Object.freeze({ moving: true, motion: 'drop', reach: depth }), [depth])
+  return (
+    <group position={at}>
+      <group ref={ref} userData={marker}>{children}</group>
     </group>
   )
 }

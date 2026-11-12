@@ -1642,6 +1642,87 @@ export function clothOffset(x: number, t: number, wave: ClothWave): number {
   return wave.amplitude * k * Math.sin(phase)
 }
 
+/* ───────────── a flame, and a coin's drop ───────────── */
+
+/**
+ * A flame's teardrop, as a profile for a lathe (`turnedMesh`): from its foot on
+ * the axis round a bulb `radius` wide, its middle `radius` up (or less, for a
+ * flame shorter than two of its radius: two fifths of its height), then
+ * narrowing in a long curve to its tip on the axis `height` up. Nothing for a
+ * radius or height that is not a positive number.
+ */
+export function flameProfile(radius: number, height: number): Point2[] {
+  const [r, h] = [radius, height].map((n) => (Number.isFinite(n) ? Math.max(0, n) : 0))
+  if (r < 1e-6 || h < 1e-6) return []
+  const bulb = Math.min(r, h * 0.4)
+  const below = [Math.PI / 6, Math.PI / 3, Math.PI / 2].map((a) => [r * Math.sin(a), bulb * (1 - Math.cos(a))] as Point2)
+  // Above the bulb it narrows slowly, then quickly, then draws out to its tip: cos^1.6 of a quarter turn.
+  const above = [0.2, 0.4, 0.6, 0.8].map((u) => [r * Math.cos((u * Math.PI) / 2) ** 1.6, bulb + (h - bulb) * u] as Point2)
+  return [[0, 0], ...below, ...above, [0, h]]
+}
+
+/**
+ * The same teardrop as a flat outline `width` wide and `height` tall, standing
+ * on y = 0 round x = 0, anticlockwise, for an `Extruded` plate: a flame
+ * emblem on a sign. Nothing for a size that is not a positive number.
+ */
+export function flameOutline(width: number, height: number): Point2[] {
+  const profile = flameProfile(width / 2, height)
+  if (profile.length === 0) return []
+  const side = profile.slice(1, -1)
+  // Up the right side to the tip, down the left, back to the foot.
+  return [[0, 0], ...side, [0, profile[profile.length - 1][1]], ...side.slice().reverse().map(([x, y]) => [-x, y] as Point2)]
+}
+
+/**
+ * How a `Flame` breathes: once every `period` seconds (never quicker than
+ * one in two seconds), its height swelling and settling by `size` of itself
+ * either way (its width by half as much) and its glow by `glow`, the glow a
+ * little behind (`lag`, radians). Slow and small on purpose: a breath, never
+ * a flicker or a flash (WCAG 2.3.1). Its brightness changes by at most
+ * `glow × 2π / period` of itself a second (0.17).
+ */
+export const FLAME = { period: 3, size: 0.06, glow: 0.08, lag: 0.6 } as const
+
+/**
+ * A flame's breath at time `t` (the shared clock, wrapped to the period): its
+ * `width`, `height` and `glow`, each a factor near 1. A clock that stands
+ * still (reduced motion) holds it still; any clock that is not a number counts
+ * as 0.
+ */
+export function flameBreath(t: number): { width: number; height: number; glow: number } {
+  const k = (Math.PI * 2 * wrapTime(t, FLAME.period)) / FLAME.period
+  return {
+    width: 1 + FLAME.size * 0.5 * Math.sin(k),
+    height: 1 + FLAME.size * Math.sin(k),
+    glow: 1 + FLAME.glow * Math.sin(k - FLAME.lag),
+  }
+}
+
+/**
+ * A coin's drop into a slot, on a slow loop `period` seconds long, as shares
+ * of the loop: it grows from nothing over `appear` (high above the slot, so
+ * nothing pops in), hangs a moment, falls the whole way smoothly over `fall`
+ * (into the slot, where the bank hides it), and shrinks to nothing over
+ * `vanish`, out of sight; hidden at the loop's start and end, so its return
+ * to the top is never seen.
+ */
+export const DROP = { period: 5, appear: [0.02, 0.14], fall: [0.22, 0.7], vanish: [0.8, 0.95] } as const
+
+/**
+ * Where a dropping coin is at time `t` (the shared clock, wrapped to the
+ * period): `down`, from 0 at the top to 1 at the foot of its fall, and
+ * `scale`, 0 (hidden) to 1. A clock that stands still holds it still; any
+ * clock that is not a number counts as 0.
+ */
+export function dropPose(t: number): { down: number; scale: number } {
+  const k = wrapTime(t, DROP.period) / DROP.period
+  return {
+    down: smoothstep(DROP.fall[0], DROP.fall[1], k),
+    scale: smoothstep(DROP.appear[0], DROP.appear[1], k) * (1 - smoothstep(DROP.vanish[0], DROP.vanish[1], k)),
+  }
+}
+
 /* ───────────── soft shapes: rounded boxes ───────────── */
 
 /**

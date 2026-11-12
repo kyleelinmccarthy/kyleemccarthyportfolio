@@ -161,7 +161,8 @@ export function hiddenParts(root: Object3D, height: number): string[] {
  * can take it (light aside) against the footprint, across the ground and under
  * 2.6. A turn about the upright (a `Spin`, a `Sway` about y) sweeps a circle
  * round its pivot and keeps every height; a `Bob` moves every vertex up and
- * down by its amount, and `Rain` its streaks by half their travel; a `Flag`'s
+ * down by its amount, and `Rain` its streaks by half their travel; a `Drop`
+ * carries its parts down by its fall (never up); a `Flag`'s
  * cloth moves each vertex out of its plane by its ripple's depth; any other
  * turn is held to the whole sphere of its reach round its pivot. Returns what
  * leaves.
@@ -178,8 +179,10 @@ export function sweptOut(root: Object3D, radius: number): string[] {
     const pivot = group.parent.getWorldPosition(new Vector3())
     const reachOf = Number(group.userData.reach) || 0
     // The direction a bob, falling rain or a ripple moves things: the bob's or the rain's parent's up, the cloth's own +Z.
-    const lifts = motion === 'bob' || motion === 'fall' || motion === 'cloth'
-    if (motion === 'bob' || motion === 'fall') along.set(0, 1, 0).transformDirection(group.parent.matrixWorld)
+    const lifts = motion === 'bob' || motion === 'fall' || motion === 'cloth' || motion === 'drop'
+    if (motion === 'bob' || motion === 'fall' || motion === 'drop') along.set(0, 1, 0).transformDirection(group.parent.matrixWorld)
+    // A drop only ever carries its parts down from where they rest.
+    const ways = motion === 'drop' ? [-1] : [-1, 1]
     if (motion === 'cloth') along.set(0, 0, 1).transformDirection(group.matrixWorld)
     let reach = 0
     let top = -Infinity
@@ -191,7 +194,7 @@ export function sweptOut(root: Object3D, radius: number): string[] {
       for (let i = 0; i < position.count && !fault; i++) {
         v.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld)
         if (lifts) {
-          for (const s of [-1, 1]) if (leaves(v.clone().addScaledVector(along, s * reachOf))) fault = `${motion} at ${v.toArray().map((x) => x.toFixed(2))} moving ${reachOf.toFixed(3)}`
+          for (const s of ways) if (leaves(v.clone().addScaledVector(along, s * reachOf))) fault = `${motion} at ${v.toArray().map((x) => x.toFixed(2))} moving ${reachOf.toFixed(3)}`
           continue
         }
         reach = Math.max(reach, motion === 'y' ? Math.hypot(v.x - pivot.x, v.z - pivot.z) : v.distanceTo(pivot))
