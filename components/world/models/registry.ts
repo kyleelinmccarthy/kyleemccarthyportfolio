@@ -1,6 +1,7 @@
 import type { ComponentType } from 'react'
 import type { District, ModelKey, Place } from '@/content/types'
 import { Alley } from './Alley'
+import { BigTop } from './BigTop'
 import { Castle } from './Castle'
 import { Civic } from './Civic'
 import { Construction } from './Construction'
@@ -37,7 +38,7 @@ export const MODELS: Record<ModelKey, LandmarkComponent> = {
   lighthouse: Lighthouse,
   towers: Towers,
   'signal-mast': SignalMast,
-  'big-top': GenericModel,
+  'big-top': BigTop,
   civic: Civic,
   construction: Construction,
   studio: GenericModel,
