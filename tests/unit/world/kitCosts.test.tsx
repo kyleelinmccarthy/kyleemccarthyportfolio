@@ -62,7 +62,7 @@ const COSTS: Array<{ part: string; figure: string; element: ReactElement }> = [
   { part: 'Tufted(', figure: '3,040 for a 0.2 body with 40 tufts', element: <Tufted radius={0.2} tufts={40} color={C} /> },
   { part: 'Brickwork(', figure: '1,700 for a 1-unit wall', element: <Brickwork size={[1, 1, 0.1]} color={C} mortar={C} /> },
   { part: 'Rain(', figure: '240 for 120 streaks', element: <Rain radius={0.4} fall={1} /> },
-  { part: 'RainCloud(', figure: '1,970 with its rain', element: <RainCloud size={[0.9, 0.35, 0.5]} fall={1} /> },
+  { part: 'RainCloud(', figure: '2,430 with its rain (350 streaks)', element: <RainCloud size={[0.9, 0.35, 0.5]} fall={1} /> },
   { part: 'Turned(', figure: '720 for a small pot', element: <Turned profile={[[0, 0], [0.05, 0], [0.065, 0.09], [0.07, 0.1], [0, 0.1]]} color={C} /> },
   {
     part: 'Turned(',

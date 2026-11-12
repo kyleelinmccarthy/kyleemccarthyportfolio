@@ -1094,6 +1094,16 @@ export const TRIANGLE_BUDGET = 24_000
 /** The most all nineteen landmarks may draw together, whatever each place shows now (stand-ins included). */
 export const PLANET_TRIANGLE_BUDGET = 380_000
 
+/**
+ * The most draw calls any one landmark may make once batched (R40): one per
+ * material its still parts use, plus each live part (a moving part, a
+ * picture, water, rain). Fewer colours and line widths mean fewer calls.
+ */
+export const DRAW_BUDGET = 45
+
+/** The most draw calls all nineteen landmarks may make together, whatever each place shows now (stand-ins included). */
+export const PLANET_DRAW_BUDGET = 760
+
 /** Something with meshes in it, as three's scene graph has. */
 interface MeshTree {
   traverse(visit: (object: { isMesh?: boolean; userData: Record<string, unknown>; geometry?: { index: { count: number } | null; getAttribute(name: string): { count: number } | undefined } }) => void): void
@@ -1744,8 +1754,19 @@ export function brickCourses(width: number, height: number, brick: [number, numb
 
 /* ───────────── weather: rain and its cloud ───────────── */
 
-/** Rain: the most streaks one column draws, and a streak's width across (model units). */
-export const RAIN = { most: 400, width: 0.016 } as const
+/**
+ * Rain: the most streaks one column draws, a streak's width across (model
+ * units), and how far out under a rain cloud its column reaches, as a share of
+ * the cloud's width (a little inside its puffs).
+ */
+export const RAIN = { most: 400, width: 0.016, underCloud: 0.42 } as const
+
+/** How wide (`round`, its widest radius) and half how tall (`half`) a rain column is, made usable: what it can reach. */
+export function rainColumn(radius: number, fall: number, across = 1): { round: number; half: number } {
+  const r = nonNegative(radius)
+  const a = Number.isFinite(across) ? Math.max(0, across) : 1
+  return { round: r * Math.max(1, a), half: nonNegative(fall) / 2 }
+}
 
 /** How far a streak `length` long travels down a column `fall` tall, top to bottom. */
 export function rainTravel(fall: number, length: number): number {
@@ -1760,10 +1781,12 @@ export function rainTravel(fall: number, length: number): number {
  * material spreads it across to face the camera and carries it down the
  * column, each streak from its own moment (`phase`, 0 to 1), so a streak never
  * leaves the column: it moves at most `rainTravel / 2` either way from where
- * it rests. Placed at random from `seed`, the same every time. No streaks, no
- * room or no fall draws nothing; at most `RAIN.most`.
+ * it rests. Placed at random from `seed`, the same every time; `across`
+ * stretches the column's depth (z) as a share of its width, for an oval column.
+ * No streaks, no room or no fall draws nothing; at most `RAIN.most`.
  */
-export function rainMesh(count: number, radius: number, fall: number, length: number, seed: number): MeshData & { corner: Float32Array; phase: Float32Array } {
+export function rainMesh(count: number, radius: number, fall: number, length: number, seed: number, across = 1): MeshData & { corner: Float32Array; phase: Float32Array } {
+  const deep = Number.isFinite(across) ? Math.max(0, across) : 1
   const n = Math.min(RAIN.most, Math.max(0, Math.round(finiteOr(count, 0))))
   const R = nonNegative(radius)
   const F = nonNegative(fall)
@@ -1782,7 +1805,7 @@ export function rainMesh(count: number, radius: number, fall: number, length: nu
     const when = rand()
     corners.forEach(([across, up], c) => {
       const v = s * 4 + c
-      positions.set([r * Math.sin(a), -F / 2 + (up - 0.5) * L, r * Math.cos(a)], v * 3)
+      positions.set([r * Math.sin(a), -F / 2 + (up - 0.5) * L, r * deep * Math.cos(a)], v * 3)
       normals.set([0, 0, 1], v * 3)
       corner.set([across, up], v * 2)
       phase[v] = when
@@ -1856,6 +1879,19 @@ export function blend(a: string, b: string, k: number): string {
 /** A gentle back-and-forth: `amount` either way, `speed` radians a second, from the shared clock `t`. */
 export function wave(t: number, amount: number, speed: number, phase = 0): number {
   return amount * Math.sin(t * speed + phase)
+}
+
+/**
+ * The shared clock `t` (seconds, growing for as long as the page is open)
+ * brought within one `period` of a motion that repeats, for a shader: in a
+ * shader's single-precision float, a clock a day old has lost so much of its
+ * fraction that a fall or a ripple runs from it in steps. Worked out here, in
+ * double precision, it stays smooth however long the visit. A period that is
+ * not a positive number (a motion that never moves) gives 0.
+ */
+export function wrapTime(t: number, period: number): number {
+  if (!(period > 0) || !Number.isFinite(period) || !Number.isFinite(t)) return 0
+  return ((t % period) + period) % period
 }
 
 /** A steady turn at `speed` radians a second, kept within one turn. */

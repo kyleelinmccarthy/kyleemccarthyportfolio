@@ -14,7 +14,7 @@ import {
 } from 'three'
 import type { Material, Texture, WebGLProgramParametersWithUniforms } from 'three'
 import { terrain } from '@/content/sky'
-import { BEAM, CLOTH, GLASS, PAINT, SHADOW, WATER, type ClothWave } from '@/lib/world/kit'
+import { BEAM, CLOTH, GLASS, PAINT, SHADOW, WATER, wrapTime, type ClothWave } from '@/lib/world/kit'
 import { lookUniforms } from './lookUniforms'
 
 /**
@@ -326,9 +326,34 @@ const CLOTH_VERTEX = '#include <begin_vertex>\ntransformed.z += clothZ(position.
 const CLOTH_FRAGMENT_PARS = 'varying float vClothFold;\n'
 const CLOTH_FRAGMENT = '#include <color_fragment>\ndiffuseColor.rgb *= clamp(vClothFold, 0.0, 1.0);'
 
-/** The ripple's uniforms for `wave`, shared by a flag's cloth and its outline. */
+/** How often a cloth's ripple repeats, in seconds: once round at its speed (none for a still flag). */
+export const clothPeriod = (wave: ClothWave) => (wave.speed > 0 ? (Math.PI * 2) / wave.speed : 0)
+
+/** The ripple's uniforms for `wave`, shared by a flag's cloth and its outline: its clock wrapped to its period (`clock`). */
 function clothUniforms(wave: ClothWave) {
-  return { uClothAmp: { value: wave.amplitude }, uClothSpeed: { value: wave.speed }, uClothWidth: { value: wave.width }, uTime: lookUniforms.time }
+  return { uClothAmp: { value: wave.amplitude }, uClothSpeed: { value: wave.speed }, uClothWidth: { value: wave.width }, uTime: clock(clothPeriod(wave)) }
+}
+
+const clocks = new Map<number, { value: number }>()
+
+/**
+ * A shader clock for a motion that repeats every `period` seconds: the shared
+ * clock wrapped within one period in double precision (`wrapTime`), so a fall
+ * or a ripple stays smooth on a page left open for days. One uniform per
+ * period, shared by every material with that period; whatever draws with one
+ * sets it each frame (`tickClock`).
+ */
+export function clock(period: number): { value: number } {
+  const found = clocks.get(period)
+  if (found) return found
+  const made = { value: 0 }
+  clocks.set(period, made)
+  return made
+}
+
+/** Brings the clock for `period` to the shared clock's time, wrapped. */
+export function tickClock(period: number): void {
+  clock(period).value = wrapTime(lookUniforms.time.value, period)
 }
 
 const clothKey = (wave: ClothWave) => `${wave.amplitude}|${wave.speed}|${wave.width}`
@@ -428,8 +453,9 @@ export function waterMaterial(tint?: string): MeshBasicMaterial {
  * Rain: soft streaks falling through a column, as `rainMesh` in
  * lib/world/kit.ts lays them out. Each streak's four corners sit on its axis;
  * here they are carried down the column from the streak's own moment
- * (`aPhase`) on the shared clock (so the rain stands still under reduced
- * motion), wrapping from the foot back to the top, and spread across, square
+ * (`aPhase`) on the shared clock wrapped to one fall (`clock`; so the rain
+ * stands still under reduced motion, and stays smooth on a page left open for
+ * days), wrapping from the foot back to the top, and spread across, square
  * to the way it falls and to the line of sight, so a streak always faces the
  * camera. It fades in at the top and out at the foot (so the wrap never pops),
  * and is soft across and along, in the look's lit cloud colour, never past
@@ -470,6 +496,9 @@ const RAIN_FRAGMENT = /* glsl */ `
 
 const rainCache = new Map<string, ShaderMaterial>()
 
+/** How often a streak's fall repeats, in seconds: its travel at its speed (none for rain that does not fall). */
+export const rainPeriod = (travel: number, speed: number) => (travel > 0 && speed > 0 ? travel / speed : 0)
+
 /** How solid a streak of rain is at its middle. */
 const RAIN_OPACITY = 0.5
 
@@ -485,7 +514,8 @@ export function rainMaterial(travel: number, width: number, speed: number): Shad
   if (cached) return cached
   const material = new ShaderMaterial({
     uniforms: {
-      uTime: lookUniforms.time,
+      // Wrapped to one fall, so the rain stays smooth on a page left open for days (`clock`).
+      uTime: clock(rainPeriod(t, s)),
       uColor: lookUniforms.colors.cloudLit,
       uSpeed: { value: s },
       uTravel: { value: t },
@@ -635,6 +665,7 @@ export function disposeMaterials(): void {
   clothOutlineCache.clear()
   rainCache.clear()
   stormCache.clear()
+  clocks.clear()
   shadow = null
   gradient.dispose()
 }

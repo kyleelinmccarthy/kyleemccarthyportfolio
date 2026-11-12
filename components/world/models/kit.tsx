@@ -12,6 +12,7 @@ import {
   PlaneGeometry,
   SRGBColorSpace,
   Shape,
+  Sphere,
   SphereGeometry,
   TextureLoader,
   Vector2,
@@ -56,6 +57,7 @@ import {
   blend,
   brickCourses,
   puffCloudMesh,
+  rainColumn,
   rainMesh,
   rainTravel,
   tuftSegments,
@@ -84,8 +86,11 @@ import {
   outlineMaterial,
   outlineShellMaterial,
   pictureMaterial,
+  clothPeriod,
   rainMaterial,
+  rainPeriod,
   stormCloudMaterial,
+  tickClock,
   waterMaterial,
 } from '../materials'
 import type { Place } from '@/content/types'
@@ -622,26 +627,44 @@ export function Brickwork({
  * `length` long through a column `radius` round and `fall` tall, at `speed`
  * model units a second (`rainMesh`, `rainMaterial`). Each streak turns to face
  * the camera and fades in at the top and out at the foot, so the rain never
- * flickers; it falls on the shared clock, so it holds still under reduced
- * motion. Never batched; it says how far it carries its streaks, for the check
- * of where moving parts can reach.
+ * flickers; it falls on the shared clock (wrapped to one fall, so it stays
+ * smooth on a page left open for days), so it holds still under reduced
+ * motion. `across` stretches the column's depth (z) as a share of its width:
+ * an oval column under an oval cloud. Never batched; it is culled by a sphere
+ * holding its whole column, and it says how far it carries its streaks, for
+ * the check of where moving parts can reach.
  */
-export function Rain({ radius, fall, count = 120, length = 0.14, speed = 1.6, seed = 1, at }: Placed & { radius: number; fall: number; count?: number; length?: number; speed?: number; seed?: number }) {
+export function Rain({
+  radius,
+  fall,
+  across = 1,
+  count = 120,
+  length = 0.14,
+  speed = 1.6,
+  seed = 1,
+  at,
+}: Placed & { radius: number; fall: number; across?: number; count?: number; length?: number; speed?: number; seed?: number }) {
   const streak = Math.min(Number.isFinite(length) ? Math.max(0, length) : 0, Number.isFinite(fall) ? Math.max(0, fall) : 0)
   const travel = rainTravel(fall, streak)
-  const geometry = useShared(geometryKey('rain', count, radius, fall, streak, seed), () => {
-    const data = rainMesh(count, radius, fall, streak, seed)
+  const geometry = useShared(geometryKey('rain', count, radius, fall, streak, seed, across), () => {
+    const data = rainMesh(count, radius, fall, streak, seed, across)
     const g = fromMeshData(data)
     g.setAttribute('aCorner', new BufferAttribute(data.corner, 2))
     g.setAttribute('aPhase', new BufferAttribute(data.phase, 1))
+    // The streaks are drawn anywhere down the column, not where they rest: the sphere round the whole column.
+    const column = rainColumn(radius, fall, across)
+    g.boundingSphere = new Sphere(new Vector3(0, -column.half, 0), Math.hypot(column.round, column.half) + RAIN.width)
     return g
   })
+  const material = rainMaterial(travel, RAIN.width, speed)
+  const period = rainPeriod(travel, Number.isFinite(speed) ? Math.max(0, speed) : 0)
+  useFrame(() => tickClock(period))
   // Frozen, as every motion marker: it carries each streak at most half its travel either way.
   const marker = useMemo(() => Object.freeze({ moving: true, motion: 'fall', reach: travel / 2 }), [travel])
   return (
     <group position={at}>
       <group userData={marker}>
-        <mesh geometry={geometry} material={rainMaterial(travel, RAIN.width, speed)} frustumCulled={false} renderOrder={2} dispose={null} />
+        <mesh geometry={geometry} material={material} renderOrder={2} dispose={null} />
       </group>
     </group>
   )
@@ -654,25 +677,28 @@ export function Rain({ radius, fall, count = 120, length = 0.14, speed = 1.6, se
  * just inside its base. Not batched and drawn with no outline, like the
  * clouds over the planet.
  */
-export function RainCloud({ size: [w, h, d], fall, count = 120, at }: Placed & { size: Vec3; fall: number; count?: number }) {
+export function RainCloud({ size: [w, h, d], fall, count = 350, at, rot }: Placed & { size: Vec3; fall: number; count?: number }) {
   const geometry = useShared(geometryKey('cloud', w, h, d), () => fromMeshData(puffCloudMesh(w, h, d)))
-  const inside = Math.max(0, Number.isFinite(h) ? h : 0) * 0.2
-  const reach = Math.max(0, Math.min(Number.isFinite(w) ? w : 0, Number.isFinite(d) ? d : 0)) * 0.42
+  const [width, height, depth] = [w, h, d].map((n) => (Number.isFinite(n) ? Math.max(0, n) : 0))
+  const inside = height * 0.2
+  // The rain falls from under the whole cloud: an oval column a little inside its puffs.
+  const reach = width * RAIN.underCloud
   return (
-    <group position={at}>
+    <group position={at} rotation={rot}>
       <Bob amount={0.015} speed={0.5}>
         <mesh geometry={geometry} material={stormCloudMaterial(landmark.slate)} dispose={null} />
       </Bob>
-      <Rain at={[0, inside, 0]} radius={reach} fall={fall + inside} count={count} />
+      <Rain at={[0, inside, 0]} radius={reach} across={width > 0 ? depth / width : 1} fall={fall + inside} count={count} />
     </group>
   )
 }
 
 /**
- * A place's weather (`place.weather`), its cloud's base on `at`, `size` and
- * `fall` as `RainCloud`'s: rain for `'rain'`, nothing for no weather. Weather
- * is content: a landmark passes its place's field here, and a place that asks
- * for rain gets it.
+ * A place's weather (`place.weather`), its cloud's base on `at`, turned by
+ * `rot`, `size` and `fall` as `RainCloud`'s: rain for `'rain'`, nothing for no
+ * weather or a kind it does not know. Weather is content: a landmark passes
+ * its place's field here, and a place that asks for rain gets it (the landmark
+ * tests hold every place to the weather it asks for).
  */
 export function Weather({ kind, ...rest }: Placed & { kind: Place['weather']; size: Vec3; fall: number; count?: number }) {
   return kind === 'rain' ? <RainCloud {...rest} /> : null
@@ -911,8 +937,8 @@ export function Sway({
  * meets the pole), and the cloth, `size` [width, height], runs out along its
  * +X and hangs down. One thin slab rippled in its vertex shader (`clothMesh`,
  * `clothMaterial`): still at the hoist, waves running out to the fly end
- * `amount` of its width deep at `speed`, from the shared clock, so it holds
- * still under reduced motion. Its outline is a grown copy that ripples with
+ * `amount` of its width deep at `speed`, from the shared clock (wrapped to one
+ * ripple, `tickClock`), so it holds still under reduced motion. Its outline is a grown copy that ripples with
  * it. It stays live (never batched).
  */
 export function Flag({
@@ -930,6 +956,9 @@ export function Flag({
   const shell = useShared(geometryKey('cloth', width, height, line), () => fromMeshData(clothMesh(width, height, CLOTH.columns, line)))
   // It says how far its ripple carries the cloth out of its plane (the shader's own limit), for the check of where moving parts can reach.
   const marker = useMemo(() => Object.freeze({ moving: true, motion: 'cloth', reach: wave.amplitude }), [wave.amplitude])
+  // Its ripple runs from the shared clock wrapped to one period, so it stays smooth on a page left open for days.
+  const period = clothPeriod(wave)
+  useFrame(() => tickClock(period))
   // It bends out of its bounds as it ripples, so it is never culled for leaving them.
   return (
     <group position={at} rotation={rot}>

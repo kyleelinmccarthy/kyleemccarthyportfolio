@@ -12,6 +12,7 @@ import {
   softSegments,
   tuftSegments,
   tuftedMesh,
+  wrapTime,
   type MeshData,
   type Vec3,
 } from '@/lib/world/kit'
@@ -56,6 +57,19 @@ function noSeam(mesh: MeshData): boolean {
 }
 
 const unitNormals = (mesh: MeshData) => Array.from({ length: count(mesh) }, (_, i) => at(mesh.normals, i).length()).every((l) => Math.abs(l - 1) < 1e-4)
+
+describe('a shader’s clock', () => {
+  it('is the shared clock brought within one period, smooth for however long the visit', () => {
+    expect(wrapTime(2.5, 2)).toBeCloseTo(0.5, 12)
+    expect(wrapTime(-0.5, 2)).toBeCloseTo(1.5, 12)
+    // A week in, it keeps the fraction a single-precision clock has lost: a sixtieth of a second still moves it.
+    const week = 7 * 24 * 3600
+    const step = (wrapTime(week + 1 / 60, 0.9) - wrapTime(week, 0.9) + 0.9) % 0.9
+    expect(step).toBeCloseTo(1 / 60, 9)
+    expect(Math.fround(week + 1 / 60) - Math.fround(week)).not.toBeCloseTo(1 / 60, 3)
+    for (const [t, p] of [[1, 0], [1, -1], [1, NaN], [NaN, 1], [Infinity, 1], [1, Infinity]]) expect(wrapTime(t, p), `${t} ${p}`).toBe(0)
+  })
+})
 
 describe('laying a part from one point to another', () => {
   it('turns +Y onto the way from one to the other, as long as the gap, standing on the first', () => {

@@ -18,6 +18,7 @@ import {
   roundedMesh,
   brickCourses,
   puffCloudMesh,
+  rainColumn,
   rainMesh,
   rainTravel,
   tuftedMesh,
@@ -304,6 +305,11 @@ describe('fur, bricks, rain and a cloud survive every prop', () => {
           }
         }
       }
+    }
+    for (const across of [1, 0, -1, NaN, Infinity, 5]) {
+      const mesh = rainMesh(50, 0.4, 1, 0.14, 3, across)
+      expect(finite([...mesh.positions]), `across ${across}`).toBe(true)
+      expect(finite(Object.values(rainColumn(0.4, 1, across))), `across ${across}`).toBe(true)
     }
     for (const a of values) for (const b of values) expect(soundMesh(puffCloudMesh(a, b, 0.4)), `${a} ${b}`).toBeNull()
   })
