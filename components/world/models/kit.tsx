@@ -1160,11 +1160,12 @@ export function Flame({ radius, height, color, core, at, rot }: Placed & { radiu
 
 /**
  * Drops its children `fall` straight down on a slow loop (`DROP`,
- * `dropPose`): they grow from nothing, hang a moment, fall smoothly the whole
- * way and shrink to nothing at the foot, hidden as the loop wraps, so it never
- * pops: a coin into a money box's slot. Build the children round the top of
- * the fall, at `at`; put its foot where something hides them. From the shared
- * clock, so it holds still under reduced motion.
+ * `dropPose`): they rest whole at the top, fall smoothly the whole way,
+ * shrink to nothing at the foot, go back to the top while hidden and grow
+ * again from nothing, so it never pops: a coin into a money box's slot. Build
+ * the children round the top of the fall, at `at`; put its foot where
+ * something hides them. From the shared clock, so it holds still under
+ * reduced motion, resting whole at the top.
  */
 export function Drop({ children, at, fall }: { children: ReactNode; at?: Vec3; fall: number }) {
   const ref = useRef<Group>(null)

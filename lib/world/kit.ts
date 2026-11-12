@@ -1701,26 +1701,25 @@ export function flameBreath(t: number): { width: number; height: number; glow: n
 
 /**
  * A coin's drop into a slot, on a slow loop `period` seconds long, as shares
- * of the loop: it grows from nothing over `appear` (high above the slot, so
- * nothing pops in), hangs a moment, falls the whole way smoothly over `fall`
- * (into the slot, where the bank hides it), and shrinks to nothing over
- * `vanish`, out of sight; hidden at the loop's start and end, so its return
- * to the top is never seen.
+ * of the loop. It starts whole at the top, so a clock that never moves
+ * (reduced motion) shows it there, about to drop; falls the whole way
+ * smoothly over `fall` (into the slot, where the bank hides it); shrinks to
+ * nothing over `vanish`, out of sight; goes back to the top at `reset` while
+ * hidden; and grows again from nothing over `appear`, high above the slot.
+ * Nothing pops: the only jump is made while it is hidden.
  */
-export const DROP = { period: 5, appear: [0.02, 0.14], fall: [0.22, 0.7], vanish: [0.8, 0.95] } as const
+export const DROP = { period: 5, fall: [0.1, 0.58], vanish: [0.66, 0.8], reset: 0.84, appear: [0.86, 0.98] } as const
 
 /**
  * Where a dropping coin is at time `t` (the shared clock, wrapped to the
  * period): `down`, from 0 at the top to 1 at the foot of its fall, and
  * `scale`, 0 (hidden) to 1. A clock that stands still holds it still; any
- * clock that is not a number counts as 0.
+ * clock that is not a number counts as 0, whole at the top.
  */
 export function dropPose(t: number): { down: number; scale: number } {
   const k = wrapTime(t, DROP.period) / DROP.period
-  return {
-    down: smoothstep(DROP.fall[0], DROP.fall[1], k),
-    scale: smoothstep(DROP.appear[0], DROP.appear[1], k) * (1 - smoothstep(DROP.vanish[0], DROP.vanish[1], k)),
-  }
+  if (k >= DROP.reset) return { down: 0, scale: smoothstep(DROP.appear[0], DROP.appear[1], k) }
+  return { down: smoothstep(DROP.fall[0], DROP.fall[1], k), scale: 1 - smoothstep(DROP.vanish[0], DROP.vanish[1], k) }
 }
 
 /* ───────────── soft shapes: rounded boxes ───────────── */

@@ -129,19 +129,20 @@ describe('a flame', () => {
 })
 
 describe('a coin’s drop', () => {
-  it('appears, falls smoothly the whole way, and vanishes, so its loop never pops', () => {
-    // Nothing shows at the moment the loop wraps: at its start and its end it is hidden.
-    expect(dropPose(0).scale).toBe(0)
-    expect(dropPose(DROP.period - 1e-9).scale).toBeCloseTo(0, 6)
-    // It shows whole for a while, at the top before it falls.
-    expect(dropPose(DROP.period * DROP.fall[0]).scale).toBe(1)
-    expect(dropPose(DROP.period * DROP.fall[0]).down).toBeCloseTo(0, 9)
+  it('rests whole at the top when the clock stands still at its start (reduced motion), then falls, vanishes and reappears, so its loop never pops', () => {
+    // A clock that never moves (reduced motion) is at 0: the coin shows whole, at the top, about to drop.
+    expect(dropPose(0)).toEqual({ down: 0, scale: 1 })
+    // The loop's wrap joins up: whole at the top at its end as at its start.
+    expect(dropPose(DROP.period - 1e-9).scale).toBeCloseTo(1, 6)
+    expect(dropPose(DROP.period - 1e-9).down).toBe(0)
     // It reaches the foot of its fall, and stays there till it has gone.
     expect(dropPose(DROP.period * DROP.fall[1]).down).toBe(1)
-    expect(dropPose(DROP.period * 0.999).down).toBe(1)
-    // It only shrinks once it is down (inside the bank).
+    expect(dropPose(DROP.period * DROP.vanish[1]).down).toBe(1)
+    expect(dropPose(DROP.period * DROP.vanish[1]).scale).toBe(0)
+    // It only shrinks once it is down (inside the bank), and only grows once back at the top.
     for (let t = 0; t < DROP.period; t += 0.01) {
       const p = dropPose(t)
+      if (p.scale < 1) expect([0, 1]).toContain(p.down)
       if (p.down > 0 && p.down < 1) expect(p.scale).toBe(1)
     }
   })
@@ -151,8 +152,9 @@ describe('a coin’s drop', () => {
     const dt = 0.001
     for (let t = 0; t < DROP.period * 3; t += dt) {
       const [a, b] = [dropPose(t), dropPose(t + dt)]
-      // At the wrap it is hidden, so its jump back to the top is never seen.
+      // It goes back to the top only while hidden, so that jump is never seen.
       if (a.scale > 0 || b.scale > 0) expect(Math.abs(b.down - a.down)).toBeLessThan(0.01)
+      else expect([a.scale, b.scale]).toEqual([0, 0])
       expect(Math.abs(b.scale - a.scale)).toBeLessThan(0.01)
     }
   })
