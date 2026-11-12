@@ -8,6 +8,7 @@ import { Civic } from './Civic'
 import { Construction } from './Construction'
 import { DraftingTable } from './DraftingTable'
 import { Easel } from './Easel'
+import { Flags } from './Flags'
 import { GenericModel } from './GenericModel'
 import { House } from './House'
 import { Lighthouse } from './Lighthouse'
@@ -58,7 +59,7 @@ export const MODELS: Record<ModelKey, LandmarkComponent> = {
   easel: Easel,
   'drafting-table': DraftingTable,
   house: House,
-  flags: GenericModel,
+  flags: Flags,
   mountain: GenericModel,
   postbox: Postbox,
 }
