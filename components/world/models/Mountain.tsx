@@ -4,6 +4,7 @@ import { landmark } from '@/content/sky'
 import {
   Blob,
   Block,
+  DIE,
   Die,
   Extruded,
   Flag,
@@ -29,18 +30,22 @@ import type { ModelProps } from './registry'
  * second's and the shoulder's are shares of it), the snow line and the seed
  * that crags it.
  */
-const MAIN = { at: [-0.22, -0.34] as [number, number], radius: 0.8, snow: 0.66, seed: 4, sides: 10 }
+export const MAIN = { at: [-0.22, -0.34] as [number, number], radius: 0.8, snow: 0.66, seed: 4, sides: 10 }
 const SECOND = { at: [0.48, -0.44] as [number, number], radius: 0.56, share: 0.6, snow: 0.74, seed: 9, sides: 9 }
 const SHOULDER = { at: [-0.8, -0.16] as [number, number], radius: 0.36, share: 0.25, seed: 2, sides: 8 }
 /** The summit flag: its pole standing on the main peak's tip, the ball on top, the flag's size. */
-const SUMMIT = { pole: 0.2, ball: 0.02, flag: [0.2, 0.12] as [number, number] }
+const SUMMIT = { pole: 0.2, foot: 0.009, ball: 0.02, flag: [0.2, 0.12] as [number, number] }
 /**
  * The ledge on the main peak's face where the die turns: how high up the
  * peak it stands (a share of its height), how far round from the front, its
- * radius and thickness; the die on it.
+ * least radius and its thickness; `clear` is the gap kept between the die,
+ * as it turns, and the peak's face, `lip` how far the ledge reaches past the
+ * die, and `under` the darker rock under it, `under.drop` deep, narrowing to
+ * `under.share` of the ledge where it meets the face.
  */
-const LEDGE = { share: 0.3, turn: 0.42, radius: 0.18, thick: 0.06, reach: 0.1 }
-const DIE_RADIUS = 0.1
+const LEDGE = { share: 0.3, turn: 0.42, radius: 0.13, thick: 0.06, clear: 0.012, lip: 0.03, under: { drop: 0.08, share: 0.35 } }
+/** The die's radius, to its corners: what it sweeps as it turns. */
+export const DIE_RADIUS = 0.1
 /** The tent at the foot, front left: where, its turn, its width, depth and ridge height. */
 const TENT = { at: [-0.56, 0.58] as [number, number], turn: 0.55, width: 0.32, depth: 0.36, ridge: 0.23 }
 /** The campfire in front of the tent: its middle, the stones' ring, the flame. */
@@ -61,7 +66,7 @@ const BOULDERS: Array<{ at: [number, number]; radius: number }> = [
 ]
 
 type Colours = Record<
-  'rock' | 'rockDeep' | 'snow' | 'grass' | 'pine' | 'trunk' | 'stone' | 'flag' | 'pole' | 'gold' | 'die' | 'tent' | 'tentDeep' | 'wood' | 'deck' | 'frame' | 'dark' | 'drum' | 'metal',
+  'rock' | 'rockDeep' | 'rockUnder' | 'snow' | 'grass' | 'pine' | 'trunk' | 'stone' | 'flag' | 'pole' | 'gold' | 'die' | 'tent' | 'tentDeep' | 'wood' | 'deck' | 'frame' | 'dark' | 'drum' | 'metal',
   string
 > & { lamps: string[] }
 
@@ -212,6 +217,8 @@ export function Mountain({ place, district }: ModelProps) {
   const colour: Colours = {
     rock,
     rockDeep: blend(rock, landmark.indigo, 0.14),
+    // The ledge's underside, in its own shade, so the ledge reads as a shelf of rock.
+    rockUnder: blend(rock, landmark.indigo, 0.38),
     snow: landmark.offWhite,
     grass: blend(landmark.green, district.color, 0.2),
     pine: blend(landmark.green, landmark.indigo, 0.3),
@@ -237,32 +244,57 @@ export function Mountain({ place, district }: ModelProps) {
   const peak = height - SUMMIT.pole - SUMMIT.ball * 2
   const second = peak * SECOND.share
   const shoulder = peak * SHOULDER.share
-  // The ledge stands on the main peak's face, turned a little round from the front; its middle a little in from the
-  // face's true cone, so it is set into the rock and reaches out of it.
+  // The main peak's true cone (its corners never stand outside it): how far its face stands from its axis at `y`.
+  const cone = (y: number) => MAIN.radius * Math.pow(Math.max(0, 1 - y / peak), SNOW_PEAK.curve)
+  // The ledge stands on the main peak's face, turned a little round from the front. The die stands far enough out that,
+  // turning, it clears the cone at every height it spans (at each, the cone's face plus the die's reach there), and the
+  // ledge reaches from inside the rock to a lip past the die.
   const ledgeY = peak * LEDGE.share
-  const face = MAIN.radius * Math.pow(1 - LEDGE.share, SNOW_PEAK.curve) * (1 - SNOW_PEAK.jitter / 2)
-  const ledge: Vec3 = [MAIN.at[0] + (face + LEDGE.reach - LEDGE.radius) * Math.sin(LEDGE.turn), ledgeY, MAIN.at[1] + (face + LEDGE.reach - LEDGE.radius) * Math.cos(LEDGE.turn)]
   const ledgeTop = ledgeY + LEDGE.thick
+  const dieTall = 2 * DIE.inradius * DIE_RADIUS
+  const dieMid = ledgeTop + dieTall / 2
+  let dieOut = 0
+  for (let k = 0; k <= 16; k++) {
+    const y = ledgeTop + (dieTall * k) / 16
+    dieOut = Math.max(dieOut, cone(y) + Math.sqrt(Math.max(0, DIE_RADIUS ** 2 - (y - dieMid) ** 2)))
+  }
+  dieOut += LEDGE.clear
+  const ledgeRadius = Math.max(LEDGE.radius, (dieOut + DIE_RADIUS + LEDGE.lip - (cone(ledgeY) - 0.04)) / 2)
+  const ledgeOut = dieOut + DIE_RADIUS + LEDGE.lip - ledgeRadius
+  const along = (out: number, y: number): Vec3 => [MAIN.at[0] + out * Math.sin(LEDGE.turn), y, MAIN.at[1] + out * Math.cos(LEDGE.turn)]
+  const ledge = along(ledgeOut, ledgeY)
+  const die = along(dieOut, ledgeTop)
+  // The summit pole is set into the tip where the cone is wider than the pole's foot, so it never stands on a point.
+  const poleSink = peak * Math.pow((SUMMIT.foot * 1.5) / MAIN.radius, 1 / SNOW_PEAK.curve)
 
   return (
     <group>
       {/* The peaks and the shoulder. */}
-      <SnowPeak radius={MAIN.radius} height={peak} snow={MAIN.snow} seed={MAIN.seed} sides={MAIN.sides} at={[MAIN.at[0], 0, MAIN.at[1]]} color={colour.rock} cap={colour.snow} />
+      <group name="main-peak">
+        <SnowPeak radius={MAIN.radius} height={peak} snow={MAIN.snow} seed={MAIN.seed} sides={MAIN.sides} at={[MAIN.at[0], 0, MAIN.at[1]]} color={colour.rock} cap={colour.snow} />
+      </group>
       <SnowPeak radius={SECOND.radius} height={second} snow={SECOND.snow} seed={SECOND.seed} sides={SECOND.sides} at={[SECOND.at[0], 0, SECOND.at[1]]} color={colour.rockDeep} cap={colour.snow} />
       <SnowPeak radius={SHOULDER.radius} height={shoulder} snow={1} seed={SHOULDER.seed} sides={SHOULDER.sides} at={[SHOULDER.at[0], 0, SHOULDER.at[1]]} color={colour.grass} cap={colour.grass} />
 
       {/* The summit flag on the main peak's tip. */}
-      <group position={[MAIN.at[0], peak - 0.01, MAIN.at[1]]}>
-        <Tube top={0.007} bottom={0.009} height={SUMMIT.pole + 0.01} sides={8} bevel={0.003} color={colour.pole} />
-        <Blob radius={SUMMIT.ball} at={[0, SUMMIT.pole + 0.01 + SUMMIT.ball * 0.8, 0]} color={colour.gold} />
-        <Flag size={SUMMIT.flag} at={[0.006, SUMMIT.pole, 0]} rot={[0, -0.4, 0]} color={colour.flag} speed={1.7} />
+      <group position={[MAIN.at[0], peak - poleSink, MAIN.at[1]]} name="summit-pole">
+        <Tube top={0.007} bottom={SUMMIT.foot} height={SUMMIT.pole + poleSink} sides={8} bevel={0.003} color={colour.pole} />
+        <Blob radius={SUMMIT.ball} at={[0, SUMMIT.pole + poleSink + SUMMIT.ball * 0.8, 0]} color={colour.gold} />
+        <Flag size={SUMMIT.flag} at={[0.006, SUMMIT.pole + poleSink - 0.01, 0]} rot={[0, -0.4, 0]} color={colour.flag} speed={1.7} />
       </group>
 
-      {/* The ledge on the peak's face, and the die turning slowly on it. */}
-      <Tube top={LEDGE.radius} bottom={LEDGE.radius * 0.8} height={LEDGE.thick} at={ledge} sides={7} bevel={0.012} color={colour.rockDeep} />
-      {/* A rock wedged under the ledge's lip, so it reads as rock grown from the face, not a shelf stuck on it. */}
-      <Blob radius={0.07} squash={[1.2, 1, 0.9]} at={[ledge[0] + 0.05 * Math.sin(LEDGE.turn), ledgeY - 0.03, ledge[2] + 0.05 * Math.cos(LEDGE.turn)]} rot={[0, LEDGE.turn, 0]} color={colour.rockDeep} />
-      <Spin at={[ledge[0], ledgeTop, ledge[2]]} speed={0.35}>
+      {/* The ledge on the peak's face, darker rock under it narrowing into the face, and the die turning slowly on it. */}
+      <Tube top={ledgeRadius} bottom={ledgeRadius * 0.85} height={LEDGE.thick} at={ledge} sides={7} bevel={0.012} color={colour.rockDeep} />
+      <Tube
+        top={ledgeRadius * 0.85}
+        bottom={ledgeRadius * LEDGE.under.share}
+        height={LEDGE.under.drop}
+        at={along(ledgeOut - ledgeRadius * (1 - LEDGE.under.share) * 0.6, ledgeY - LEDGE.under.drop + 0.004)}
+        sides={7}
+        bevel={0.01}
+        color={colour.rockUnder}
+      />
+      <Spin at={die} speed={0.35}>
         <Die radius={DIE_RADIUS} color={colour.die} />
       </Spin>
 

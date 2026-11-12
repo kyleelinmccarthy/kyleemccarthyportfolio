@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { Vector3 } from 'three'
-import { CLOTH, DIE, SNOW_PEAK, dieMesh, emblemMesh, snowPeakMeshes, type MeshData, type Point2 } from '@/lib/world/kit'
+import { CLOTH, DIE, EMBLEM_LIFT, SNOW_PEAK, clothOffset, clothWave, dieMesh, emblemLift, emblemMesh, snowPeakMeshes, type MeshData, type Point2 } from '@/lib/world/kit'
 
 /** The kit parts added for Home: a snow-capped peak, a twenty-sided die, and an emblem painted on a flag. */
 
@@ -204,5 +204,30 @@ describe('an emblem on a flag', () => {
     expect(emblemMesh([square], 0, H).positions.length).toBe(0)
     expect(emblemMesh([square], W, NaN).positions.length).toBe(0)
     expect(Array.from(emblemMesh([[[NaN, 0], [0.1, 0], [0, 0.1]]], W, H).positions).every(Number.isFinite)).toBe(true)
+  })
+
+  it('stands proud of its cloth by more than the cloth, cut in straight columns, falls short of the ripple, at the deepest wave on a wide flag', () => {
+    for (const width of [0.36, 1, 2]) {
+      const wave = clothWave(width, CLOTH.maxAmount, 1)
+      const column = width / CLOTH.columns
+      // Where the cloth's straight columns fall furthest inside the true ripple the finer-cut emblem follows, over a run of times.
+      let sag = 0
+      for (let t = 0; t < 6; t += 0.05) {
+        for (let c = 0; c < CLOTH.columns; c++) {
+          for (const f of [0.25, 0.5, 0.75]) {
+            const chord = clothOffset(c * column, t, wave) * (1 - f) + clothOffset((c + 1) * column, t, wave) * f
+            sag = Math.max(sag, Math.abs(clothOffset((c + f) * column, t, wave) - chord))
+          }
+        }
+      }
+      expect(sag, `width ${width}`).toBeGreaterThan(0)
+      expect(emblemLift(wave.amplitude) - EMBLEM_LIFT, `width ${width}`).toBeGreaterThanOrEqual(sag)
+      // And the emblem is laid that far out.
+      const z = Math.max(...Array.from(emblemMesh([square], width, H, emblemLift(wave.amplitude)).positions).filter((_, i) => i % 3 === 2))
+      expect(z).toBeCloseTo(CLOTH.thickness / 2 + emblemLift(wave.amplitude), 6)
+    }
+    // A still flag keeps the plain hair's lift; a lift that is not a number falls back to it.
+    expect(emblemLift(0)).toBe(EMBLEM_LIFT)
+    expect(emblemLift(NaN)).toBe(EMBLEM_LIFT)
   })
 })

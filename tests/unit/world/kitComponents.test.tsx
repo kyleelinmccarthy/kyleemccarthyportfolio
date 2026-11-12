@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { BackSide, Box3, MeshBasicMaterial, Texture, TextureLoader, Vector3, type Material, type Mesh } from 'three'
 import { landmark } from '@/content/sky'
-import { Picture, Rod } from '@/components/world/models/kit'
+import { Flag, Picture, Rod, SnowPeak } from '@/components/world/models/kit'
 import type { Vec3 } from '@/lib/world/kit'
 import { mount } from './r3f'
 
@@ -50,6 +50,30 @@ describe('a rod', () => {
         for (let i = 0; i < position.array.length; i++) expect(Number.isFinite(position.array[i]), `${from} → ${to} r ${radius}`).toBe(true)
       }
     }
+  })
+})
+
+describe('parts build only what they draw', () => {
+  /** Every mesh the element draws, lines too. */
+  async function meshes(element: React.ReactNode): Promise<Mesh[]> {
+    const app = await mount(<group name="part">{element}</group>)
+    const out: Mesh[] = []
+    app.scene.getObjectByName('part')!.traverse((o) => {
+      if ((o as Mesh).isMesh) out.push(o as Mesh)
+    })
+    await app.unmount()
+    return out
+  }
+
+  it('a flag with no emblem has its cloth and line only, and one with an emblem has it too', async () => {
+    expect(await meshes(<Flag size={[0.3, 0.2]} color={C} />)).toHaveLength(2)
+    const square: Array<[number, number]> = [[-0.05, -0.05], [0.05, -0.05], [0.05, 0.05], [-0.05, 0.05]]
+    expect(await meshes(<Flag size={[0.3, 0.2]} color={C} emblem={{ pieces: [square], color: landmark.gold }} />)).toHaveLength(3)
+  })
+
+  it('a snow peak with no line builds no shell for it', async () => {
+    expect(await meshes(<SnowPeak radius={0.5} height={0.8} cap={landmark.offWhite} color={C} outline={false} />)).toHaveLength(2)
+    expect(await meshes(<SnowPeak radius={0.5} height={0.8} cap={landmark.offWhite} color={C} />)).toHaveLength(3)
   })
 })
 

@@ -2550,27 +2550,42 @@ export function dieMesh(radius: number, bevel: number): MeshData {
   return meshOf(positions, normals, bevels, index)
 }
 
-/** How far an emblem stands proud of each face of its cloth. */
-const EMBLEM_LIFT = 0.002
+/** How far an emblem stands proud of each face of a still cloth. */
+export const EMBLEM_LIFT = 0.002
+
+/**
+ * How far an emblem stands proud of each face of a cloth rippling `amplitude`
+ * deep (`clothWave`): `EMBLEM_LIFT`, and as much again as the cloth, cut into
+ * `CLOTH.columns` straight columns, can fall short of the true ripple the
+ * finer-cut emblem follows (a chord's sag over one column: amplitude × the
+ * ripple's turn across a column, squared, over 8; a quarter more, for the
+ * ripple growing toward the fly end). So the emblem never sinks
+ * into its cloth at the crest of a wave, however wide the flag or deep its
+ * wave.
+ */
+export function emblemLift(amplitude: number): number {
+  const turn = (Math.PI * 2 * CLOTH.waves) / CLOTH.columns
+  return EMBLEM_LIFT + (1.25 * nonNegative(amplitude) * turn * turn) / 8
+}
 
 /**
  * An emblem painted on a `Flag`'s cloth, `width` by `height`: `pieces`, each
  * an outline in the cloth's plane round the cloth's middle (x along the
  * cloth, y up it) and star-shaped about its own middle (the mean of its
  * points; a convex piece always is), laid on both faces of the cloth a hair
- * proud of each (`EMBLEM_LIFT`), held to the cloth. Each piece is fanned from
+ * proud of each (`lift`: `emblemLift` of its wave), held to the cloth. Each piece is fanned from
  * its middle in rings and its outline cut fine, so no triangle runs further
  * along the cloth than one of the cloth's columns: the cloth's vertex shader
  * then ripples it with the cloth, point for point. A piece with no area, a
  * piece with fewer than three usable points, or a cloth with no size draws
  * nothing.
  */
-export function emblemMesh(pieces: Point2[][], width: number, height: number): MeshData {
+export function emblemMesh(pieces: Point2[][], width: number, height: number, lift = EMBLEM_LIFT): MeshData {
   const W = nonNegative(width)
   const H = nonNegative(height)
   if (W < 1e-6 || H < 1e-6) return emptyMesh()
   const step = W / CLOTH.columns / 2
-  const z = CLOTH.thickness / 2 + EMBLEM_LIFT
+  const z = CLOTH.thickness / 2 + Math.max(EMBLEM_LIFT, finiteOr(lift, EMBLEM_LIFT))
   const positions: number[] = []
   const normals: number[] = []
   const place = (x: number, y: number) => [Math.min(W, Math.max(0, W / 2 + x)), Math.min(0, Math.max(-H, -H / 2 + y))]

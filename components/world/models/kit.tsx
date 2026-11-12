@@ -67,6 +67,7 @@ import {
   signalRings,
   snowPeakMeshes,
   dieMesh,
+  emblemLift,
   emblemMesh,
   STREET_LAMP,
   STRIPES,
@@ -332,16 +333,22 @@ export function SnowPeak({
   const parts = () => snowPeakMeshes(radius, height, sides, snow, seed)
   const rock = useShared(`${key}|rock`, () => fromMeshData(parts().rock))
   const top = useShared(`${key}|cap`, () => fromMeshData(parts().cap))
-  const shell = useShared(`${key}|shell`, () => fromMeshData(parts().shell))
-  const line = useMemo(() => lineWidth(extentsOf(shell)), [shell])
-  useRebatch(`snow-peak|${shell.id}|${line}|${at}|${rot}|${outline}`)
+  useRebatch(`snow-peak|${rock.id}|${at}|${rot}|${outline}`)
   return (
     <group position={at} rotation={rot}>
       <Inked geometry={rock} color={color} outline={false} />
       <Inked geometry={top} color={cap} outline={false} />
-      {outline && <mesh geometry={shell} material={outlineShellMaterial(line)} userData={BATCH} dispose={null} />}
+      {outline && <SnowPeakLine shellKey={`${key}|shell`} build={() => parts().shell} />}
     </group>
   )
+}
+
+/** A `SnowPeak`'s line, its shell built only for a peak that draws one. */
+function SnowPeakLine({ shellKey, build }: { shellKey: string; build: () => MeshData }) {
+  const shell = useShared(shellKey, () => fromMeshData(build()))
+  const line = useMemo(() => lineWidth(extentsOf(shell)), [shell])
+  useRebatch(`snow-peak-line|${shell.id}|${line}`)
+  return <mesh geometry={shell} material={outlineShellMaterial(line)} userData={BATCH} dispose={null} />
 }
 
 /**
@@ -1149,6 +1156,13 @@ export function Sway({
   )
 }
 
+/** A `Flag`'s emblem, built only for a flag that has one: proud of the cloth by as much as its wave needs (`emblemLift`). */
+function Emblem({ pieces, color, width, height, wave }: { pieces: Point2[][]; color: string; width: number; height: number; wave: ReturnType<typeof clothWave> }) {
+  const lift = emblemLift(wave.amplitude)
+  const painted = useShared(geometryKey('emblem', width, height, lift, pieces.flat(2)), () => fromMeshData(emblemMesh(pieces, width, height, lift)))
+  return <mesh geometry={painted} material={clothMaterial(color, wave)} frustumCulled={false} dispose={null} />
+}
+
 /**
  * A flag of cloth flying from a pole: `at` is the top of its hoist (where it
  * meets the pole), and the cloth, `size` [width, height], runs out along its
@@ -1180,8 +1194,6 @@ export function Flag({
   const narrow = Number.isFinite(taper) ? Math.min(1, Math.max(0, taper)) : 0
   const body = useShared(geometryKey('cloth', width, height, 0, narrow), () => fromMeshData(clothMesh(width, height, CLOTH.columns, 0, narrow)))
   const shell = useShared(geometryKey('cloth', width, height, line, narrow), () => fromMeshData(clothMesh(width, height, CLOTH.columns, line, narrow)))
-  const pieces = emblem?.pieces ?? []
-  const painted = useShared(geometryKey('emblem', width, height, pieces.flat(2)), () => fromMeshData(emblemMesh(pieces, width, height)))
   // It says how far its ripple carries the cloth out of its plane (the shader's own limit), for the check of where moving parts can reach.
   const marker = useMemo(() => Object.freeze({ moving: true, motion: 'cloth', reach: wave.amplitude }), [wave.amplitude])
   // Its ripple runs from the shared clock wrapped to one period, so it stays smooth on a page left open for days.
@@ -1192,7 +1204,7 @@ export function Flag({
     <group position={at} rotation={rot}>
       <group userData={marker}>
         <mesh geometry={body} material={clothMaterial(color, wave)} frustumCulled={false} dispose={null} />
-        {emblem && pieces.length > 0 && <mesh geometry={painted} material={clothMaterial(emblem.color, wave)} frustumCulled={false} dispose={null} />}
+        {emblem && emblem.pieces.length > 0 && <Emblem pieces={emblem.pieces} color={emblem.color} width={width} height={height} wave={wave} />}
         {outline && <mesh geometry={shell} material={clothOutlineMaterial(wave)} frustumCulled={false} dispose={null} />}
       </group>
     </group>

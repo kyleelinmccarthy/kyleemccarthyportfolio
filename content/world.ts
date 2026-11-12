@@ -28,7 +28,7 @@ export const places: Place[] = [
   { id: 'ember-tattoo', district: 'hours', name: 'Ember Tattoo', descriptor: 'Studio site', at: { lat: -36, lon: -80 }, model: 'tattoo-shop', height: 1.5, content: { kind: 'project', slug: 'ember-tattoo' } },
   { id: 'art', district: 'studio', name: 'Art', descriptor: 'Digital, pencil, ink and paint', at: { lat: 47, lon: 116 }, model: 'easel', height: 1.6, content: { kind: 'gallery', set: 'art' }, poster: '/media/art/arcanevi.jpg', posterSize: [1600, 1013] },
   { id: 'tattoo-designs', district: 'studio', name: 'Tattoo designs', descriptor: 'Drawn for people who got them', at: { lat: 40, lon: 130 }, model: 'drafting-table', height: 1.4, content: { kind: 'gallery', set: 'tattoo' }, poster: '/media/tattoo/wrench-and-daisies.jpg', posterSize: [1600, 2009] },
-  { id: 'off-the-clock', district: 'home', name: 'Off the clock', descriptor: 'Everything that is not a screen', at: { lat: -44, lon: 174 }, model: 'mountain', height: 1.9, content: { kind: 'interests' } },
+  { id: 'off-the-clock', district: 'home', name: 'Off the clock', descriptor: 'Everything that is not a screen', at: { lat: -44, lon: -177 }, model: 'mountain', height: 1.9, content: { kind: 'interests' } },
   { id: 'post', district: 'home', name: 'Send me a letter', descriptor: 'Contact', at: { lat: -41, lon: 153 }, model: 'postbox', height: 1.0, content: { kind: 'contact' } },
 ]
 
