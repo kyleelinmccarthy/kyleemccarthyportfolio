@@ -13,6 +13,7 @@ import { PiggyBank } from './PiggyBank'
 import { Playground } from './Playground'
 import { SignalMast } from './SignalMast'
 import { Studio } from './Studio'
+import { TattooShop } from './TattooShop'
 import { Towers } from './Towers'
 
 /** What every landmark is drawn from: its place, and the district it stands in. */
@@ -50,7 +51,7 @@ export const MODELS: Record<ModelKey, LandmarkComponent> = {
   alley: Alley,
   castle: Castle,
   'piggy-bank': PiggyBank,
-  'tattoo-shop': GenericModel,
+  'tattoo-shop': TattooShop,
   easel: GenericModel,
   'drafting-table': GenericModel,
   house: House,

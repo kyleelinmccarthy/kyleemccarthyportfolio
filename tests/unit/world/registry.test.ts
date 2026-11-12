@@ -11,7 +11,7 @@ const KEYS: ModelKey[] = [
 ]
 
 /** The landmarks built so far. Each landmark task adds its keys here. */
-const DONE: ModelKey[] = ['lighthouse', 'playground', 'alley', 'castle', 'house', 'towers', 'civic', 'construction', 'signal-mast', 'big-top', 'studio', 'billboard', 'piggy-bank']
+const DONE: ModelKey[] = ['lighthouse', 'playground', 'alley', 'castle', 'house', 'towers', 'civic', 'construction', 'signal-mast', 'big-top', 'studio', 'billboard', 'piggy-bank', 'tattoo-shop']
 
 describe('model registry', () => {
   it('has a model for every key and every place', () => {
