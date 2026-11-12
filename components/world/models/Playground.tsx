@@ -14,6 +14,7 @@ import {
   blend,
   heightWithin,
   pointing,
+  stackUp,
   type Point2,
   type Vec3,
 } from './kit'
@@ -25,33 +26,19 @@ const COURT = { width: 1.86, depth: 1.36, sand: 0.05, kerb: 0.06, kerbRise: 0.03
 const LINE = { z: -0.04, width: 0.028, post: 0.024, postHeight: 0.42, bands: 3, sides: 10 }
 /** Where the Doll stands, and the bare tree behind her (its top is the place's height). */
 const DOLL_AT: Vec3 = [0, 0, -0.34]
-const TREE_AT: Vec3 = [0.56, 0, -0.5]
-/** The gift boxes: a larger one on the sand with a smaller one stacked on it. */
-const GIFT = { at: [0.5, 0, 0.26] as Vec3, size: 0.2, top: 0.13 }
+const TREE_AT: Vec3 = [0.66, 0, -0.52]
+/** The gift boxes: a larger one on the sand with a smaller one stacked on it, well left of the tree so each reads on its own. */
+const GIFT = { at: [0.3, 0, 0.3] as Vec3, size: 0.2, top: 0.13 }
+/** The players, in front of the line. */
+const DONUT_AT: Vec3 = [-0.44, 0, 0.3]
+const EGG_AT: Vec3 = [-0.06, 0, 0.42]
 
-type Colours = Record<
-  | 'sand'
-  | 'kerb'
-  | 'line'
-  | 'white'
-  | 'skin'
-  | 'hair'
-  | 'dress'
-  | 'blue'
-  | 'shoe'
-  | 'blush'
-  | 'eye'
-  | 'bark'
-  | 'box'
-  | 'lid'
-  | 'ribbon'
-  | 'dough'
-  | 'frosting'
-  | 'snout'
-  | 'nostril'
-  | 'ink',
-  string
->
+/*
+ * One colour per material, and each is a draw call once batched (R40), so the
+ * darks are shared: the hair's plum-brown also paints the smile and the egg's
+ * flippers, the shoes' maroon the donut's nostrils, the cheeks' pink its snout.
+ */
+type Colours = Record<'sand' | 'kerb' | 'line' | 'white' | 'skin' | 'hair' | 'dress' | 'blue' | 'shoe' | 'blush' | 'eye' | 'bark' | 'box' | 'lid' | 'ribbon' | 'dough' | 'frosting', string>
 
 /** A smile: a thin crescent, its ends turned up, `width` across. */
 function smile(width: number, thick: number): Point2[] {
@@ -69,7 +56,7 @@ function smile(width: number, thick: number): Point2[] {
 }
 
 /** How round the Doll's bob is (a `Rounded`'s `round`): a soft dome over straight sides. */
-const HAIR_ROUND = 0.7
+const HAIR_ROUND = 0.62
 
 /**
  * A head band over the crown of a rounded shape `a` wide and `b` tall either
@@ -120,72 +107,140 @@ function Limb({ from, to, bottom, top, color, sides, outline = true }: { from: V
  * collar and bow, puffed sleeves, white arms and legs, dark shoes. Her head
  * turns slowly from side to side about her neck. Built on her feet, facing +Z.
  */
+/**
+ * The Doll's build, bottom up: her legs (to where the dress's hem tucks over
+ * them), her dress from hem to shoulders, and her head, its chin sunk a little
+ * into her collar. The bob's helmet, the face set into its front and the
+ * bangs and locks cut straight across it, all in the head's own frame.
+ */
+const DOLL = {
+  legs: 0.13,
+  dress: 0.35,
+  chin: 0.025,
+  /** The hair's helmet [width, height, depth], round its middle; its front is the plane the face is set into. */
+  hair: [0.54, 0.47, 0.4] as Vec3,
+  /** The face, as far forward of the helmet's front as it stands, and its size. */
+  face: { size: [0.42, 0.31, 0.3] as Vec3, proud: 0.02 },
+  /** The bangs and locks: how far in front of the face, their depth back into the helmet, where the bangs run and how wide the face's window is. */
+  fringe: { proud: 0.012, depth: 0.09, bottom: 0.025, top: 0.13, window: 0.165 },
+}
+
+/**
+ * The Doll, who runs red light, green light: a big rounded head under a
+ * dark bob with straight bangs and a blue band and bow, red eyes lit at every
+ * hour, pink cheeks and a small smile; a pink A-line dress with a blue sailor
+ * collar and bow, puffed sleeves, white arms and legs, dark shoes. Her head
+ * turns slowly from side to side about her neck. Built bottom up on her feet
+ * (`stackUp`), facing +Z: a taller dress carries her arms and head up with it.
+ */
 function Doll({ at, colour }: { at: Vec3; colour: Colours }) {
-  const neck = 0.47
-  const head: Vec3 = [0.44, 0.4, 0.38]
-  const headY = neck + 0.2
-  const face = head[2] / 2
+  const [, hem, shoulder] = stackUp(0, [DOLL.legs, DOLL.dress])
+  const d = DOLL.dress
+  const collar = shoulder - 0.055
+  const sleeve = shoulder - 0.065
   return (
     <group position={at}>
       {/* Legs and shoes. */}
       {[-1, 1].map((s) => (
         <group key={s}>
-          <Tube at={[s * 0.07, 0.03, 0]} bottom={0.04} top={0.042} height={0.13} sides={10} color={colour.white} bevel={0.012} />
+          {/* From the shoe up under the hem. */}
+          <Tube at={[s * 0.07, 0.03, 0]} bottom={0.04} top={0.042} height={hem} sides={10} color={colour.white} bevel={0.012} />
           <Rounded size={[0.1, 0.055, 0.15]} round={0.5} at={[s * 0.07, 0.027, 0.018]} color={colour.shoe} />
         </group>
       ))}
       {/* The dress: an A-line bell from the hem to the shoulders. */}
       <Turned
-        profile={[[0, 0.13], [0.2, 0.13], [0.2, 0.15], [0.15, 0.32], [0.11, 0.44], [0.07, 0.48], [0, 0.48]]}
+        profile={[[0, 0], [0.2, 0], [0.2, 0.02], [0.15, d * 0.54], [0.11, d * 0.89], [0.07, d], [0, d]]}
+        at={[0, hem, 0]}
         sides={16}
         color={colour.dress}
       />
-      {/* The sailor collar over the shoulders, with a white edge, and its bow at the front. */}
-      <Turned profile={[[0, 0.425], [0.145, 0.425], [0.145, 0.44], [0.09, 0.485], [0, 0.49]]} sides={16} color={colour.blue} />
-      <Extruded shape={bow(0.13, 0.065)} depth={0.025} at={[0, 0.425, 0.13]} rot={[-0.25, 0, 0]} color={colour.blue} bevel={0.006} />
-      <Blob radius={0.018} at={[0, 0.425, 0.142]} color={colour.blue} />
+      {/* The sailor collar over the shoulders, and its bow at the front. */}
+      <Turned profile={[[0, 0], [0.145, 0], [0.145, 0.015], [0.09, 0.06], [0, 0.065]]} at={[0, collar, 0]} sides={16} color={colour.blue} />
+      <Extruded shape={bow(0.13, 0.065)} depth={0.025} at={[0, collar, 0.13]} rot={[-0.25, 0, 0]} color={colour.blue} bevel={0.006} />
+      <Blob radius={0.018} at={[0, collar, 0.142]} color={colour.blue} />
       {/* Puffed sleeves, and white arms hanging a little out from her sides, with mitten hands. */}
       {[-1, 1].map((s) => (
         <group key={s}>
-          <Blob radius={0.062} squash={[0.9, 0.85, 0.95]} at={[s * 0.135, 0.415, 0]} color={colour.dress} />
-          <Limb from={[s * 0.16, 0.4, 0]} to={[s * 0.205, 0.25, 0.02]} bottom={0.034} top={0.032} sides={10} color={colour.white} />
-          <Blob radius={0.04} squash={[0.85, 1.05, 0.9]} at={[s * 0.21, 0.235, 0.022]} color={colour.white} />
+          <Blob radius={0.062} squash={[0.9, 0.85, 0.95]} at={[s * 0.135, sleeve, 0]} color={colour.dress} />
+          <Limb from={[s * 0.16, sleeve - 0.015, 0]} to={[s * 0.205, sleeve - 0.165, 0.02]} bottom={0.034} top={0.032} sides={10} color={colour.white} />
+          <Blob radius={0.04} squash={[0.85, 1.05, 0.9]} at={[s * 0.21, sleeve - 0.18, 0.022]} color={colour.white} />
         </group>
       ))}
       {/* The head turns slowly about her neck: watching for anyone who moves. */}
-      <Sway at={[0, neck, 0]} axis="y" amount={0.5} speed={0.3}>
-        <Head head={head} y={headY - neck} face={face} colour={colour} />
+      <Sway at={[0, shoulder, 0]} axis="y" amount={0.5} speed={0.3}>
+        <Head colour={colour} />
       </Sway>
     </group>
   )
 }
 
-/** The Doll's head, built round the top of her neck: face, hair, band and bow, eyes, cheeks and smile. */
-function Head({ head, y, face, colour }: { head: Vec3; y: number; face: number; colour: Colours }) {
-  const eyeY = y - 0.012
-  const hair: Vec3 = [head[0] + 0.08, head[1] + 0.08, head[2] - 0.02]
+/**
+ * The front of a bob, seen face on: straight bangs across the brow and a lock
+ * down each side to the jaw, an inverted U round the face's window. `half` is
+ * half its width, `jaw` and `top` its foot and the bangs' top edge, `bottom`
+ * the bangs' lower edge, `window` half the face's width. Its outer top corners
+ * are rounded, as the helmet behind it is.
+ */
+function fringe(half: number, jaw: number, bottom: number, top: number, window: number): Point2[] {
+  const r = Math.min(0.1, (top - jaw) / 3)
+  const corner = (cx: number, cy: number, from: number) =>
+    Array.from({ length: 5 }, (_, k) => {
+      const a = from + (k / 4) * (Math.PI / 2)
+      return [cx + r * Math.cos(a), cy + r * Math.sin(a)] as Point2
+    })
+  return [
+    [half, jaw],
+    ...corner(half - r, top - r, 0),
+    ...corner(-half + r, top - r, Math.PI / 2),
+    [-half, jaw],
+    [-window, jaw],
+    [-window, bottom],
+    [window, bottom],
+    [window, jaw],
+  ]
+}
+
+/**
+ * The Doll's head, built round the top of her neck: a helmet of hair round the
+ * back, top and sides, her face set into its front, straight bangs and side
+ * locks cut across it in one piece, the band over her crown and its bow, red
+ * eyes with a glint, pink cheeks and a small smile.
+ */
+function Head({ colour }: { colour: Colours }) {
+  const { hair, face, fringe: f } = DOLL
+  // The head's middle, above the neck: the helmet's foot (her jaw) sits on the collar.
+  const y = hair[1] / 2 - DOLL.chin
+  const hairZ = -0.03
+  const front = hairZ + hair[2] / 2
+  const faceFront = front + face.proud
+  const faceY = y - hair[1] / 2 + face.size[1] / 2
+  const fringeFront = faceFront + f.proud
+  const eyeY = y - 0.035
+  const jaw = y - hair[1] / 2
   return (
     <group>
-      <Rounded size={head} round={0.55} at={[0, y, 0.01]} color={colour.skin} />
-      {/* The bob: a helmet of hair round the back, top and sides, down to her jaw, with straight bangs over her brow. */}
-      <Rounded size={hair} round={HAIR_ROUND} at={[0, y + 0.04, -0.04]} color={colour.hair} />
-      {/* The bangs and the side locks are one mass with the helmet: no line of their own where they meet it. */}
-      <Rounded size={[head[0] + 0.02, 0.15, 0.09]} round={0.5} at={[0, y + 0.115, face - 0.035]} color={colour.hair} outline={false} />
-      {[-1, 1].map((s) => (
-        <Rounded key={s} size={[0.09, head[1] - 0.04, 0.2]} round={0.5} at={[s * (head[0] / 2 + 0.005), y - 0.02, face - 0.11]} color={colour.hair} outline={false} />
-      ))}
-      {/* The band over her head, and its bow at one side. */}
-      <Extruded shape={band(hair[0] / 2, hair[1] / 2, HAIR_ROUND, 0.014, 0.03)} depth={0.06} at={[0, y + 0.04, -0.03]} color={colour.blue} bevel={0.006} />
-      <Extruded shape={bow(0.16, 0.08)} depth={0.03} at={[0.15, y + head[1] / 2 + 0.085, 0.03]} rot={[-0.35, 0.3, 0.35]} color={colour.blue} bevel={0.007} />
+      <Rounded size={hair} round={HAIR_ROUND} at={[0, y, hairZ]} color={colour.hair} />
+      <Rounded size={face.size} round={0.38} at={[0, faceY, faceFront - face.size[2] / 2]} color={colour.skin} />
+      <Extruded
+        shape={fringe(hair[0] / 2, jaw, y + f.bottom, y + f.top, f.window)}
+        depth={f.depth}
+        at={[0, 0, fringeFront - f.depth / 2]}
+        color={colour.hair}
+        bevel={0.01}
+      />
+      {/* The band over her crown, and its bow at one side. */}
+      <Extruded shape={band(hair[0] / 2, hair[1] / 2, HAIR_ROUND, 0.014, 0.03)} depth={0.06} at={[0, y, hairZ + 0.01]} color={colour.blue} bevel={0.006} />
+      <Extruded shape={bow(0.16, 0.08)} depth={0.03} at={[0.15, y + hair[1] / 2 + 0.03, hairZ + 0.06]} rot={[-0.35, 0.3, 0.35]} color={colour.blue} bevel={0.007} />
       {/* Red eyes, lit at every hour, each with a glint; pink cheeks; a small smile. */}
       {[-1, 1].map((s) => (
         <group key={s}>
-          <Lit size={[0.07, 0.08, 0.03]} at={[s * 0.1, eyeY, face + 0.003]} color={colour.eye} always outline={false} />
-          <Block size={[0.02, 0.02, 0.012]} at={[s * 0.1 - 0.012, eyeY + 0.016, face + 0.019]} color={colour.white} bevel={0.004} outline={false} />
-          <Blob radius={0.038} squash={[1, 0.5, 0.25]} at={[s * 0.145, eyeY - 0.06, face + 0.004]} color={colour.blush} outline={false} />
+          <Lit size={[0.07, 0.08, 0.03]} at={[s * 0.1, eyeY, faceFront]} color={colour.eye} always outline={false} />
+          <Block size={[0.02, 0.02, 0.012]} at={[s * 0.1 - 0.012, eyeY + 0.016, faceFront + 0.016]} color={colour.white} bevel={0.004} outline={false} />
+          <Blob radius={0.038} squash={[1, 0.5, 0.25]} at={[s * 0.14, eyeY - 0.06, faceFront - 0.002]} color={colour.blush} outline={false} />
         </group>
       ))}
-      <Extruded shape={smile(0.1, 0.013)} depth={0.012} at={[0, eyeY - 0.09, face + 0.004]} color={colour.hair} bevel={0.003} outline={false} />
+      <Extruded shape={smile(0.1, 0.013)} depth={0.012} at={[0, eyeY - 0.09, faceFront + 0.002]} color={colour.hair} bevel={0.003} outline={false} />
     </group>
   )
 }
@@ -223,6 +278,8 @@ function Gift({ at, turn, size, bowed = true, colour }: { at: Vec3; turn: number
 
 /** How far the donut's frosting sits up and forward of its dough ring. */
 const FROSTING = { up: 0.04, forward: 0.012 }
+/** The donut's snout: its size, how far above the ring's lowest middle it sits, and how far forward. */
+const SNOUT = { radius: 0.032, up: 0.006, z: 0.05 }
 
 /**
  * The pink-frosted donut on little legs: a fat ring standing on edge, its
@@ -264,12 +321,10 @@ function Donut({ at, turn, colour }: { at: Vec3; turn: number; colour: Colours }
         const z = FROSTING.forward + Math.sqrt(Math.max(0, (ring.thickness * 0.45) ** 2 - d * d)) - 0.004
         return <Block key={`${x}${y}`} size={[0.022, 0.007, 0.007]} at={[x, cy + y, z]} rot={[0, 0, r]} color={c} bevel={0.0025} outline={false} />
       })}
-      {/* The snout: two pink rings below the hole, each round a dark nostril. */}
+      {/* The snout: one pink oval on the lower front of the ring, below the hole, with two dark nostrils. */}
+      <Blob radius={SNOUT.radius} squash={[1.45, 0.95, 0.42]} at={[0, cy - ring.radius + SNOUT.up, SNOUT.z]} color={colour.blush} />
       {[-1, 1].map((s) => (
-        <group key={s}>
-          <Ring radius={0.019} thickness={0.013} sides={6} around={14} at={[s * 0.024, cy - ring.radius + 0.004, ring.thickness / 2 - 0.004]} rot={[Math.PI / 2, 0, 0]} color={colour.snout} />
-          <Blob radius={0.013} squash={[1, 1, 0.35]} at={[s * 0.024, cy - ring.radius + 0.004, ring.thickness / 2 - 0.006]} color={colour.nostril} outline={false} />
-        </group>
+        <Blob key={s} radius={0.011} squash={[0.8, 1.15, 0.5]} at={[s * 0.019, cy - ring.radius + SNOUT.up, SNOUT.z + SNOUT.radius * 0.42 - 0.002]} color={colour.shoe} outline={false} />
       ))}
     </group>
   )
@@ -283,10 +338,10 @@ function Egg({ at, turn, colour }: { at: Vec3; turn: number; colour: Colours }) 
       <group rotation={[0, 0, -0.12]}>
         <Turned profile={shell} sides={14} color={colour.white} />
         {[-1, 1].map((s) => (
-          <Blob key={s} radius={0.056} squash={[0.3, 1, 0.6]} at={[s * 0.1, 0.1, -0.004]} rot={[0, 0, -s * 0.18]} color={colour.ink} />
+          <Blob key={s} radius={0.056} squash={[0.3, 1, 0.6]} at={[s * 0.1, 0.1, -0.004]} rot={[0, 0, -s * 0.18]} color={colour.hair} />
         ))}
         {[0.5, 1.05].map((a) => (
-          <Blob key={a} radius={0.014} squash={[0.8, 1.25, 0.5]} at={[0.087 * Math.sin(a), 0.2, 0.087 * Math.cos(a)]} rot={[0, a, 0]} color={colour.ink} outline={false} />
+          <Blob key={a} radius={0.014} squash={[0.8, 1.25, 0.5]} at={[0.087 * Math.sin(a), 0.2, 0.087 * Math.cos(a)]} rot={[0, a, 0]} color={colour.hair} outline={false} />
         ))}
       </group>
     </group>
@@ -363,9 +418,6 @@ export function Playground({ place, district }: ModelProps) {
     ribbon: district.color,
     dough: blend(landmark.orange, landmark.wood, 0.25),
     frosting: blend(landmark.pink, district.color, 0.35),
-    snout: blend(landmark.pink, landmark.coral, 0.45),
-    nostril: blend(landmark.coral, landmark.indigo, 0.45),
-    ink: blend(landmark.indigo, landmark.slate, 0.15),
   }
   const height = heightWithin(place.height, Playground.heights)
   const { width, depth, sand, kerb, kerbRise } = COURT
@@ -399,8 +451,8 @@ export function Playground({ place, district }: ModelProps) {
       <Doll at={on(DOLL_AT)} colour={colour} />
 
       {/* The players, mid-game, and a gift box with a pink bow (with a smaller one on it), ready for whoever moves. */}
-      <Donut at={on([-0.4, 0, 0.3])} turn={0.3} colour={colour} />
-      <Egg at={on([0.06, 0, 0.36])} turn={-0.2} colour={colour} />
+      <Donut at={on(DONUT_AT)} turn={0.3} colour={colour} />
+      <Egg at={on(EGG_AT)} turn={-0.2} colour={colour} />
       <Gift at={on(GIFT.at)} turn={0.35} size={GIFT.size} bowed={false} colour={colour} />
       <Gift at={[GIFT.at[0], top + giftTop(GIFT.size), GIFT.at[2]]} turn={-0.15} size={GIFT.top} colour={colour} />
     </group>
