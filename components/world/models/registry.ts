@@ -3,6 +3,7 @@ import type { District, ModelKey, Place } from '@/content/types'
 import { Alley } from './Alley'
 import { Castle } from './Castle'
 import { Civic } from './Civic'
+import { Construction } from './Construction'
 import { GenericModel } from './GenericModel'
 import { House } from './House'
 import { Lighthouse } from './Lighthouse'
@@ -37,7 +38,7 @@ export const MODELS: Record<ModelKey, LandmarkComponent> = {
   'signal-mast': GenericModel,
   'big-top': GenericModel,
   civic: Civic,
-  construction: GenericModel,
+  construction: Construction,
   studio: GenericModel,
   playground: Playground,
   billboard: GenericModel,
