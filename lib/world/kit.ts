@@ -1351,10 +1351,10 @@ export const SIGNAL = {
   period: 8,
   rise: 0.22,
   fall: 0.45,
-  width: 0.04,
-  trail: 0.16,
+  width: 0.055,
+  trail: 0.18,
   trailK: 0.35,
-  day: { alpha: 0.7, gain: 1 },
+  day: { alpha: 0.9, gain: 1 },
   night: { alpha: 0.55, gain: 1.6 },
 } as const
 
