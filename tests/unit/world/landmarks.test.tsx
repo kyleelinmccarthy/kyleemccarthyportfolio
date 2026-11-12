@@ -66,6 +66,10 @@ describe('the check of where moving parts reach', () => {
     expect(0.3 * CLOTH.maxAmount).toBeCloseTo(0.12)
     expect(await leaves(flag(9, 0.83))).toEqual([])
     expect(await leaves(flag(9, 0.9))).not.toEqual([])
+    // A tapering pennant ripples just as far, its point included.
+    const pennant = (amount: number) => <Flag size={[0.3, 0.2]} taper={1} at={[0, 1, 0.9]} amount={amount} color={RED} />
+    expect(await leaves(pennant(0.4))).not.toEqual([])
+    expect(await leaves(pennant(0.01))).toEqual([])
   })
 })
 

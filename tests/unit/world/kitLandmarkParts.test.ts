@@ -309,6 +309,47 @@ describe('a flag of cloth', () => {
     expect(shell.max.z - shell.min.z).toBeCloseTo(CLOTH.thickness + 0.01)
   })
 
+  it('tapers toward its fly end by `taper`, a whole taper narrowing it to a point halfway down its hoist', () => {
+    /** The cloth's lowest and highest y at its fly end and at its hoist. */
+    const ends = (mesh: { positions: Float32Array }, width: number) => {
+      const at = (x: number) => {
+        const ys: number[] = []
+        for (let i = 0; i < mesh.positions.length / 3; i++) if (Math.abs(mesh.positions[i * 3] - x) < 1e-6) ys.push(mesh.positions[i * 3 + 1])
+        return [Math.min(...ys), Math.max(...ys)]
+      }
+      return { hoist: at(0), fly: at(width) }
+    }
+    const point = clothMesh(0.3, 0.18, 8, 0, 1)
+    const whole = ends(point, 0.3)
+    expect(whole.hoist[0]).toBeCloseTo(-0.18)
+    expect(whole.hoist[1]).toBeCloseTo(0)
+    // A point, halfway down the hoist.
+    expect(whole.fly[0]).toBeCloseTo(-0.09)
+    expect(whole.fly[1]).toBeCloseTo(-0.09)
+    // Half a taper leaves the fly end half as deep, still centred on the hoist's middle.
+    const half = ends(clothMesh(0.3, 0.18, 8, 0, 0.5), 0.3)
+    expect(half.fly[0]).toBeCloseTo(-0.135)
+    expect(half.fly[1]).toBeCloseTo(-0.045)
+    // The edges run straight from the hoist to the fly end: halfway along, halfway in.
+    const mid = ends(point, 0.15)
+    expect(mid.fly[0]).toBeCloseTo(-0.135)
+    expect(mid.fly[1]).toBeCloseTo(-0.045)
+    for (const mesh of [point, clothMesh(0.3, 0.18, 8, 0, 0.5)]) {
+      expect(unitNormals(mesh.normals)).toBe(true)
+      expect(windsWithNormals(mesh)).toBe(true)
+    }
+    // Its outline is grown all round it, round the point too.
+    const shell = bounds(clothMesh(0.3, 0.18, 8, 0.005, 1).positions)
+    expect(shell.max.x).toBeCloseTo(0.305)
+    expect(shell.max.y).toBeCloseTo(0.005)
+    expect(shell.min.y).toBeCloseTo(-0.185)
+    // No taper, or one that is not a number, is the plain flag; past a whole one counts as whole.
+    expect(clothMesh(0.3, 0.18, 8, 0, 0).positions).toEqual(clothMesh(0.3, 0.18, 8, 0).positions)
+    expect(clothMesh(0.3, 0.18, 8, 0, NaN).positions).toEqual(clothMesh(0.3, 0.18, 8, 0).positions)
+    expect(clothMesh(0.3, 0.18, 8, 0, -2).positions).toEqual(clothMesh(0.3, 0.18, 8, 0).positions)
+    expect(clothMesh(0.3, 0.18, 8, 0, 5).positions).toEqual(point.positions)
+  })
+
   it('has its outline’s columns where the cloth’s are, so as they ripple together the outline never pokes through', () => {
     const xsOf = (m: { positions: Float32Array }) => new Set(Array.from({ length: m.positions.length / 3 }, (_, i) => m.positions[i * 3].toFixed(5)))
     const body = xsOf(clothMesh(0.22, 0.13, CLOTH.columns, 0))

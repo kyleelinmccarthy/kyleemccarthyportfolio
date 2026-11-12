@@ -19,8 +19,8 @@ const SWEEP: Point2[] = [[0.74, 0.1], [0.48, 0.25], [0.27, 0.48], [0.12, 0.78]]
 const VALANCE = { count: 14, depth: 0.065, bulb: 0.026 }
 /** The guy ropes from the eaves to stakes in the ground, between the game pieces. */
 const ROPES = { count: 8, stake: 1.0 }
-/** The pennant on the king pole. */
-const PENNANT = { size: [0.22, 0.1] as [number, number], amount: 0.05, speed: 1.6 }
+/** The pennant on the king pole: a slim tapering one, sized to the tent's pole. */
+const PENNANT = { size: [0.15, 0.065] as [number, number], taper: 1, amount: 0.05, speed: 1.6 }
 /** A die's size, and where its pips go on a face (as shares of half its size), by the number shown. */
 const DIE = 0.16
 const PIPS: Record<number, Point2[]> = {
@@ -39,7 +39,7 @@ const BALL_PROFILE: Point2[] = Array.from({ length: 9 }, (_, k) => {
   return [Math.abs(BALL * Math.cos(t)) < 1e-9 ? 0 : BALL * Math.cos(t), BALL * Math.sin(t)] as Point2
 })
 
-type Colours = Record<'canvas' | 'stripe' | 'trim' | 'sawdust' | 'rope' | 'stake' | 'doorway' | 'die' | 'pip' | 'pawn' | 'card' | 'ball', string>
+type Colours = Record<'canvas' | 'stripe' | 'trim' | 'sawdust' | 'rope' | 'stake' | 'doorway' | 'die' | 'pip' | 'pawn' | 'card' | 'ball' | 'ballStripe', string>
 
 /** A die standing on the ground at `at`, turned `turn` about the upright, showing `top`, `front` and `right` pips. */
 function Die({ at, turn, faces, colour }: { at: Vec3; turn: number; faces: [number, number, number]; colour: Colours }) {
@@ -107,6 +107,8 @@ export function BigTop({ place, district }: ModelProps) {
     pawn: blend(district.color, landmark.indigo, 0.12),
     card: landmark.offWhite,
     ball: landmark.gold,
+    // The ball's second colour: a blue that stands clear of its gold (white beside gold barely read).
+    ballStripe: landmark.blue,
   }
 
   const height = heightWithin(place.height, BigTop.heights)
@@ -181,7 +183,7 @@ export function BigTop({ place, district }: ModelProps) {
       {/* The king pole through the peak, the pennant flying from it, the knob on top. */}
       <Tube top={TENT.poleRadius} bottom={TENT.poleRadius + 0.003} height={TENT.pole} at={[0, poleFoot, 0]} sides={10} bevel={0.004} color={colour.stake} />
       <Blob radius={TENT.knob} at={[0, poleTop + TENT.knob * 0.8, 0]} color={colour.trim} />
-      <Flag size={PENNANT.size} amount={PENNANT.amount} speed={PENNANT.speed} at={[TENT.poleRadius, poleTop - 0.012, 0]} color={district.color} />
+      <Flag size={PENNANT.size} taper={PENNANT.taper} amount={PENNANT.amount} speed={PENNANT.speed} at={[TENT.poleRadius, poleTop - 0.012, 0]} color={district.color} />
 
       {/* The game pieces round the tent: two dice, a pawn, cards, a ball. */}
       <Die at={[0.76, ground, 0.6]} turn={0.5} faces={[1, 3, 2]} colour={colour} />
@@ -190,7 +192,7 @@ export function BigTop({ place, district }: ModelProps) {
       <Card at={[0.52, ground + 0.068, 0.83]} rot={[-0.25, 0.55, 0]} colour={colour} />
       <Card at={[0.12, ground + 0.005, 0.98]} rot={[-Math.PI / 2, 0, 0.4]} colour={colour} />
       <Spin at={[0.95, ground + BALL, -0.2]} speed={0.5}>
-        <Striped profile={BALL_PROFILE} stripes={6} color={colour.ball} stripe={colour.card} />
+        <Striped profile={BALL_PROFILE} stripes={6} color={colour.ball} stripe={colour.ballStripe} />
       </Spin>
     </group>
   )

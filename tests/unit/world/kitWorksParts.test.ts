@@ -114,11 +114,71 @@ describe('rings of light (a signal)', () => {
       steepest = Math.max(steepest, Math.abs(signalFade(k + 0.001) - f) / 0.001)
     }
     expect(most).toBeGreaterThan(0.9)
-    // Never a flash (WCAG 2.3.1): at its quickest a ring brightens or dims by less than its full strength a second.
+    // The envelope itself changes slowly; what a pixel sees is tested below.
     expect(steepest / SIGNAL.period).toBeLessThan(1)
-    // Slow: a new ring leaves the mast no more than once every two seconds.
-    expect(SIGNAL.period / SIGNAL.rings).toBeGreaterThanOrEqual(2)
     for (const k of [NaN, -1, 2]) expect(signalFade(k)).toBe(0)
+  })
+
+  /**
+   * What one pixel `d` of the way out sees at time `t` with `rings` rings: each
+   * ring's strength there (its fade times its band), the strongest of them.
+   */
+  const pixel = (d: number, t: number, rings: number) => {
+    let out = 0
+    for (let i = 0; i < rings; i++) {
+      const age = signalAge(t, SIGNAL.period, i / rings)
+      out = Math.max(out, signalFade(age) * signalBand(d, age))
+    }
+    return out
+  }
+
+  /**
+   * How many distinct pulses a pixel sees in one period: a pulse is a rise of
+   * at least `step` (WCAG's "10% or more") followed by a fall of as much.
+   * Sampled over three periods, counting the pulses that peak in the middle one,
+   * so the wrap is seen as the shader draws it.
+   */
+  const pulses = (d: number, rings: number, step = 0.1) => {
+    const dt = 0.005
+    const period = SIGNAL.period
+    // Looking for a peak: the trough before it and the highest since. Then for the fall after it: the lowest since.
+    let rising = true
+    let low = pixel(d, 0, rings)
+    let high = low
+    let peakAt = 0
+    let count = 0
+    for (let t = dt; t <= period * 3; t += dt) {
+      const v = pixel(d, t, rings)
+      if (rising) {
+        if (v < low) [low, high, peakAt] = [v, v, t]
+        if (v > high) [high, peakAt] = [v, t]
+        if (high - low >= step && high - v >= step) {
+          if (peakAt >= period && peakAt < period * 2) count++
+          rising = false
+          low = v
+        }
+      } else {
+        if (v < low) low = v
+        if (v - low >= step) [rising, high, peakAt] = [true, v, t]
+      }
+    }
+    return count
+  }
+
+  it('never flashes at any pixel (WCAG 2.3.1): a pixel sees at most one pulse every two seconds, for every ring count', () => {
+    // The limit is three flashes a second; a pixel here sees at most one pulse in two seconds, a sixth of it.
+    const MOST_A_SECOND = 0.5
+    expect(MOST_A_SECOND * 6).toBeLessThanOrEqual(3)
+    // A ring's front crossing a pixel is a real pulse: the test does count it.
+    expect(pulses(0.4, 1)).toBe(1)
+    for (let rings = 1; rings <= SIGNAL.most; rings++) {
+      for (const d of [0.1, 0.25, 0.4, 0.55, 0.7, 0.85]) {
+        expect(pulses(d, rings) / SIGNAL.period, `${rings} rings at ${d}`).toBeLessThanOrEqual(MOST_A_SECOND)
+      }
+    }
+    // Which is to say the rings are spaced at least two seconds apart, however many are asked for.
+    expect(SIGNAL.period / SIGNAL.most).toBeGreaterThanOrEqual(2)
+    expect(SIGNAL.period / SIGNAL.rings).toBeGreaterThanOrEqual(2)
   })
 
   it('draws a ring as a soft line at its front with a fainter glow trailing in behind it, with no hard edge', () => {
@@ -139,9 +199,18 @@ describe('rings of light (a signal)', () => {
     expect(day).toEqual({ alpha: SIGNAL.day.alpha, gain: SIGNAL.day.gain })
     expect(night).toEqual({ alpha: SIGNAL.night.alpha, gain: SIGNAL.night.gain })
     expect(night.gain).toBeGreaterThan(day.gain)
-    // Its brightest pixel at night, over black: past the bloom's threshold of 1 only a little.
-    expect(night.alpha * night.gain).toBeLessThan(1.2)
+    // Over black, its brightest pixel at night is alpha times gain of its colour (0.88 for white), under the bloom's threshold of 1.
+    expect(night.alpha * night.gain).toBeLessThan(1)
     expect(day.alpha * day.gain).toBeLessThanOrEqual(1)
+    // Over anything brighter (a lit window), blending mixes the two, so a pixel is never brighter than the brighter of
+    // its backdrop and the ring's own colour at its gain (1.6 for white): it can bloom a little there, never more.
+    for (const behind of [0, 0.5, 1, 2, 3]) {
+      for (const a of [0, 0.3, night.alpha]) {
+        const seen = a * night.gain + (1 - a) * behind
+        expect(seen).toBeLessThanOrEqual(Math.max(behind, night.gain) + 1e-9)
+      }
+    }
+    expect(night.gain).toBeLessThanOrEqual(1.6)
     expect(signalStrength(NaN)).toEqual(day)
   })
 })

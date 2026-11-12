@@ -25,7 +25,7 @@ const RAMP = { run: 0.36, width: 0.14, thickness: 0.025 }
 /** The fence round the compound: its corners, its height, and the gap for the gate at the front. */
 const FENCE = { x0: -0.84, x1: 0.76, z0: -0.56, z1: 0.7, height: 0.15, spacing: 0.27, gate: [-0.02, 0.36] }
 
-type Colours = Record<'gravel' | 'concrete' | 'band' | 'white' | 'walls' | 'door' | 'metal' | 'leaf' | 'ring', string>
+type Colours = Record<'gravel' | 'concrete' | 'band' | 'white' | 'walls' | 'door' | 'metal' | 'leaf' | 'section' | 'ring' | 'ringNight', string>
 
 /** A straight run of the fence from `from` to `to` (x, z): posts along it (not at its ends, with `between`, where another run has them) and two rails. */
 function FenceRun({ from, to, colour, between = false }: { from: [number, number]; to: [number, number]; colour: Colours; between?: boolean }) {
@@ -78,8 +78,11 @@ export function SignalMast({ place, district }: ModelProps) {
     door: blend(district.color, landmark.indigo, 0.45),
     metal: blend(landmark.slate, landmark.indigo, 0.35),
     leaf: landmark.green,
-    // The signal is white with a breath of the district's blue: light, not paint, and it reads against the sky by day.
-    ring: blend(landmark.offWhite, district.color, 0.15),
+    // The mast's middle section: a steel grey, not white, so it holds against the pale civic hall behind it.
+    section: blend(landmark.slate, landmark.indigo, 0.15),
+    // The signal is white with a breath of the district's blue at night; by day more of the blue, so it reads against the pale sky.
+    ring: blend(landmark.offWhite, district.color, 0.35),
+    ringNight: blend(landmark.offWhite, district.color, 0.15),
   }
 
   const height = heightWithin(place.height, SignalMast.heights)
@@ -116,7 +119,7 @@ export function SignalMast({ place, district }: ModelProps) {
             width={w}
             bays={2}
             at={[0, sectionFeet[k] - 0.002, 0]}
-            color={k % 2 === 0 ? colour.band : colour.white}
+            color={k % 2 === 0 ? colour.band : colour.section}
           />
         ))}
         {MAST.widths.slice(0, -1).map((w, k) => (
@@ -160,7 +163,7 @@ export function SignalMast({ place, district }: ModelProps) {
       </group>
 
       {/* The rings of light, going out from the antennas. */}
-      <Signal radius={RINGS.reach} rings={RINGS.count} at={[MAST.x, antennaY, MAST.z]} color={colour.ring} />
+      <Signal radius={RINGS.reach} rings={RINGS.count} at={[MAST.x, antennaY, MAST.z]} color={colour.ring} night={colour.ringNight} />
 
       <Hut colour={colour} />
 

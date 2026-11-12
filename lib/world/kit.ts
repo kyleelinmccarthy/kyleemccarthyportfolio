@@ -1341,13 +1341,21 @@ export function beamMesh(length: number, near: number, far: number, sides: numbe
  * `width` deep at its front (as shares of its full radius), with a fainter
  * glow `trail` deep trailing in behind it (`trailK` as strong). By day it is a
  * soft pale light (`alpha` its opacity at its strongest, `gain` its
- * brightness), at night a little brighter, glowing softly in the bloom but
- * never washing the frame. Slow on purpose: a new ring every few seconds, and
- * no change quick enough to read as a flash (WCAG 2.3.1).
+ * brightness), at night a little brighter. Over the dark its brightest pixel
+ * is `alpha × gain` of its colour (0.88 for white), under the bloom's
+ * threshold; over something brighter, a lit window, blending mixes the two,
+ * so a pixel there is never brighter than the brighter of that and the ring's
+ * colour at its `gain`, and may bloom a little.
+ *
+ * What a pixel sees: a ring's front crossing it, from nothing to its strongest
+ * in about `width × period` (0.44 s), then dimming more slowly; one such pulse
+ * for each ring in each period. So a pixel sees a pulse every `period / rings`
+ * seconds, and `most` is held so that is never under 2 s: at most half a pulse
+ * a second, a sixth of WCAG 2.3.1's three flashes a second.
  */
 export const SIGNAL = {
   rings: 3,
-  most: 8,
+  most: 4,
   period: 8,
   rise: 0.22,
   fall: 0.45,
@@ -1512,20 +1520,29 @@ export const CLOTH = { thickness: 0.01, columns: 12, waves: 1, maxAmount: 0.4, m
  * top corner at the pole) at the origin, running along +X and hanging down,
  * cut into `columns` columns so the vertex shader can ripple it, every face
  * with its own flat normal. `grow` grows it all round, for its outline (drawn
- * on its back faces, as a shaped plate's is). A cloth with no width or height
+ * on its back faces, as a shaped plate's is). `taper` (0 to 1; anything else
+ * counts as the nearer, not a number as 0) narrows it toward the fly end, its
+ * two long edges running straight in toward the middle of the hoist: a whole
+ * taper makes a pennant coming to a point. A cloth with no width or height
  * draws nothing.
  */
-export function clothMesh(width: number, height: number, columns: number, grow: number): MeshData {
+export function clothMesh(width: number, height: number, columns: number, grow: number, taper = 0): MeshData {
   const [W, H] = [width, height].map(nonNegative)
   if (W < 1e-6 || H < 1e-6) return emptyMesh()
   const n = Math.min(32, Math.max(1, Math.round(finiteOr(columns, CLOTH.columns))))
   const g = nonNegative(grow)
   const t = CLOTH.thickness / 2 + g
+  const narrow = Math.min(1, Math.max(0, finiteOr(taper, 0)))
   // The cloth's own columns, and for a grown copy one more at each end: its columns then fall exactly where the
   // cloth's do, so as the two ripple together the copy never pokes through between them.
   const own = Array.from({ length: n + 1 }, (_, i) => (W * i) / n)
   const xs = g > 0 ? [-g, ...own, W + g] : own
-  const [top, bottom] = [g, -H - g]
+  // How far each long edge has come in toward the middle `x` along (none at the hoist, held beyond the cloth's ends).
+  const inset = (x: number) => (H / 2) * narrow * Math.min(1, Math.max(0, x / W))
+  const top = (x: number) => g - inset(x)
+  const bottom = (x: number) => -H - g + inset(x)
+  // The long edges' faces lean with the taper: their normals turn toward the fly end by its slope.
+  const lean = new Vector3((H / 2) * narrow, W, 0).normalize()
   const positions: number[] = []
   const normals: number[] = []
   const index: number[] = []
@@ -1557,13 +1574,15 @@ export function clothMesh(width: number, height: number, columns: number, grow: 
     tri(ids[0], ids[1], ids[2])
     tri(ids[0], ids[2], ids[3])
   }
-  strip([0, 0, 1], (x, s) => [x, s ? bottom : top, t])
-  strip([0, 0, -1], (x, s) => [x, s ? bottom : top, -t])
-  strip([0, 1, 0], (x, s) => [x, top, s ? -t : t])
-  strip([0, -1, 0], (x, s) => [x, bottom, s ? -t : t])
-  quad([-1, 0, 0], [[xs[0], top, t], [xs[0], top, -t], [xs[0], bottom, -t], [xs[0], bottom, t]])
+  strip([0, 0, 1], (x, s) => [x, s ? bottom(x) : top(x), t])
+  strip([0, 0, -1], (x, s) => [x, s ? bottom(x) : top(x), -t])
+  strip([lean.x, lean.y, 0], (x, s) => [x, top(x), s ? -t : t])
+  strip([lean.x, -lean.y, 0], (x, s) => [x, bottom(x), s ? -t : t])
+  const start = xs[0]
+  quad([-1, 0, 0], [[start, top(start), t], [start, top(start), -t], [start, bottom(start), -t], [start, bottom(start), t]])
+  // The fly end: none where it comes to a point.
   const end = xs[xs.length - 1]
-  quad([1, 0, 0], [[end, top, t], [end, top, -t], [end, bottom, -t], [end, bottom, t]])
+  if (top(end) - bottom(end) > 1e-9) quad([1, 0, 0], [[end, top(end), t], [end, top(end), -t], [end, bottom(end), -t], [end, bottom(end), t]])
   return {
     positions: new Float32Array(positions),
     normals: new Float32Array(normals),

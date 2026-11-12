@@ -293,10 +293,12 @@ describe('a ring, a beam, water and a flag survive every prop', () => {
       for (const h of values) {
         for (const n of counts) {
           for (const grow of [0, 0.005, -1, NaN]) {
-            const label = `${w} ${h} ${n} ${grow}`
-            let mesh: MeshData | null = null
-            expect(() => (mesh = clothMesh(w, h, n, grow)), label).not.toThrow()
-            expect(soundMesh(mesh!), label).toBeNull()
+            for (const taper of [0, 0.6, 1, -1, NaN, Infinity, 5]) {
+              const label = `${w} ${h} ${n} ${grow} taper ${taper}`
+              let mesh: MeshData | null = null
+              expect(() => (mesh = clothMesh(w, h, n, grow, taper)), label).not.toThrow()
+              expect(soundMesh(mesh!), label).toBeNull()
+            }
           }
         }
         for (const amount of values) {

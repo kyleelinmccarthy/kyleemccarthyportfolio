@@ -594,12 +594,13 @@ export function Beam({ length, near, far, color, sides = 16, at, rot }: Placed &
  * and fading in as it leaves and out to nothing before it reaches its full
  * size (`SIGNAL`, `signalMaterial`). Each ring faces the camera, so it reads
  * as a ring from every side; a soft pale light by day, glowing softly at
- * night. From the shared clock wrapped to one period (`tickClock`), so it
+ * night, turning from `color` to `night` (the same by default) through dusk.
+ * From the shared clock wrapped to one period (`tickClock`), so it
  * holds still under reduced motion. It is light, not solid: marked as such,
  * it is exempt from the footprint (its triangles still count). No outline,
  * never batched.
  */
-export function Signal({ radius, color, rings = SIGNAL.rings, at }: { radius: number; color: string; rings?: number; at?: Vec3 }) {
+export function Signal({ radius, color, night, rings = SIGNAL.rings, at }: { radius: number; color: string; night?: string; rings?: number; at?: Vec3 }) {
   const geometry = useShared(geometryKey('signal', radius, rings), () => {
     const data = signalMesh(radius, rings)
     const g = fromMeshData(data)
@@ -608,7 +609,7 @@ export function Signal({ radius, color, rings = SIGNAL.rings, at }: { radius: nu
     return g
   })
   useFrame(() => tickClock(SIGNAL.period))
-  return <mesh geometry={geometry} material={signalMaterial(color)} position={at} renderOrder={2} userData={LIGHT} dispose={null} />
+  return <mesh geometry={geometry} material={signalMaterial(color, night)} position={at} renderOrder={2} userData={LIGHT} dispose={null} />
 }
 
 /**
@@ -1067,7 +1068,8 @@ export function Sway({
  * +X and hangs down. One thin slab rippled in its vertex shader (`clothMesh`,
  * `clothMaterial`): still at the hoist, waves running out to the fly end
  * `amount` of its width deep at `speed`, from the shared clock (wrapped to one
- * ripple, `tickClock`), so it holds still under reduced motion. Its outline is a grown copy that ripples with
+ * ripple, `tickClock`), so it holds still under reduced motion. `taper` (0 to
+ * 1) narrows it toward the fly end, 1 to a point: a pennant. Its outline is a grown copy that ripples with
  * it. It stays live (never batched).
  */
 export function Flag({
@@ -1075,14 +1077,16 @@ export function Flag({
   color,
   amount = 0.06,
   speed = 1.8,
+  taper = 0,
   at,
   rot,
   outline = true,
-}: Placed & { size: [number, number]; color: string; amount?: number; speed?: number; outline?: boolean }) {
+}: Placed & { size: [number, number]; color: string; amount?: number; speed?: number; taper?: number; outline?: boolean }) {
   const wave = clothWave(width, amount, speed)
   const line = lineWidth([width, height, CLOTH.thickness])
-  const body = useShared(geometryKey('cloth', width, height, 0), () => fromMeshData(clothMesh(width, height, CLOTH.columns, 0)))
-  const shell = useShared(geometryKey('cloth', width, height, line), () => fromMeshData(clothMesh(width, height, CLOTH.columns, line)))
+  const narrow = Number.isFinite(taper) ? Math.min(1, Math.max(0, taper)) : 0
+  const body = useShared(geometryKey('cloth', width, height, 0, narrow), () => fromMeshData(clothMesh(width, height, CLOTH.columns, 0, narrow)))
+  const shell = useShared(geometryKey('cloth', width, height, line, narrow), () => fromMeshData(clothMesh(width, height, CLOTH.columns, line, narrow)))
   // It says how far its ripple carries the cloth out of its plane (the shader's own limit), for the check of where moving parts can reach.
   const marker = useMemo(() => Object.freeze({ moving: true, motion: 'cloth', reach: wave.amplitude }), [wave.amplitude])
   // Its ripple runs from the shared clock wrapped to one period, so it stays smooth on a page left open for days.

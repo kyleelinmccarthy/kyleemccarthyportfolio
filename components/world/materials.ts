@@ -329,7 +329,7 @@ const SIGNAL_VERTEX = /* glsl */ `
     gl_Position = projectionMatrix * vec4(p, 1.0);
   }`
 const SIGNAL_FRAGMENT = /* glsl */ `
-  uniform vec3 uColor;
+  uniform vec3 uColor, uNight;
   uniform float uGlow;
   varying vec2 vCorner;
   varying float vAge;
@@ -342,15 +342,20 @@ const SIGNAL_FRAGMENT = /* glsl */ `
     float trail = ahead < 0.0 ? ${glsl(SIGNAL.trailK)} * (1.0 - smoothstep(0.0, ${glsl(SIGNAL.trail)}, -ahead)) : 0.0;
     float night = smoothstep(${glsl(GLASS.dayGlow)}, ${glsl(GLASS.nightGlow)}, uGlow);
     float alpha = max(front, trail) * fade * mix(${glsl(SIGNAL.day.alpha)}, ${glsl(SIGNAL.night.alpha)}, night);
-    gl_FragColor = vec4(uColor * mix(${glsl(SIGNAL.day.gain)}, ${glsl(SIGNAL.night.gain)}, night), clamp(alpha, 0.0, 1.0));
+    gl_FragColor = vec4(mix(uColor, uNight, night) * mix(${glsl(SIGNAL.day.gain)}, ${glsl(SIGNAL.night.gain)}, night), clamp(alpha, 0.0, 1.0));
     #include <colorspace_fragment>
   }`
 
 const signalCache = new Map<string, ShaderMaterial>()
 
-/** The material for rings of light of `color` (see above). One per colour, shared like `celMaterial`. */
-export function signalMaterial(color: string): ShaderMaterial {
-  const cached = signalCache.get(color)
+/**
+ * The material for rings of light of `color` by day, turning to `night` (the
+ * same by default) through dusk as window glass does (see above). One per
+ * pair of colours, shared like `celMaterial`.
+ */
+export function signalMaterial(color: string, night: string = color): ShaderMaterial {
+  const key = `${color}|${night}`
+  const cached = signalCache.get(key)
   if (cached) return cached
   const material = new ShaderMaterial({
     uniforms: {
@@ -359,6 +364,7 @@ export function signalMaterial(color: string): ShaderMaterial {
       uPeriod: { value: SIGNAL.period },
       uGlow: lookUniforms.numbers.glow,
       uColor: { value: new Color(color) },
+      uNight: { value: new Color(night) },
     },
     vertexShader: SIGNAL_VERTEX,
     fragmentShader: SIGNAL_FRAGMENT,
@@ -366,7 +372,7 @@ export function signalMaterial(color: string): ShaderMaterial {
     depthWrite: false,
     side: DoubleSide,
   })
-  signalCache.set(color, material)
+  signalCache.set(key, material)
   return material
 }
 
