@@ -1291,10 +1291,19 @@ export function beamMesh(length: number, near: number, far: number, sides: numbe
  * `shallows` of the way to the bank, and `rings` faint rings of glint drift
  * out across it at `speed` (of the way to the bank a second), as strong as
  * `ripple`, broken into arcs across the surface every `breakup` radians a
- * model unit (so the rings never read as a target). Water given a tint takes
- * this share of it in its middle.
+ * model unit (so the rings never read as a target), the arcs drifting at
+ * `drift` radians a second. Water given a tint takes this share of it in its
+ * middle.
  */
-export const WATER = { shallows: 0.3, rings: 2, speed: 0.08, ripple: 0.24, breakup: 55, tint: 0.7 } as const
+export const WATER = { shallows: 0.3, rings: 2, speed: 0.08, ripple: 0.24, breakup: 55, drift: 0.3, tint: 0.7 } as const
+
+/**
+ * How often water's two motions repeat, in seconds: its rings drift one ring
+ * out every `1 / speed`, its arcs one turn every `2π / drift`. Each runs from
+ * the shared clock wrapped to its own period, so the water stays smooth on a
+ * page left open for days and drifts exactly as fast as before.
+ */
+export const WATER_PERIODS = { rings: 1 / WATER.speed, drift: (Math.PI * 2) / WATER.drift } as const
 
 /**
  * A `Water` surface: the outline `shape` (seen from above, as x and z pairs)

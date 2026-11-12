@@ -54,6 +54,7 @@ import {
   shadowDisc,
   softSegments,
   RAIN,
+  WATER_PERIODS,
   blend,
   brickCourses,
   puffCloudMesh,
@@ -532,6 +533,11 @@ export function Water({ shape, rings = 4, tint, at, rot }: Placed & { shape: Poi
     const g = fromMeshData(data)
     g.setAttribute('aEdge', new BufferAttribute(data.edge, 1))
     return g
+  })
+  // Its rings and arcs run from the shared clock wrapped to each one's period, so they stay smooth on a page left open for days.
+  useFrame(() => {
+    tickClock(WATER_PERIODS.rings)
+    tickClock(WATER_PERIODS.drift)
   })
   return <mesh geometry={geometry} material={waterMaterial(tint)} position={at} rotation={rot} dispose={null} />
 }

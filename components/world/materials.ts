@@ -14,7 +14,7 @@ import {
 } from 'three'
 import type { Material, Texture, WebGLProgramParametersWithUniforms } from 'three'
 import { terrain } from '@/content/sky'
-import { BEAM, CLOTH, GLASS, PAINT, SHADOW, WATER, wrapTime, type ClothWave } from '@/lib/world/kit'
+import { BEAM, CLOTH, GLASS, PAINT, SHADOW, WATER, WATER_PERIODS, wrapTime, type ClothWave } from '@/lib/world/kit'
 import { lookUniforms } from './lookUniforms'
 
 /**
@@ -304,7 +304,7 @@ export function beamMaterial(color: string): MeshBasicMaterial {
 /*
  * A flag's cloth, rippled in the vertex shader as `clothOffset` in
  * lib/world/kit.ts: still at the hoist, standing out of its plane more toward
- * the fly end, waves running outward from the shared clock (so it holds still
+ * the fly end, waves running outward from the shared clock wrapped to one ripple (`clock`; so it holds still
  * under reduced motion). It is lit from its own flat normal, so the cel ramp's
  * hard step never bands across a fold; the folds are painted instead, a soft
  * darkening that follows the ripple's slope (`clothFold`), interpolated
@@ -405,22 +405,24 @@ export function clothOutlineMaterial(wave: ClothWave): MeshBasicMaterial {
  * Still water: the look's own sea colours, so a pond is the sea's blue by
  * day, warmer at sunset and deep at night. Deeper in the middle and turning
  * to the shallows toward the bank (`aEdge`: 0 in the middle, 1 at the bank),
- * with faint rings of light drifting out across it from the shared clock, so
- * they stand still under reduced motion. A `tint` (a palette colour, lit by
+ * with faint rings of light drifting out across it from the shared clock
+ * (wrapped to each motion's own period, `WATER_PERIODS`), so they stand still
+ * under reduced motion and stay smooth on a page left open for days. A `tint` (a palette colour, lit by
  * the look's light) is mixed in, most in the middle, for water that is not
  * the open sea: a garden pond's green. Unlit, and never past white.
  */
 const WATER_VERTEX_PARS = 'attribute float aEdge;\nvarying float vEdge;\nvarying vec2 vWaterP;\n#include <common>'
 const WATER_VERTEX = '#include <begin_vertex>\nvEdge = aEdge;\nvWaterP = position.xz;'
-const WATER_FRAGMENT_PARS = 'uniform vec3 uSea, uShallow, uGlint, uTint, uLitColour;\nuniform float uTime, uTintK;\nvarying float vEdge;\nvarying vec2 vWaterP;\n'
+// Each motion runs from its own clock, the shared one wrapped to that motion's period (`WATER_PERIODS`, `clock`).
+const WATER_FRAGMENT_PARS = 'uniform vec3 uSea, uShallow, uGlint, uTint, uLitColour;\nuniform float uRingTime, uDriftTime, uTintK;\nvarying float vEdge;\nvarying vec2 vWaterP;\n'
 const WATER_FRAGMENT = `#include <color_fragment>
 float waterE = clamp(vEdge, 0.0, 1.0);
 vec3 water = mix(uSea, uShallow, smoothstep(${glsl(WATER.shallows)}, 1.0, waterE));
 water = mix(water, uTint * uLitColour, clamp(uTintK, 0.0, 1.0) * (1.0 - 0.2 * waterE));
-float waterR = fract(waterE * ${glsl(WATER.rings)} - uTime * ${glsl(WATER.speed)});
+float waterR = fract(waterE * ${glsl(WATER.rings)} - uRingTime * ${glsl(WATER.speed)});
 float waterRing = smoothstep(0.0, 0.06, waterR) * (1.0 - smoothstep(0.06, 0.2, waterR)) * (1.0 - waterE * 0.6);
 // Broken into arcs across the surface, so the rings never read as a target.
-waterRing *= smoothstep(0.35, 0.85, 0.5 + 0.5 * sin(dot(vWaterP, vec2(${glsl(WATER.breakup)}, ${glsl(WATER.breakup * 0.7)})) + uTime * 0.3));
+waterRing *= smoothstep(0.35, 0.85, 0.5 + 0.5 * sin(dot(vWaterP, vec2(${glsl(WATER.breakup)}, ${glsl(WATER.breakup * 0.7)})) + uDriftTime * ${glsl(WATER.drift)}));
 diffuseColor.rgb = min(mix(water, uGlint, waterRing * ${glsl(WATER.ripple)}), vec3(1.0));`
 
 /** The material for still water (see above), tinted by `tint` if given. One per tint, shared like `celMaterial`. */
@@ -436,7 +438,8 @@ export function waterMaterial(tint?: string): MeshBasicMaterial {
     shader.uniforms.uShallow = lookUniforms.colors.shallow
     shader.uniforms.uGlint = lookUniforms.colors.glint
     shader.uniforms.uLitColour = lookUniforms.colors.lit
-    shader.uniforms.uTime = lookUniforms.time
+    shader.uniforms.uRingTime = clock(WATER_PERIODS.rings)
+    shader.uniforms.uDriftTime = clock(WATER_PERIODS.drift)
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', WATER_VERTEX_PARS)
       .replace('#include <begin_vertex>', WATER_VERTEX)

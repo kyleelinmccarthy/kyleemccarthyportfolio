@@ -210,7 +210,12 @@ export function sweptOut(root: Object3D, radius: number): string[] {
   return out
 }
 
-/** How many draw calls a landmark makes once batched: every mesh that is shown and has something in it. */
+/**
+ * How many draw calls a landmark makes once batched: every mesh that is shown
+ * and has something in it. The contact shadow `Places` draws under every
+ * landmark (one call each, nineteen in all) is not the model's and is left out
+ * of this and of the budget (R40), as the README says.
+ */
 export function drawCalls(root: Object3D): number {
   let draws = 0
   root.traverse((o) => {
@@ -308,11 +313,10 @@ export function expectSound(s: Awaited<ReturnType<typeof survey>>, height: numbe
 }
 
 /**
- * Every check for the landmark `key`: at each place that uses it (the cheap
- * checks: footprint, height, budgets, soundness, its place's weather), and at
- * the two ends of the range of heights it states it is built for, where every
- * dependent part has moved furthest, with the slow check that no part is
- * buried as well.
+ * Every check for the landmark `key` (footprint, height, budgets, soundness,
+ * and that no part is buried): at each place that uses it, with its place's
+ * weather, and at the two ends of the range of heights it states it is built
+ * for, where every dependent part has moved furthest.
  */
 export function describeLandmark(key: ModelKey) {
   const uses = places.filter((p) => p.model === key)
@@ -335,8 +339,9 @@ export function describeLandmark(key: ModelKey) {
       }
     })
 
-    it.each(uses.map((p) => [p.id, p] as const))('at %s: fits its footprint, stands as tall as its place, is in budget and sound', async (_, place) => {
-      const s = await survey(place, false)
+    // At its place's own height too, with the buried-part check: the pose visitors see, and a model's clamps can kink inside its range.
+    it.each(uses.map((p) => [p.id, p] as const))('at %s: fits its footprint, stands as tall as its place, none is buried, is in budget and sound', async (_, place) => {
+      const s = await survey(place)
       expect(s.weather, 'the weather its place asks for').toBe(place.weather)
       expectSound(s, place.height)
     })

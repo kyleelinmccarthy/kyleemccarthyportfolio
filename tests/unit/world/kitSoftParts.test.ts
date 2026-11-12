@@ -3,6 +3,8 @@ import { Euler, Vector3 } from 'three'
 import {
   MIN_ROUND,
   RAIN,
+  WATER,
+  WATER_PERIODS,
   brickCourses,
   pointing,
   puffCloudMesh,
@@ -68,6 +70,19 @@ describe('a shader’s clock', () => {
     expect(step).toBeCloseTo(1 / 60, 9)
     expect(Math.fround(week + 1 / 60) - Math.fround(week)).not.toBeCloseTo(1 / 60, 3)
     for (const [t, p] of [[1, 0], [1, -1], [1, NaN], [NaN, 1], [Infinity, 1], [1, Infinity]]) expect(wrapTime(t, p), `${t} ${p}`).toBe(0)
+  })
+
+  it('wraps water’s two motions each to its own period, so it drifts exactly as it would on the raw clock', () => {
+    // Its rings: one ring out per period. Its arcs: one turn per period.
+    expect(WATER_PERIODS.rings * WATER.speed).toBeCloseTo(1, 12)
+    expect(WATER_PERIODS.drift * WATER.drift).toBeCloseTo(Math.PI * 2, 12)
+    const fract = (x: number) => x - Math.floor(x)
+    for (const t of [0.3, 47.25, 3 * 24 * 3600 + 0.01, 7 * 24 * 3600 + 12.34]) {
+      // What the shader paints from the wrapped clocks, against the same sums on the raw clock (in double precision).
+      const ring = fract(wrapTime(t, WATER_PERIODS.rings) * WATER.speed)
+      expect(Math.min(Math.abs(ring - fract(t * WATER.speed)), 1 - Math.abs(ring - fract(t * WATER.speed))), String(t)).toBeLessThan(1e-6)
+      expect(Math.sin(wrapTime(t, WATER_PERIODS.drift) * WATER.drift), String(t)).toBeCloseTo(Math.sin(t * WATER.drift), 6)
+    }
   })
 })
 
