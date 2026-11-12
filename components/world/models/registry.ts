@@ -13,6 +13,7 @@ import { House } from './House'
 import { Lighthouse } from './Lighthouse'
 import { PiggyBank } from './PiggyBank'
 import { Playground } from './Playground'
+import { Postbox } from './Postbox'
 import { SignalMast } from './SignalMast'
 import { Studio } from './Studio'
 import { TattooShop } from './TattooShop'
@@ -59,7 +60,7 @@ export const MODELS: Record<ModelKey, LandmarkComponent> = {
   house: House,
   flags: GenericModel,
   mountain: GenericModel,
-  postbox: GenericModel,
+  postbox: Postbox,
 }
 
 /** The component for a model key, or the generic building for a key with none. */
