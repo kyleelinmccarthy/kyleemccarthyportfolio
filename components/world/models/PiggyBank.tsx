@@ -1,7 +1,7 @@
 'use client'
 
 import { landmark } from '@/content/sky'
-import { Blob, Block, Drop, Extruded, Ring, Rounded, Tube, Turned, blend, ellipseOutline, heightWithin, starOutline, type Point2, type Vec3 } from './kit'
+import { Blob, Block, Drop, Extruded, Ring, Rounded, Tube, Turned, blend, ellipseOutline, flowerOutline, heightWithin, type Point2, type Vec3 } from './kit'
 import type { ModelProps } from './registry'
 
 /** The pig's body: an ellipsoid of glazed ceramic, [width, height, length], its length along +Z (its face to the front). */
@@ -20,13 +20,14 @@ const TURN = 0.55
 const SLOT = { rim: [0.3, 0.05, 0.11] as Vec3, slot: [0.22, 0.014, 0.03] as Vec3, sink: 0.018 }
 /** The curly tail: a small hoop of glaze at the back. */
 const TAIL = { radius: 0.04, thickness: 0.016, up: 0.08 }
-/** A painted flower on each flank, in the district's colour with a gold heart. */
-const FLOWER = { outer: 0.07, inner: 0.034, depth: 0.012, up: 0.05, z: 0.2 }
+/** A painted flower on each flank: six rounded petals in the district's colour round a gold heart. */
+const FLOWER = { petals: 6, outer: 0.07, inner: 0.03, heart: 0.019, depth: 0.012, up: 0.05, z: 0.2 }
 /**
- * A coin, and its drop: it hangs `hover` over the slot's rim and falls `fall`,
- * the whole way into the pig, where its body hides it.
+ * A coin, and its drop: it rests just `hover` over the slot's rim (close
+ * enough to read as about to drop in, not floating) and falls `fall`, the
+ * whole way into the pig, where its body hides it.
  */
-const COIN = { radius: 0.08, thick: 0.022, hover: 0.14, fall: 0.36 }
+const COIN = { radius: 0.08, thick: 0.022, hover: 0.05, fall: 0.27 }
 /** The pedestal the pig stands on: a turned wooden plinth, a moulded foot and top round a narrower waist, its height what the place's height leaves. */
 const PEDESTAL = { foot: 0.66, waist: 0.48, top: 0.68, felt: 0.6 }
 /** The coins on the pedestal beside the pig: two stacks and one lying loose, each coin a little off true. */
@@ -204,8 +205,8 @@ export function PiggyBank({ place, district }: ModelProps) {
         const normal = n.map((v) => v / len) as Vec3
         return (
           <group key={s} position={[x + normal[0] * 0.004, cy + FLOWER.up + normal[1] * 0.004, FLOWER.z + normal[2] * 0.004]} rotation={facing(normal)}>
-            <Extruded shape={starOutline(5, FLOWER.outer, FLOWER.inner)} depth={FLOWER.depth} color={colour.flower} bevel={0.004} outline={false} />
-            <Blob radius={0.016} at={[0, 0, FLOWER.depth / 2 + 0.004]} color={colour.gold} outline={false} />
+            <Extruded shape={flowerOutline(FLOWER.petals, FLOWER.outer, FLOWER.inner)} depth={FLOWER.depth} color={colour.flower} bevel={0.004} outline={false} />
+            <Blob radius={FLOWER.heart} at={[0, 0, FLOWER.depth / 2 + 0.004]} color={colour.gold} outline={false} />
           </group>
         )
       })}

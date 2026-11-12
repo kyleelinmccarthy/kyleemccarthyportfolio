@@ -11,6 +11,7 @@ import {
   clothOffset,
   clothWave,
   ellipseOutline,
+  flowerOutline,
   flameOutline,
   flameProfile,
   turnedMesh,
@@ -332,7 +333,7 @@ describe('a ring, a beam, water and a flag survive every prop', () => {
     for (const a of values) {
       for (const b of values) {
         for (const steps of counts) {
-          for (const shape of [archOutline(a, b, steps), ellipseOutline(a, b, steps), ellipseOutline(a, b, steps, a)]) {
+          for (const shape of [archOutline(a, b, steps), ellipseOutline(a, b, steps), ellipseOutline(a, b, steps, a), flowerOutline(steps, a, b)]) {
             expect(finite(shape.flat()), `${a} ${b} ${steps}`).toBe(true)
             expect(soundGeometry(extrudedGeometry(shape, 0.03, 0.01, 0)), `${a} ${b} ${steps}`).toBeNull()
           }

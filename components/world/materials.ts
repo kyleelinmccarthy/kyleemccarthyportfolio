@@ -14,7 +14,7 @@ import {
 } from 'three'
 import type { Material, Texture, WebGLProgramParametersWithUniforms } from 'three'
 import { terrain } from '@/content/sky'
-import { BEAM, CLOTH, GLASS, PAINT, SHADOW, SIGNAL, WATER, WATER_PERIODS, wrapTime, type ClothWave } from '@/lib/world/kit'
+import { BEAM, CLOTH, FLAME, GLASS, PAINT, SHADOW, SIGNAL, WATER, WATER_PERIODS, wrapTime, type ClothWave } from '@/lib/world/kit'
 import { lookUniforms } from './lookUniforms'
 
 /**
@@ -226,10 +226,25 @@ const flameCache = new Map<string, MeshBasicMaterial>()
 export const flameUniforms = { breath: { value: 1 } }
 
 /**
+ * The flame's breath as the shader takes it: `uBreath` clamped to the limits
+ * of `flameBreath`'s glow, 1 ± `FLAME.glow`, so no value written to the
+ * uniform (a bad clock, a stray write) can push a flame past them. The
+ * uniform is only ever set from `flameBreath`, which is finite for any clock
+ * (tested), so no NaN reaches the clamp.
+ */
+export const FLAME_BREATH_GLSL = `clamp(uBreath, ${glsl(1 - FLAME.glow)}, ${glsl(1 + FLAME.glow)})`
+
+/**
  * A flame of `color`: unlit colour that brightens with the look's `glow` as a
  * lamp that is always lit does (`glowMaterial`), times its gentle breath
- * (`flameUniforms.breath`, held between 0 and 2 in the shader). One material
- * per colour.
+ * (`flameUniforms.breath`, held in the shader to 1 ± `FLAME.glow`,
+ * `FLAME_BREATH_GLSL`). One material per colour.
+ *
+ * The breath scales the flame's colour by at most 8% either way. At night the
+ * flame is already above the bloom's threshold, and the bloom grows with how
+ * far past the threshold a pixel is, not with the pixel itself, so the flame's
+ * bloom swells and settles by proportionally more than 8% (still slowly, once
+ * every three seconds, and never past what its brightest breath allows).
  */
 export function flameMaterial(color: string): MeshBasicMaterial {
   const cached = flameCache.get(color)
@@ -240,7 +255,7 @@ export function flameMaterial(color: string): MeshBasicMaterial {
     shader.uniforms.uBreath = flameUniforms.breath
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', 'uniform float uGlow, uBreath;\n#include <common>')
-      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= uGlow * clamp(uBreath, 0.0, 2.0);')
+      .replace('#include <color_fragment>', `#include <color_fragment>\ndiffuseColor.rgb *= uGlow * ${FLAME_BREATH_GLSL};`)
   }
   material.customProgramCacheKey = () => 'flame'
   flameCache.set(color, material)

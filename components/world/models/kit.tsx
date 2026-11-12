@@ -64,6 +64,7 @@ import {
   rainTravel,
   SIGNAL,
   signalMesh,
+  signalRings,
   STREET_LAMP,
   STRIPES,
   streetLampParts,
@@ -135,6 +136,7 @@ export {
   blend,
   ellipseOutline,
   flameOutline,
+  flowerOutline,
   heightWithin,
   peakTop,
   pointing,
@@ -610,7 +612,8 @@ export function Beam({ length, near, far, color, sides = 16, at, rot }: Placed &
  * never batched.
  */
 export function Signal({ radius, color, night, rings = SIGNAL.rings, at }: { radius: number; color: string; night?: string; rings?: number; at?: Vec3 }) {
-  const geometry = useShared(geometryKey('signal', radius, rings), () => {
+  // Keyed by the rings it draws, not those asked for, so counts past the cap share one geometry.
+  const geometry = useShared(geometryKey('signal', radius, signalRings(rings)), () => {
     const data = signalMesh(radius, rings)
     const g = fromMeshData(data)
     g.setAttribute('aCorner', new BufferAttribute(data.corner, 2))

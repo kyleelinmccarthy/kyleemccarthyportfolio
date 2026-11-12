@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { DROP, FLAME, GLASS, dropPose, flameBreath, flameOutline, flameProfile, turnedMesh, type Point2 } from '@/lib/world/kit'
+import { DROP, FLAME, GLASS, dropPose, flameBreath, flameOutline, flowerOutline, flameProfile, turnedMesh, type Point2 } from '@/lib/world/kit'
+import { FLAME_BREATH_GLSL, flameMaterial } from '@/components/world/materials'
 
 /** The kit parts added for After Hours: a flame that breathes, and a coin's drop into a slot. */
 
@@ -110,11 +111,26 @@ describe('a flame', () => {
     for (let t = 0; t < span; t += 0.05) expect(Math.abs(flameBreath(t + 1).glow - flameBreath(t).glow)).toBeLessThan(0.2)
   })
 
-  it('is bounded through the bloom at night: no brighter than a lit window by more than its breath', () => {
-    // At night a flame glows as a lamp does (its colour times the look's glow), times its breath at most.
-    const brightest = GLASS.nightGlow * (1 + FLAME.glow)
-    expect(brightest).toBeLessThanOrEqual(GLASS.nightGlow * 1.08 + 1e-9)
-    expect(brightest).toBeLessThanOrEqual(2.2)
+  it('is bounded through the bloom at night: the shader holds its breath to 1 ± FLAME.glow', () => {
+    // The flame's shader clamps the breath uniform to the limits flameBreath keeps to, so a flame
+    // is never brighter than a lit lamp of its colour by more than its breath, whatever the uniform holds.
+    const material = flameMaterial('#ffffff')
+    const shader = {
+      uniforms: {} as Record<string, unknown>,
+      vertexShader: '',
+      fragmentShader: '#include <common>\n#include <color_fragment>',
+    }
+    material.onBeforeCompile(shader as never, undefined as never)
+    const limits = `clamp(uBreath, ${(1 - FLAME.glow).toFixed(4)}, ${(1 + FLAME.glow).toFixed(4)})`
+    expect(FLAME_BREATH_GLSL).toBe(limits)
+    expect(shader.fragmentShader).toContain(`diffuseColor.rgb *= uGlow * ${limits};`)
+    expect(shader.fragmentShader).not.toMatch(/uBreath[^,]*,\s*0\.0,\s*2\.0/)
+    for (let t = 0; t < FLAME.period; t += 0.01) {
+      const g = flameBreath(t).glow
+      expect(g).toBeGreaterThanOrEqual(1 - FLAME.glow - 1e-9)
+      expect(g).toBeLessThanOrEqual(1 + FLAME.glow + 1e-9)
+    }
+    expect(GLASS.nightGlow * (1 + FLAME.glow)).toBeLessThanOrEqual(2.2)
   })
 
   it('runs from the clock wrapped to its period, holds still when the clock does, and is finite for any clock', () => {
@@ -168,5 +184,50 @@ describe('a coin’s drop', () => {
       expect(p.scale).toBeGreaterThanOrEqual(0)
       expect(p.scale).toBeLessThanOrEqual(1)
     }
+  })
+})
+
+describe('a flower’s outline', () => {
+  /** How many times the outline's distance from its middle rises to a crest and falls again: its petals. */
+  const crests = (shape: Point2[]) => {
+    const r = shape.map(([x, y]) => Math.hypot(x, y))
+    return r.filter((v, k) => v > r[(k + r.length - 1) % r.length] && v >= r[(k + 1) % r.length]).length
+  }
+
+  it('is `petals` rounded petals round its middle, reaching `outer`, parted at `inner`, the first straight up, anticlockwise', () => {
+    for (const petals of [6, 7, 8]) {
+      const shape = flowerOutline(petals, 0.07, 0.03)
+      expect(crests(shape)).toBe(petals)
+      const r = shape.map(([x, y]) => Math.hypot(x, y))
+      expect(Math.max(...r)).toBeCloseTo(0.07, 6)
+      expect(Math.min(...r)).toBeGreaterThanOrEqual(0.03 - 1e-9)
+      expect(Math.min(...r)).toBeLessThan(0.034)
+      // The first petal's tip straight up.
+      expect(shape[0][0]).toBeCloseTo(0, 9)
+      expect(shape[0][1]).toBeCloseTo(0.07, 9)
+      let area = 0
+      shape.forEach(([x, y], k) => {
+        const [nx, ny] = shape[(k + 1) % shape.length]
+        area += x * ny - nx * y
+      })
+      expect(area / 2).toBeGreaterThan(0)
+    }
+  })
+
+  it('is round at each petal’s tip, not a point: the tip’s neighbours stand nearly as far out', () => {
+    const shape = flowerOutline(6, 0.07, 0.03)
+    const r = shape.map(([x, y]) => Math.hypot(x, y))
+    expect(r[1]).toBeGreaterThan(0.07 * 0.95)
+    expect(r[r.length - 1]).toBeGreaterThan(0.07 * 0.95)
+  })
+
+  it('is nothing for sizes that are not usable, and keeps a whole number of petals from 3 to 12', () => {
+    for (const [outer, inner] of [[0, 0], [NaN, 0.02], [Infinity, 0.02], [-1, 0.02]] as Point2[]) expect(flowerOutline(6, outer, inner)).toEqual([])
+    expect(crests(flowerOutline(2, 0.07, 0.03))).toBe(3)
+    expect(crests(flowerOutline(40, 0.07, 0.03))).toBe(12)
+    expect(crests(flowerOutline(6.6, 0.07, 0.03))).toBe(7)
+    expect(crests(flowerOutline(NaN, 0.07, 0.03))).toBe(6)
+    // An inner radius past the outer, or not a number, is held inside it.
+    for (const inner of [0.2, NaN, -1]) expect(flowerOutline(6, 0.07, inner).every(([x, y]) => Number.isFinite(x) && Math.hypot(x, y) <= 0.07 + 1e-9)).toBe(true)
   })
 })

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { Vector3 } from 'three'
-import { SIGNAL, signalAge, signalBand, signalFade, signalMesh, signalStrength, stripeCount, stripedMeshes, turnedMesh, type Point2 } from '@/lib/world/kit'
+import { SIGNAL, signalAge, signalBand, signalFade, signalMesh, signalRings, signalStrength, stripeCount, stripedMeshes, turnedMesh, type Point2 } from '@/lib/world/kit'
 
 /** The kit parts added for The Works: rings of light sent out from a mast, and a turned shape in stripes. */
 
@@ -88,6 +88,11 @@ describe('rings of light (a signal)', () => {
     expect(signalMesh(1, 1e9).positions.length / 12).toBe(SIGNAL.most)
     expect(signalMesh(1, NaN).positions.length / 12).toBe(SIGNAL.rings)
     expect(signalMesh(1, 2.6).positions.length / 12).toBe(3)
+    // The count it draws is the one its geometry is keyed by, so counts past the cap share one geometry.
+    expect(signalRings(5)).toBe(SIGNAL.most)
+    expect(signalRings(1e9)).toBe(signalRings(SIGNAL.most + 1))
+    expect(signalRings(NaN)).toBe(SIGNAL.rings)
+    for (const rings of [0, 2.6, 5, 1e9, NaN]) expect(signalMesh(1, rings).positions.length / 12).toBe(signalRings(rings))
   })
 
   it('sends each ring out from the mast to its full size once a period, steadily, wrapping without a jump', () => {

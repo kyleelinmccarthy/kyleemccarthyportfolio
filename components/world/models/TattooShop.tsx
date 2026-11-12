@@ -3,16 +3,16 @@
 import { landmark } from '@/content/sky'
 import { Blob, Block, Door, Extruded, Flame, Lit, StreetLamp, Tube, Turned, Window, blend, flameOutline, heightWithin, type Point2, type Vec3 } from './kit'
 import type { ModelProps } from './registry'
+import { CORNICE, ShopShell, groundTopOf, type Parapet, type Storey } from './shopfront'
 
 /** The pavement the shop stands on. */
 const PAVING = { width: 1.7, depth: 1.4, z: 0.06, height: 0.04 }
 /** The shop: its width, depth and where its middle stands; the plinth course round its foot. */
 const BUILDING = { width: 1.2, depth: 0.8, z: -0.2, plinth: 0.07 }
 /** The ground floor's share of the walls, never less than `least` (the shopfront needs it); the band between the storeys. */
-const STOREY = { share: 0.5, least: 0.62, band: 0.035 }
-/** The cornice capping the walls, and the parapet round the roof with its amber coping. */
-const CORNICE = { height: 0.05, reach: 0.03 }
-const PARAPET = { height: 0.07, thick: 0.05, coping: 0.018 }
+const STOREY: Storey = { share: 0.5, least: 0.62, band: 0.035 }
+/** The parapet round the roof with its amber coping, on the shared cornice. */
+const PARAPET: Parapet = { height: 0.07, thick: 0.05, bevel: 0.012, coping: 0.018 }
 /** On the flat roof: a vent box and a flue, [x, z] from the shop's middle. */
 const ROOF = { vent: [0.22, 0.08, 0.14] as Vec3, ventAt: [-0.28, -0.1] as [number, number], flue: 0.028, flueHeight: 0.1, flueAt: [0.34, -0.18] as [number, number] }
 /** The fascia over the shopfront: a deep band `height` tall standing `out` from the wall, carrying the sign. */
@@ -132,8 +132,7 @@ export function TattooShop({ place, district }: ModelProps) {
   const height = heightWithin(place.height, TattooShop.heights)
   const floor = PAVING.height
   const wallTop = height - CORNICE.height - PARAPET.height
-  const walls = wallTop - floor
-  const groundTop = floor + Math.max(STOREY.least, walls * STOREY.share)
+  const groundTop = groundTopOf(floor, wallTop, STOREY)
   const upper = wallTop - groundTop
   const { width, depth, z } = BUILDING
   const front = z + depth / 2
@@ -147,38 +146,18 @@ export function TattooShop({ place, district }: ModelProps) {
 
   return (
     <group>
-      {/* The pavement, and the shop's plinth course and walls on it. */}
-      <Block size={[PAVING.width, floor, PAVING.depth]} at={[0, floor / 2, PAVING.z]} color={colour.paving} bevel={0.016} />
-      <Block size={[width + 0.04, BUILDING.plinth, depth + 0.04]} at={[0, floor + BUILDING.plinth / 2 - 0.004, z]} color={colour.deep} bevel={0.014} />
-      <Block size={[width, walls + 0.004, depth]} at={[0, floor + walls / 2 - 0.002, z]} color={colour.wall} bevel={0.024} />
-
-      {/* The fascia over the shopfront, the band between the storeys, the cornice and the parapet with its coping. */}
+      {/* The pavement, the shop's plinth course and walls, the band between the storeys, the cornice and the parapet with its amber coping. */}
+      <ShopShell
+        paving={PAVING}
+        building={BUILDING}
+        storey={STOREY}
+        parapet={PARAPET}
+        wallTop={wallTop}
+        groundTop={groundTop}
+        colour={{ paving: colour.paving, plinth: colour.deep, wall: colour.wall, band: colour.trim, cornice: colour.deep, parapet: colour.wall, coping: colour.trim }}
+      />
+      {/* The fascia over the shopfront. */}
       <Block size={[width + 0.02, FASCIA.height, FASCIA.out + 0.02]} at={[0, fasciaFoot + FASCIA.height / 2, front + FASCIA.out / 2 - 0.01]} color={colour.deep} bevel={0.012} />
-      <Block size={[width + 0.03, STOREY.band, depth + 0.03]} at={[0, groundTop, z]} color={colour.trim} bevel={0.01} />
-      <Block size={[width + 2 * CORNICE.reach, CORNICE.height, depth + 2 * CORNICE.reach]} at={[0, wallTop + CORNICE.height / 2 - 0.004, z]} color={colour.deep} bevel={0.014} />
-      {[-1, 1].map((s) => (
-        <group key={s}>
-          <Block
-            size={[width + 2 * CORNICE.reach - 0.02, PARAPET.height, PARAPET.thick]}
-            at={[0, wallTop + CORNICE.height + PARAPET.height / 2 - 0.006, z + s * (depth / 2 + CORNICE.reach - 0.01 - PARAPET.thick / 2)]}
-            color={colour.wall}
-            bevel={0.012}
-          />
-          <Block
-            size={[PARAPET.thick, PARAPET.height, depth + 2 * CORNICE.reach - 0.02 - 2 * PARAPET.thick]}
-            at={[s * (width / 2 + CORNICE.reach - 0.01 - PARAPET.thick / 2), wallTop + CORNICE.height + PARAPET.height / 2 - 0.006, z]}
-            color={colour.wall}
-            bevel={0.012}
-          />
-          {/* The amber coping along the front and back runs. */}
-          <Block
-            size={[width + 2 * CORNICE.reach, PARAPET.coping, PARAPET.thick + 0.016]}
-            at={[0, wallTop + CORNICE.height + PARAPET.height - 0.006 + PARAPET.coping / 2 - 0.004, z + s * (depth / 2 + CORNICE.reach - 0.01 - PARAPET.thick / 2)]}
-            color={colour.trim}
-            bevel={0.006}
-          />
-        </group>
-      ))}
 
       {/* On the roof: a vent box and a flue with its cap. */}
       <Block size={ROOF.vent} at={[ROOF.ventAt[0], wallTop + ROOF.vent[1] / 2 - 0.004, z + ROOF.ventAt[1]]} color={colour.metal} bevel={0.012} />

@@ -1228,6 +1228,30 @@ export function ellipseOutline(rx: number, ry: number, steps = 24, notch = 0): P
   return [[0, 0], ...rim]
 }
 
+/** How many points a flower's outline takes for each petal. */
+const PETAL_STEPS = 10
+
+/**
+ * A flower of `petals` rounded petals (a whole number from 3 to 12) round its
+ * middle, anticlockwise from its first petal's tip straight up: each petal
+ * reaches `outer` from the middle and is parted from the next at `inner`
+ * (held between a tenth of `outer` and `outer`). The petals swell full and
+ * round to their tips (`|cos|` to a power under 1), so it reads as a painted
+ * flower, not a star. Nothing for an `outer` that is not a usable size.
+ */
+export function flowerOutline(petals: number, outer: number, inner: number): Point2[] {
+  const r1 = finiteOr(outer, 0)
+  if (!(r1 > 0) || !Number.isFinite(r1)) return []
+  const n = Math.min(12, Math.max(3, Math.round(finiteOr(petals, 6))))
+  const r0 = Math.min(r1, Math.max(r1 * 0.1, finiteOr(inner, 0)))
+  const count = n * PETAL_STEPS
+  return Array.from({ length: count }, (_, k) => {
+    const t = (k / count) * Math.PI * 2
+    const r = r0 + (r1 - r0) * Math.abs(Math.cos((n * t) / 2)) ** 0.6
+    return [-r * Math.sin(t), r * Math.cos(t)] as Point2
+  })
+}
+
 /* ───────────── rings, beams, water and flags ───────────── */
 
 /**
@@ -1355,6 +1379,8 @@ export function beamMesh(length: number, near: number, far: number, sides: numbe
  */
 export const SIGNAL = {
   rings: 3,
+  // Four rings in an 8 s period is a pulse every 2 s, exactly the flash-rate test's limit: any change to `period` or
+  // `most` needs that test (a pixel never sees a pulse more often than once every two seconds) read again.
   most: 4,
   period: 8,
   rise: 0.22,
@@ -1408,6 +1434,11 @@ export function signalStrength(glow: number): { alpha: number; gain: number } {
   }
 }
 
+/** How many rings a `Signal` asked for `rings` draws: a whole number from one to `SIGNAL.most`, `SIGNAL.rings` if not a number. */
+export function signalRings(rings: number): number {
+  return Math.min(SIGNAL.most, Math.max(1, Math.round(finiteOr(rings, SIGNAL.rings))))
+}
+
 /**
  * A `Signal`: one square for each of `rings` rings (one to `SIGNAL.most`),
  * `radius` out each way from its origin in its XY plane, facing +Z; the
@@ -1419,7 +1450,7 @@ export function signalStrength(glow: number): { alpha: number; gain: number } {
 export function signalMesh(radius: number, rings: number): MeshData & { corner: Float32Array; ring: Float32Array } {
   const r = nonNegative(radius)
   if (r < 1e-6) return { ...emptyMesh(), corner: new Float32Array(0), ring: new Float32Array(0) }
-  const n = Math.min(SIGNAL.most, Math.max(1, Math.round(finiteOr(rings, SIGNAL.rings))))
+  const n = signalRings(rings)
   const positions = new Float32Array(n * 12)
   const normals = new Float32Array(n * 12)
   const corner = new Float32Array(n * 8)

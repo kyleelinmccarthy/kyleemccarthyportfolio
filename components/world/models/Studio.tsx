@@ -19,16 +19,16 @@ import {
   type Vec3,
 } from './kit'
 import type { ModelProps } from './registry'
+import { CORNICE, ShopShell, groundTopOf, type Parapet, type Storey } from './shopfront'
 
 /** The paved forecourt the studio stands on. */
 const PAVING = { width: 1.7, depth: 1.36, z: 0.04, height: 0.04 }
 /** The studio: its width, depth and where its middle stands; the plinth course round its foot. */
 const BUILDING = { width: 1.16, depth: 0.78, z: -0.18, plinth: 0.08 }
 /** The ground floor's share of the walls, never less than `least` tall (the door and the marquee need it). */
-const STOREY = { share: 0.55, least: 0.44, band: 0.04 }
-/** The cornice capping the walls and the gold parapet rail round the roof. */
-const CORNICE = { height: 0.05, reach: 0.03 }
-const PARAPET = { height: 0.05, thick: 0.035 }
+const STOREY: Storey = { share: 0.55, least: 0.44, band: 0.04 }
+/** The gold parapet rail round the roof, on the shared cornice. */
+const PARAPET: Parapet = { height: 0.05, thick: 0.035, bevel: 0.01 }
 /**
  * The marquee over the ground floor: a gold canopy reaching out from the wall
  * `reach`, a fascia round its edge with a row of bulbs along it and a
@@ -229,8 +229,7 @@ export function Studio({ place, district }: ModelProps) {
   // The joystick stands on the roof deck, the cornice's top, so the walls take what it and the cornice leave.
   const wallTop = height - JOYSTICK_TALL - CORNICE.height
   const deck = wallTop + CORNICE.height - 0.004
-  const walls = wallTop - floor
-  const groundTop = floor + Math.max(STOREY.least, walls * STOREY.share)
+  const groundTop = groundTopOf(floor, wallTop, STOREY)
   const { width, depth, z } = BUILDING
   const front = z + depth / 2
   const back = z - depth / 2
@@ -245,31 +244,16 @@ export function Studio({ place, district }: ModelProps) {
 
   return (
     <group>
-      {/* The forecourt, and the studio's plinth course and walls on it. */}
-      <Block size={[PAVING.width, floor, PAVING.depth]} at={[0, floor / 2, PAVING.z]} color={colour.paving} bevel={0.016} />
-      <Block size={[width + 0.04, BUILDING.plinth, depth + 0.04]} at={[0, floor + BUILDING.plinth / 2 - 0.004, z]} color={colour.deep} bevel={0.014} />
-      <Block size={[width, walls + 0.004, depth]} at={[0, floor + walls / 2 - 0.002, z]} color={colour.wall} bevel={0.024} />
-      {/* The band between the storeys, the cornice, and the gold parapet round the roof. */}
-      <Block size={[width + 0.03, STOREY.band, depth + 0.03]} at={[0, groundTop, z]} color={colour.trim} bevel={0.01} />
-      <Block size={[width + 2 * CORNICE.reach, CORNICE.height, depth + 2 * CORNICE.reach]} at={[0, wallTop + CORNICE.height / 2 - 0.004, z]} color={colour.trim} bevel={0.014} />
-      {[-1, 1].map((s) => (
-        <Block
-          key={`x${s}`}
-          size={[width + 2 * CORNICE.reach - 0.02, PARAPET.height, PARAPET.thick]}
-          at={[0, wallTop + CORNICE.height + PARAPET.height / 2 - 0.006, z + s * (depth / 2 + CORNICE.reach - 0.01 - PARAPET.thick / 2)]}
-          color={colour.gold}
-          bevel={0.01}
-        />
-      ))}
-      {[-1, 1].map((s) => (
-        <Block
-          key={`z${s}`}
-          size={[PARAPET.thick, PARAPET.height, depth + 2 * CORNICE.reach - 0.02 - 2 * PARAPET.thick]}
-          at={[s * (width / 2 + CORNICE.reach - 0.01 - PARAPET.thick / 2), wallTop + CORNICE.height + PARAPET.height / 2 - 0.006, z]}
-          color={colour.gold}
-          bevel={0.01}
-        />
-      ))}
+      {/* The forecourt, the studio's plinth course and walls, the band between the storeys, the cornice and the gold parapet round the roof. */}
+      <ShopShell
+        paving={PAVING}
+        building={BUILDING}
+        storey={STOREY}
+        parapet={PARAPET}
+        wallTop={wallTop}
+        groundTop={groundTop}
+        colour={{ paving: colour.paving, plinth: colour.deep, wall: colour.wall, band: colour.trim, cornice: colour.trim, parapet: colour.gold }}
+      />
 
       {/* The front: the shop window and the door under the marquee, three windows above. */}
       <Window size={FRONT.window.size} at={[FRONT.window.x, windowY, front]} frame={colour.trim} />
