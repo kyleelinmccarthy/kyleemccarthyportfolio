@@ -168,6 +168,18 @@ export const projects: Project[] = [
           src: '/media/kingdoms-and-crowns/marketing.jpg',
           alt: 'The Kingdoms & Crowns marketing site: “Be the Hero of Homeschool” over a mountain sunrise, with the three-step explainer beneath',
         },
+        {
+          src: '/media/kingdoms-and-crowns/realm-village.jpg',
+          alt: 'The Realm, the low-poly 3D game inside Kingdoms & Crowns: the demo hero Emma stands on a path through a village of building plots and villagers, with her side quest, spell bar and map round the edges',
+        },
+        {
+          src: '/media/kingdoms-and-crowns/realm-fields.jpg',
+          alt: 'In the Realm, Emma walks up the village path under a wooden gateway, a quest marker by the well beside her and villagers at their plots on either side',
+        },
+        {
+          src: '/media/kingdoms-and-crowns/realm-ride.jpg',
+          alt: 'In the Realm, the demo hero Noah rides a horse by the village gateway, with villagers at their plots, a river beyond, and a prompt to talk to Miller Tessa',
+        },
         { src: '/media/kingdoms-and-crowns/castle.jpg', alt: 'The castle screen, a student’s home base' },
         { src: '/media/kingdoms-and-crowns/tavern.jpg', alt: 'The tavern screen' },
         { src: '/media/kingdoms-and-crowns/trophies.jpg', alt: 'Earned trophies and achievements' },
@@ -197,11 +209,11 @@ export const projects: Project[] = [
       gallery: [
         {
           src: '/media/eliminated/red-light.jpg',
-          alt: 'A round of Red Light: the giant pink-clad Game Master watches from the far end of a sandy court while a fox carrying a wrapped gift box and a hatted player stand in the foreground',
+          alt: 'A round of Red Light: the pink-clad Game Master stands small under a bare tree at the far end of a sandy court, while a fox under two stacked gift boxes and a player in a wide-brimmed hat stand at the near end, another gift box beside them',
         },
         {
           src: '/media/eliminated/glass-bridge.jpg',
-          alt: 'Glass Bridge: seven characters, among them a witch, a cowboy and a fox, stand on a platform at the start of two parallel lanes of glass panels over a dark void',
+          alt: 'Glass Bridge: eight characters, among them a witch, a cowboy and a fox, seen from behind on a platform at the start of two parallel lanes of glass panels over a dark void',
         },
         {
           src: '/media/eliminated/keepy-uppy.jpg',
@@ -213,7 +225,7 @@ export const projects: Project[] = [
         },
         {
           src: '/media/eliminated/musical-chairs.jpg',
-          alt: 'Musical Chairs: players move around a ring of green fencing holding small wooden chairs, on a pink striped arena seen from above',
+          alt: 'Musical Chairs: players spread over a pink striped arena seen from above, round a ring of green fencing with small wooden chairs inside it',
         },
         {
           src: '/media/eliminated/prop-hunt.jpg',
@@ -333,7 +345,7 @@ export const projects: Project[] = [
     media: {
       hero: {
         src: '/media/the-budget/hero.jpg',
-        alt: 'The Budget dashboard: a four-week projection of income, expenses and surplus, with cash flow, accounts, expenses and debts beneath',
+        alt: 'The Budget’s demo dashboard, under a banner saying the demo’s figures are made up: a four-week projection of income, expenses and surplus, quick actions, and counts of cash flow, accounts, expenses and debts beneath',
       },
     },
     stack: ['Next.js', 'TypeScript'],

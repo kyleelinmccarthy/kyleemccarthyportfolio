@@ -14,6 +14,7 @@
     "test:e2e": "playwright test",
     "capture:poster": "tsx scripts/capture-poster.ts",
     "capture:screenshots": "tsx scripts/capture-screenshots.ts",
+    "capture:realm": "tsx scripts/capture-realm.ts",
     "import:art": "tsx scripts/import-art.ts",
     "import:assets": "tsx scripts/import-assets.ts",
     "process:nav-avatar": "tsx scripts/process-nav-avatar.ts",
