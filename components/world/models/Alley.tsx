@@ -40,35 +40,15 @@ const DOOR_X = -0.02
 /** The rain cloud: its base stands this far under the place's height, and its size. */
 const CLOUD = { under: 0.6, size: [1.4, 0.58, 0.8] as Vec3, at: [0.05, 0, 0.0] as Vec3 }
 
+/*
+ * One colour per material, and each is a draw call once batched (R40), so
+ * the darks are shared: `dark` for the mask, eyes, nose, beak and bin bag;
+ * `deep` for the paving, the tail's rings and Pidge's wing and tail; the
+ * mortar's colour for the kerb; the iron's green for the dumpster's lids. The
+ * star is the awning's white.
+ */
 type Colours = Record<
-  | 'paving'
-  | 'kerb'
-  | 'brick'
-  | 'mortar'
-  | 'stone'
-  | 'frame'
-  | 'awning'
-  | 'stripe'
-  | 'iron'
-  | 'bin'
-  | 'binLid'
-  | 'disc'
-  | 'star'
-  | 'puddle'
-  | 'fur'
-  | 'furPale'
-  | 'belly'
-  | 'mask'
-  | 'eye'
-  | 'nose'
-  | 'ring'
-  | 'pigeon'
-  | 'pigeonDark'
-  | 'neck'
-  | 'beak'
-  | 'feet'
-  | 'bag'
-  | 'door',
+  'deep' | 'dark' | 'brick' | 'mortar' | 'stone' | 'frame' | 'awning' | 'stripe' | 'iron' | 'bin' | 'disc' | 'fur' | 'furPale' | 'belly' | 'pigeon' | 'neck' | 'feet' | 'door',
   string
 >
 
@@ -121,7 +101,8 @@ function Awning({ at, colour }: { at: Vec3; colour: Colours }) {
       {/* The frame: an iron arm at each end, from the wall out under the canopy's edge, with a rod across. */}
       {[-1, 1].map((s) => {
         const arm = pointing([s * (width / 2 - 0.02), -0.24, 0.0], [s * (width / 2 - 0.02), -drop - 0.012, reach - 0.01])
-        return <Tube key={s} at={arm.at} rot={arm.rot} height={arm.length} bottom={0.009} top={0.009} sides={9} bevel={0.004} color={colour.iron} />
+        // Thin iron against the canopy's underside: no line of its own.
+        return <Tube key={s} at={arm.at} rot={arm.rot} height={arm.length} bottom={0.009} top={0.009} sides={9} bevel={0.004} color={colour.iron} outline={false} />
       })}
       <Tube at={[-width / 2 + 0.02, -drop - 0.012, reach - 0.01]} rot={[0, 0, -Math.PI / 2]} height={width - 0.04} bottom={0.008} top={0.008} sides={9} bevel={0.004} color={colour.iron} outline={false} />
     </group>
@@ -149,14 +130,14 @@ function Dumpster({ at, turn, colour }: { at: Vec3; turn: number; colour: Colour
       <Block size={[w, h, d]} at={[0, base + h / 2, 0]} color={colour.bin} bevel={0.02} />
       <Block size={[w + 0.06, 0.035, d + 0.07]} at={[0, base + h - 0.012, 0]} color={colour.bin} bevel={0.01} />
       {/* Two lids, one shut and one a little open. */}
-      <Block size={[w / 2 + 0.02, 0.025, d + 0.08]} at={[-w / 4, base + h + 0.015, 0]} rot={[0, 0, 0.03]} color={colour.binLid} bevel={0.008} />
-      <Block size={[w / 2 + 0.02, 0.025, d + 0.08]} at={[w / 4, base + h + 0.035, -0.01]} rot={[-0.2, 0, 0]} color={colour.binLid} bevel={0.008} />
+      <Block size={[w / 2 + 0.02, 0.025, d + 0.08]} at={[-w / 4, base + h + 0.015, 0]} rot={[0, 0, 0.03]} color={colour.iron} bevel={0.008} />
+      <Block size={[w / 2 + 0.02, 0.025, d + 0.08]} at={[w / 4, base + h + 0.035, -0.01]} rot={[-0.2, 0, 0]} color={colour.iron} bevel={0.008} />
       {[-1, 1].map((s) => (
         <Block key={s} size={[0.02, 0.025, 0.12]} at={[s * (w / 2 + 0.035), base + h * 0.7, 0]} color={colour.iron} bevel={0.006} />
       ))}
-      {/* The disc and its star on the front. */}
-      <Extruded shape={ellipseOutline(0.105, 0.105, 20)} depth={0.012} at={[0, base + h * 0.47, d / 2 + 0.035]} rot={[-0.07, 0, 0]} color={colour.disc} bevel={0.004} />
-      <Extruded shape={starOutline(5, 0.068, 0.029)} depth={0.008} at={[0, base + h * 0.47, d / 2 + 0.046]} rot={[-0.07, 0, 0]} color={colour.star} bevel={0.003} outline={false} />
+      {/* The disc on the bin's front, and its star on the disc. */}
+      <Extruded shape={ellipseOutline(0.105, 0.105, 20)} depth={0.012} at={[0, base + h * 0.47, d / 2 + 0.005]} color={colour.disc} bevel={0.004} />
+      <Extruded shape={starOutline(5, 0.068, 0.029)} depth={0.008} at={[0, base + h * 0.47, d / 2 + 0.014]} color={colour.stripe} bevel={0.003} outline={false} />
     </group>
   )
 }
@@ -167,54 +148,70 @@ function Dumpster({ at, turn, colour }: { at: Vec3; turn: number; colour: Colour
  * a bushy ringed tail curling up behind him that wags gently. Pidge stands on
  * his head. Built on his feet, facing +Z.
  */
+/**
+ * Jimothy's build: his round body; his head, smaller, set forward of it and
+ * low on its front, as in the art; and his snout running forward from the
+ * head's face to a big nose.
+ */
+const JIMOTHY = {
+  body: { r: 0.215, y: 0.25 },
+  head: { r: 0.14, y: 0.42, z: 0.14 },
+  snout: { length: 0.13, base: 0.052, tip: 0.026, drop: 0.022 },
+  nose: 0.03,
+}
+
 function Jimothy({ at, turn, colour }: { at: Vec3; turn: number; colour: Colours }) {
-  const body = { r: 0.215, y: 0.26 }
-  const head = { r: 0.145, y: 0.52, z: 0.045 }
-  const face = head.z + head.r * 0.92
+  const { body, head, snout } = JIMOTHY
+  const face = head.z + head.r * 0.9
+  const snoutFrom: Vec3 = [0, head.y - 0.03, face - 0.06]
+  const snoutTo: Vec3 = [0, head.y - 0.03 - snout.drop, face + snout.length - 0.06]
+  const muzzle = pointing(snoutFrom, snoutTo)
   return (
     <group position={at} rotation={[0, turn, 0]}>
+      {/* His front feet, and his hind feet mostly under him (no line of their own). */}
       {[
-        [-0.1, 0.09],
-        [0.1, 0.09],
-        [-0.11, -0.1],
-        [0.11, -0.1],
+        [-0.1, 0.1],
+        [0.1, 0.1],
+        [-0.12, -0.08],
+        [0.12, -0.08],
       ].map(([x, z]) => (
-        // The hind feet are mostly under him: no line of their own.
         <Blob key={`${x}${z}`} radius={0.05} squash={[1.1, 1.2, 1.25]} at={[x, 0.058, z]} color={colour.fur} outline={z > 0} />
       ))}
-      <Tufted radius={body.r} squash={[1.06, 1, 0.98]} tufts={24} depth={0.12} at={[0, body.y, 0]} color={colour.fur} />
-      <Blob radius={0.12} squash={[0.95, 1.15, 0.45]} at={[0, body.y - 0.02, body.r * 0.86]} color={colour.belly} outline={false} />
-      <Tufted radius={head.r} squash={[1.08, 0.95, 0.96]} tufts={20} depth={0.12} at={[0, head.y, head.z]} color={colour.fur} />
+      <Tufted radius={body.r} squash={[1.06, 1, 1.02]} tufts={24} depth={0.12} at={[0, body.y, 0]} color={colour.fur} />
+      <Blob radius={0.12} squash={[0.95, 1.0, 0.45]} at={[0, body.y - 0.04, body.r * 0.88]} color={colour.belly} outline={false} />
+      <Tufted radius={head.r} squash={[1.08, 0.95, 1]} tufts={20} depth={0.12} at={[0, head.y, head.z]} color={colour.fur} />
       {/* Round ears, pale inside. */}
       {[-1, 1].map((s) => (
         <group key={s}>
-          <Blob radius={0.05} squash={[1, 1, 0.55]} at={[s * 0.1, head.y + 0.115, head.z - 0.02]} rot={[0, 0, -s * 0.35]} color={colour.fur} />
-          <Blob radius={0.03} squash={[1, 1, 0.4]} at={[s * 0.1, head.y + 0.115, head.z]} rot={[0, 0, -s * 0.35]} color={colour.furPale} outline={false} />
+          <Blob radius={0.05} squash={[1, 1, 0.55]} at={[s * 0.1, head.y + 0.11, head.z - 0.03]} rot={[0, 0, -s * 0.35]} color={colour.fur} />
+          <Blob radius={0.03} squash={[1, 1, 0.4]} at={[s * 0.1, head.y + 0.11, head.z - 0.01]} rot={[0, 0, -s * 0.35]} color={colour.furPale} outline={false} />
         </group>
       ))}
-      {/* The mask across his eyes, his eyes with a glint, his pale muzzle and his nose. */}
-      <Rounded size={[0.25, 0.08, 0.11]} round={0.8} at={[0, head.y + 0.025, face - 0.035]} color={colour.mask} />
+      {/* The mask across his eyes, and his eyes in it, near black with a glint. */}
+      <Rounded size={[0.25, 0.08, 0.11]} round={0.8} at={[0, head.y + 0.025, face - 0.035]} color={colour.dark} />
       {[-1, 1].map((s) => (
         <group key={s}>
-          <Blob radius={0.019} squash={[1, 1.05, 0.6]} at={[s * 0.052, head.y + 0.03, face + 0.012]} color={colour.eye} outline={false} />
-          <Blob radius={0.006} at={[s * 0.052 - 0.006, head.y + 0.037, face + 0.022]} color={colour.furPale} outline={false} />
+          <Blob radius={0.02} squash={[1, 1.05, 0.6]} at={[s * 0.055, head.y + 0.03, face + 0.016]} color={colour.dark} />
+          <Blob radius={0.006} at={[s * 0.055 - 0.007, head.y + 0.038, face + 0.027]} color={colour.furPale} outline={false} />
         </group>
       ))}
-      <Blob radius={0.068} squash={[1.05, 0.72, 0.85]} at={[0, head.y - 0.04, face - 0.01]} color={colour.furPale} />
-      <Blob radius={0.024} squash={[1.2, 0.85, 0.9]} at={[0, head.y - 0.02, face + 0.045]} color={colour.nose} />
+      {/* His long pale snout, tapering forward to a big glossy black nose. */}
+      <Tube at={muzzle.at} rot={muzzle.rot} height={muzzle.length} bottom={snout.base} top={snout.tip} sides={10} bevel={snout.tip * 0.8} color={colour.furPale} />
+      <Blob radius={JIMOTHY.nose} squash={[1.2, 0.9, 0.95]} at={[0, snoutTo[1] + 0.008, snoutTo[2] + 0.004]} color={colour.dark} />
+      <Blob radius={0.008} at={[-0.01, snoutTo[1] + 0.024, snoutTo[2] + 0.02]} color={colour.furPale} outline={false} />
       <Tail colour={colour} />
-      <Pidge at={[0.0, head.y + head.r * 0.93, head.z - 0.005]} colour={colour} />
+      <Pidge at={[0, head.y + head.r * 0.93, head.z - 0.02]} colour={colour} />
     </group>
   )
 }
 
-/** The tail's line, from its root low on his back, out behind him and curling up past his right side: its joints, and how thick it is at each. */
+/** The tail's line, from its root low on his back, lying round behind him on the paving and curling up at its tip by his right side: its joints, and how thick it is at each. */
 const TAIL: Array<[Vec3, number]> = [
-  [[0.04, 0.12, -0.17], 0.042],
-  [[0.12, 0.13, -0.27], 0.052],
-  [[0.22, 0.2, -0.29], 0.055],
-  [[0.28, 0.31, -0.24], 0.05],
-  [[0.3, 0.42, -0.17], 0.036],
+  [[0.05, 0.12, -0.19], 0.042],
+  [[0.15, 0.095, -0.28], 0.052],
+  [[0.27, 0.1, -0.25], 0.056],
+  [[0.35, 0.14, -0.15], 0.05],
+  [[0.38, 0.23, -0.07], 0.036],
 ]
 
 /**
@@ -226,13 +223,13 @@ function Tail({ colour }: { colour: Colours }) {
   const [root] = TAIL[0]
   const local = ([x, y, z]: Vec3): Vec3 => [x - root[0], y - root[1], z - root[2]]
   return (
-    <Sway at={root} axis="y" amount={0.3} speed={2.2}>
+    <Sway at={root} axis="y" amount={0.25} speed={2}>
       {TAIL.slice(1).map(([to, r], i) => {
         const [from, r0] = TAIL[i]
         const ring = pointing(local(from), local(to))
-        return <Tube key={i} at={ring.at} rot={ring.rot} height={ring.length + 0.02} bottom={r0} top={r} sides={10} bevel={Math.min(r0, r) * 0.7} color={i % 2 ? colour.ring : colour.fur} />
+        return <Tube key={i} at={ring.at} rot={ring.rot} height={ring.length + 0.02} bottom={r0} top={r} sides={10} bevel={Math.min(r0, r) * 0.7} color={i % 2 ? colour.deep : colour.fur} />
       })}
-      <Blob radius={0.034} squash={[1, 1.2, 1]} at={local([0.3, 0.44, -0.165])} color={colour.ring} />
+      <Blob radius={0.034} squash={[1, 1.2, 1]} at={local([0.385, 0.25, -0.06])} color={colour.deep} />
     </Sway>
   )
 }
@@ -243,23 +240,29 @@ function Tail({ colour }: { colour: Colours }) {
  * Built on her feet, facing +Z.
  */
 function Pidge({ at, colour }: { at: Vec3; colour: Colours }) {
+  // Her size: the art's Pidge is nearly half the width of Jimothy's head.
+  const k = PIDGE_SIZE
+  const p = (x: number, y: number, z: number): Vec3 => [x * k, y * k, z * k]
   return (
     <group position={at} rotation={[0, -0.5, 0]}>
       {[-1, 1].map((s) => (
-        <Block key={s} size={[0.008, 0.03, 0.008]} at={[s * 0.017, 0.012, 0.004]} color={colour.feet} bevel={0.002} outline={false} />
+        <Block key={s} size={p(0.008, 0.03, 0.008)} at={p(s * 0.017, 0.012, 0.004)} color={colour.feet} bevel={0.002 * k} outline={false} />
       ))}
-      <Blob radius={0.052} squash={[0.82, 0.78, 1.25]} at={[0, 0.058, -0.012]} rot={[-0.35, 0, 0]} color={colour.pigeon} />
-      <Blob radius={0.04} squash={[0.5, 0.55, 1.3]} at={[0, 0.07, -0.025]} rot={[-0.3, 0, 0]} color={colour.pigeonDark} outline={false} />
-      <Block size={[0.04, 0.012, 0.05]} at={[0, 0.06, -0.085]} rot={[0.35, 0, 0]} color={colour.pigeonDark} bevel={0.004} />
-      <Blob radius={0.034} squash={[0.9, 1, 0.9]} at={[0, 0.098, 0.03]} color={colour.neck} />
-      <Blob radius={0.029} at={[0, 0.128, 0.04]} color={colour.pigeon} />
-      <Peak radius={0.008} height={0.022} sides={9} bevel={0.002} at={[0, 0.124, 0.066]} rot={[Math.PI / 2, 0, 0]} color={colour.beak} />
+      <Blob radius={0.052 * k} squash={[0.82, 0.78, 1.25]} at={p(0, 0.058, -0.012)} rot={[-0.35, 0, 0]} color={colour.pigeon} />
+      <Blob radius={0.04 * k} squash={[0.5, 0.55, 1.3]} at={p(0, 0.07, -0.025)} rot={[-0.3, 0, 0]} color={colour.deep} outline={false} />
+      <Block size={p(0.04, 0.012, 0.05)} at={p(0, 0.06, -0.085)} rot={[0.35, 0, 0]} color={colour.deep} bevel={0.004 * k} />
+      <Blob radius={0.034 * k} squash={[0.9, 1, 0.9]} at={p(0, 0.098, 0.03)} color={colour.neck} />
+      <Blob radius={0.029 * k} at={p(0, 0.128, 0.04)} color={colour.pigeon} />
+      <Peak radius={0.008 * k} height={0.022 * k} sides={9} bevel={0.002 * k} at={p(0, 0.124, 0.066)} rot={[Math.PI / 2, 0, 0]} color={colour.dark} />
       {[-1, 1].map((s) => (
-        <Blob key={s} radius={0.006} at={[s * 0.021, 0.134, 0.052]} color={colour.beak} outline={false} />
+        <Blob key={s} radius={0.006 * k} at={p(s * 0.021, 0.134, 0.052)} color={colour.dark} outline={false} />
       ))}
     </group>
   )
 }
+
+/** How much larger Pidge is than she was first drawn, to the art's proportion against Jimothy's head. */
+const PIDGE_SIZE = 1.4
 
 /** A street lamp on a slim green post: a lit lantern under a small cap. Built on its foot. */
 function Lamp({ at, height, colour }: { at: Vec3; height: number; colour: Colours }) {
@@ -267,7 +270,7 @@ function Lamp({ at, height, colour }: { at: Vec3; height: number; colour: Colour
     <group position={at}>
       <Block size={[0.08, 0.08, 0.08]} at={[0, 0.04, 0]} color={colour.iron} bevel={0.012} />
       <Tube bottom={0.018} top={0.014} height={height} sides={10} bevel={0.006} color={colour.iron} />
-      <Tube at={[0, height, 0]} bottom={0.028} top={0.04} height={0.025} sides={8} bevel={0.006} color={colour.iron} />
+      <Block size={[0.075, 0.025, 0.075]} at={[0, height + 0.0125, 0]} color={colour.iron} bevel={0.006} />
       <Lit size={[0.07, 0.09, 0.07]} at={[0, height + 0.07, 0]} color={landmark.lit} />
       <Peak at={[0, height + 0.115, 0]} radius={0.065} height={0.07} sides={4} bevel={0.006} rot={[0, Math.PI / 4, 0]} color={colour.iron} />
     </group>
@@ -295,8 +298,8 @@ function Lamp({ at, height, colour }: { at: Vec3; height: number; colour: Colour
  */
 export function Alley({ place, district }: ModelProps) {
   const colour: Colours = {
-    paving: blend(landmark.slate, landmark.indigo, 0.35),
-    kerb: blend(landmark.stone, landmark.slate, 0.35),
+    deep: blend(landmark.slate, landmark.indigo, 0.38),
+    dark: blend(landmark.indigo, landmark.slate, 0.2),
     brick: landmark.brick,
     mortar: blend(landmark.stone, landmark.slate, 0.3),
     stone: blend(landmark.stone, landmark.cream, 0.3),
@@ -305,23 +308,13 @@ export function Alley({ place, district }: ModelProps) {
     stripe: landmark.offWhite,
     iron: blend(blend(landmark.green, landmark.indigo, 0.55), landmark.slate, 0.2),
     bin: blend(landmark.green, landmark.indigo, 0.3),
-    binLid: blend(landmark.green, landmark.indigo, 0.45),
     disc: landmark.red,
-    star: landmark.offWhite,
-    puddle: blend(landmark.slate, landmark.indigo, 0.3),
     fur: blend(landmark.slate, landmark.stone, 0.45),
     furPale: blend(landmark.stone, landmark.offWhite, 0.5),
     belly: blend(blend(landmark.slate, landmark.stone, 0.45), landmark.offWhite, 0.45),
-    mask: blend(landmark.indigo, landmark.slate, 0.25),
-    eye: blend(landmark.wood, landmark.indigo, 0.55),
-    nose: landmark.indigo,
-    ring: blend(landmark.slate, landmark.indigo, 0.45),
     pigeon: blend(landmark.slate, landmark.stone, 0.25),
-    pigeonDark: blend(landmark.slate, landmark.indigo, 0.3),
     neck: blend(landmark.teal, landmark.green, 0.5),
-    beak: blend(landmark.indigo, landmark.slate, 0.2),
     feet: blend(landmark.pink, landmark.coral, 0.3),
-    bag: blend(landmark.indigo, landmark.slate, 0.15),
     door: blend(district.color, landmark.indigo, 0.5),
   }
   const height = heightWithin(place.height, Alley.heights)
@@ -340,9 +333,9 @@ export function Alley({ place, district }: ModelProps) {
   return (
     <group>
       {/* The paving, a kerb along its front, and a puddle. */}
-      <Block size={[FLOOR.width, floor, FLOOR.depth]} at={[0, floor / 2, -0.03]} color={colour.paving} bevel={0.015} />
-      <Block size={[FLOOR.width, FLOOR.kerb, 0.08]} at={[0, FLOOR.kerb / 2, FLOOR.depth / 2 - 0.03]} color={colour.kerb} bevel={0.015} />
-      <Water shape={ellipseOutline(0.26, 0.13, 24)} at={[-0.18, floor + 0.002, 0.36]} tint={colour.puddle} rings={2} />
+      <Block size={[FLOOR.width, floor, FLOOR.depth]} at={[0, floor / 2, -0.03]} color={colour.deep} bevel={0.015} />
+      <Block size={[FLOOR.width, FLOOR.kerb, 0.08]} at={[0, FLOOR.kerb / 2, FLOOR.depth / 2 - 0.03]} color={colour.mortar} bevel={0.015} />
+      <Water shape={ellipseOutline(0.26, 0.13, 24)} at={[-0.18, floor + 0.002, 0.36]} tint={colour.deep} rings={2} />
 
       {/* The wall: brick courses on a stone plinth, under a stone coping. */}
       <Block size={[WALL.width + 0.04, 0.08, WALL.thick + 0.04]} at={[0, floor + 0.04, WALL.z]} color={colour.stone} bevel={0.015} />
@@ -371,16 +364,13 @@ export function Alley({ place, district }: ModelProps) {
 
       <Lamp at={[0.86, floor, -0.05]} height={1.1} colour={colour} />
       <Dumpster at={[-0.56, floor, -0.13]} turn={0.12} colour={colour} />
-      {/* Bin bags piled by the dumpster. */}
-      {[
-        [-0.86, 0.09, -0.12, 0.095],
-      ].map(([x, y, z, r]) => (
-        <Blob key={x} radius={r} squash={[1, 0.85, 0.95]} at={[x, floor + y, z]} color={colour.bag} />
-      ))}
+      {/* A bin bag left by the dumpster. */}
+      <Blob radius={0.085} squash={[1, 0.85, 0.95]} at={[-0.86, floor + 0.08, -0.12]} color={colour.dark} />
 
-      <Jimothy at={[0.2, floor, 0.22]} turn={-0.3} colour={colour} />
+      <Jimothy at={[0.2, floor, 0.16]} turn={-0.3} colour={colour} />
 
       <Weather kind={place.weather} at={[CLOUD.at[0], cloudBase, CLOUD.at[2]]} size={CLOUD.size} fall={cloudBase} />
+
     </group>
   )
 }
