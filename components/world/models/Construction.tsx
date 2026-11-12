@@ -16,7 +16,7 @@ const BUILDING = { x: -0.3, z: 0.08, width: 0.7, depth: 0.52, storey: 0.34, slab
 const SCAFFOLD = { inner: 0.04, outer: 0.12, bays: 3, tube: 0.014, rail: 0.1 }
 /**
  * The tower crane, beside the building at the back right: its footing, a
- * lattice mast (`bay` its panels' height, about square), the slewing unit
+ * lattice mast (`bay` its panels' height, twice its width), the slewing unit
  * (`turntable`) on top and the peak above it; the jib reaching out over the
  * building, the counter-jib with its weights behind. The mast takes what the
  * place's height leaves under the slewing unit and the peak.

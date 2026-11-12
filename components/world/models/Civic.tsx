@@ -211,9 +211,9 @@ export function Civic({ place, district }: ModelProps) {
         <Water shape={ellipseOutline(FOUNTAIN.radius - 0.025, FOUNTAIN.radius - 0.025, 20)} rings={3} at={[0, FOUNTAIN.basin - 0.012, 0]} />
         <Turned profile={[[0, 0], [0.024, 0], [0.016, FOUNTAIN.spout * 0.7], [0.05, FOUNTAIN.spout - 0.01], [0, FOUNTAIN.spout]]} at={[0, FOUNTAIN.basin - 0.02, 0]} color={colour.marble} />
       </group>
-      {/* Clipped shrubs, no line of their own: they sit low in the grass. */}
+      {/* Clipped shrubs, with their own thin line, so they hold their shape beside the plinth as everything else does. */}
       {SHRUBS.map(([x, z]) => (
-        <Blob key={`${x}${z}`} radius={0.08} squash={[1, 0.85, 1]} at={[x, 0.068, z]} color={colour.green} outline={false} />
+        <Blob key={`${x}${z}`} radius={0.08} squash={[1, 0.85, 1]} at={[x, 0.068, z]} color={colour.green} />
       ))}
     </group>
   )

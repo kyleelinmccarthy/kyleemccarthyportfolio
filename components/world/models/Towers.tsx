@@ -42,6 +42,8 @@ const LAMPS: Vec3[] = [
 const LAMP = { height: 0.31, lantern: 0.036 }
 /** The cooling unit on the tallest tower's roof, in front of the plant room and clear of it. */
 const ROOF_UNIT: Vec3 = [0.15, 0, 0.16]
+/** The water tank's sides: enough to read round at its size on a roof. */
+const TANK_SIDES = 10
 
 type Colours = Record<'tall' | 'mid' | 'low' | 'trim' | 'metal' | 'paving' | 'wood' | 'green' | 'door' | 'flag', string>
 
@@ -116,9 +118,6 @@ function OfficeTower({ at, width, depth, height, walls, colour, door = false }: 
     </group>
   )
 }
-
-/** The water tank's sides: enough to read round at its size on a roof. */
-const TANK_SIDES = 10
 
 /** A water tank on four legs under a conical lid, as on an old city roof. */
 function WaterTank({ at, colour }: { at: Vec3; colour: Colours }) {

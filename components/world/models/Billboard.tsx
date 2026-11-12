@@ -4,8 +4,18 @@ import { landmark } from '@/content/sky'
 import { Blob, Block, Lit, Picture, Truss, Tube, Turned, blend, heightWithin, pointing, type Vec3 } from './kit'
 import type { ModelProps } from './registry'
 
-/** The poster (the capsule art is 920 by 430), its frame's width round it, and the cap rail along its top. */
-export const POSTER = { width: 1.5, frame: 0.04, cap: 0.03 }
+/**
+ * The poster (the capsule art is 920 by 430), its frame's width round it, and
+ * the cap rail along its top. `lift` is how far the poster stands in front of
+ * the panel: enough that the two never fight for the same depth from far away.
+ */
+export const POSTER = { width: 1.5, frame: 0.04, cap: 0.03, lift: 0.005 }
+/**
+ * The cap rail: how far its middle stands in from the panel's back, how much
+ * deeper than the panel it is, how far it runs past the frame at each end in
+ * all, and how far it is set down onto the panel's top.
+ */
+const CAP_RAIL = { in: 0.01, over: 0.05, past: 0.06, seat: 0.002 }
 const POSTER_ASPECT = 430 / 920
 /**
  * The panel the poster is pasted on: how deep it is, where its face's foot
@@ -27,13 +37,27 @@ const SILL = { height: 0.06, depth: 0.09 }
  */
 const CATWALK = { under: 0.12, reach: 0.18, floor: 0.02, rail: 0.1, posts: 5, brackets: [-0.62, 0, 0.62] }
 /**
+ * Where the catwalk's bars meet: the brackets hang from `hang` behind the
+ * panel's face and reach to `front` short of the floor's front edge, a little
+ * under it (`under`); the rail runs `rail` in from that edge and `past` beyond
+ * the poster at each end; the floor reaches `back` behind the face and `wider`
+ * past the poster in all.
+ */
+const WALK_BARS = { hang: 0.03, front: 0.02, under: 0.004, rail: 0.01, past: 0.05, back: 0.02, wider: 0.12 }
+/**
  * The lamps on the catwalk's front edge: each on a short stem, its arm
  * leaning back toward the poster, its head tilted up to light the face. The
  * heads stand under the poster's lower edge, so none crosses it from the front.
  */
 const LAMPS = { xs: [-0.5, 0, 0.5], stem: 0.09, head: [0.12, 0.035, 0.06] as Vec3, tilt: 0.9 }
-/** The ladder up to the catwalk's right end. */
-const LADDER = { x: 0.7, z: 0.3, width: 0.09, rung: 0.08 }
+/** The ladder up to the catwalk's right end; `lean` is how far its top stands back from its foot. */
+const LADDER = { x: 0.7, z: 0.3, width: 0.09, rung: 0.08, lean: 0.11 }
+/** A pot of paste left on the catwalk: its profile (radius, height pairs) and where it stands across and out from the panel's face. */
+const PASTE_POT = {
+  profile: [[0, 0], [0.026, 0], [0.03, 0.05], [0.026, 0.052], [0, 0.052]] as Array<[number, number]>,
+  x: -0.28,
+  out: 0.06,
+}
 /** The gravel pad under it all, and shrubs at the posts' feet. */
 const PAD = { width: 1.8, depth: 0.86, z: 0.05, height: 0.03 }
 const SHRUBS: Vec3[] = [
@@ -109,7 +133,7 @@ export function Billboard({ place, district }: ModelProps) {
   // The panel is built upright in its own frame (y up its face from its foot, z out of its face) and tipped back about its
   // foot; `tipped` gives where a point of that frame stands. Its highest point, the cap rail's front edge, is at the place's height.
   const [cos, sin] = [Math.cos(PANEL.tilt), Math.sin(PANEL.tilt)]
-  const capRail = { z: -PANEL.depth / 2 + 0.01, depth: PANEL.depth + 0.05 }
+  const capRail = { z: -PANEL.depth / 2 + CAP_RAIL.in, depth: PANEL.depth + CAP_RAIL.over }
   const capFront = capRail.z + capRail.depth / 2
   const panelBottom = height - ((panelH + cap) * cos + capFront * sin)
   const tipped = (y: number, z: number): [number, number] => [panelBottom + y * cos + z * sin, PANEL.face - y * sin + z * cos]
@@ -167,37 +191,51 @@ export function Billboard({ place, district }: ModelProps) {
         {[-1, 1].map((s) => (
           <Block key={`v${s}`} size={[frame - 0.002, posterH, 0.03]} at={[s * (width / 2 + frame / 2 + 0.001), panelH / 2, 0.012]} color={colour.frame} bevel={0.008} />
         ))}
-        <Block size={[width + 2 * frame + 0.06, cap, capRail.depth]} at={[0, panelH + cap / 2 - 0.002, capRail.z]} color={colour.steel} bevel={0.01} />
-        {place.poster ? <Picture src={place.poster} size={[width, posterH]} at={[0, panelH / 2, 0.002]} lit /> : null}
+        <Block size={[width + 2 * frame + CAP_RAIL.past, cap, capRail.depth]} at={[0, panelH + cap / 2 - CAP_RAIL.seat, capRail.z]} color={colour.steel} bevel={0.01} />
+        {place.poster ? <Picture src={place.poster} size={[width, posterH]} at={[0, panelH / 2, POSTER.lift]} lit /> : null}
       </group>
 
       {/* The catwalk: a grating on brackets hung from the sill, a rail along its front, the floodlights on its edge. */}
-      <Block size={[width + 0.12, CATWALK.floor, CATWALK.reach + 0.04]} at={[0, walkY, PANEL.face + CATWALK.reach / 2 - 0.02]} color={colour.grate} bevel={0.006} />
-      {CATWALK.brackets.map((x) => (
-        <group key={x}>
-          <Bar from={[x, panelBottom - SILL.height + 0.01, PANEL.face - 0.03]} to={[x, walkY, PANEL.face - 0.03]} size={0.01} color={colour.steel} />
-          <Bar from={[x, panelBottom - SILL.height + 0.01, PANEL.face - 0.03]} to={[x, walkY - 0.004, walkFront - 0.02]} size={0.008} color={colour.steel} outline={false} />
-        </group>
-      ))}
-      {Array.from({ length: CATWALK.posts }, (_, k) => {
-        const x = -width / 2 - 0.04 + (k * (width + 0.08)) / (CATWALK.posts - 1)
-        return <Bar key={k} from={[x, walkY, walkFront - 0.01]} to={[x, walkY + CATWALK.rail, walkFront - 0.01]} size={0.008} color={colour.steel} outline={false} />
+      <Block
+        size={[width + WALK_BARS.wider, CATWALK.floor, CATWALK.reach + 2 * WALK_BARS.back]}
+        at={[0, walkY, PANEL.face + CATWALK.reach / 2 - WALK_BARS.back]}
+        color={colour.grate}
+        bevel={0.006}
+      />
+      {CATWALK.brackets.map((x) => {
+        const hang: Vec3 = [x, panelBottom - SILL.height + 0.01, PANEL.face - WALK_BARS.hang]
+        return (
+          <group key={x}>
+            <Bar from={hang} to={[x, walkY, PANEL.face - WALK_BARS.hang]} size={0.01} color={colour.steel} />
+            <Bar from={hang} to={[x, walkY - WALK_BARS.under, walkFront - WALK_BARS.front]} size={0.008} color={colour.steel} outline={false} />
+          </group>
+        )
       })}
-      <Bar from={[-width / 2 - 0.05, walkY + CATWALK.rail, walkFront - 0.01]} to={[width / 2 + 0.05, walkY + CATWALK.rail, walkFront - 0.01]} size={0.009} color={colour.steel} />
+      {Array.from({ length: CATWALK.posts }, (_, k) => {
+        const span = width + 2 * (WALK_BARS.past - WALK_BARS.rail)
+        const x = -span / 2 + (k * span) / (CATWALK.posts - 1)
+        return <Bar key={k} from={[x, walkY, walkFront - WALK_BARS.rail]} to={[x, walkY + CATWALK.rail, walkFront - WALK_BARS.rail]} size={0.008} color={colour.steel} outline={false} />
+      })}
+      <Bar
+        from={[-width / 2 - WALK_BARS.past, walkY + CATWALK.rail, walkFront - WALK_BARS.rail]}
+        to={[width / 2 + WALK_BARS.past, walkY + CATWALK.rail, walkFront - WALK_BARS.rail]}
+        size={0.009}
+        color={colour.steel}
+      />
       {LAMPS.xs.map((x) => (
         <Floodlight key={x} at={[x, walkY + CATWALK.floor / 2, walkFront - 0.04]} colour={colour} />
       ))}
       {/* A pot of paste on the catwalk, left from the last poster. */}
-      <Turned profile={[[0, 0], [0.026, 0], [0.03, 0.05], [0.026, 0.052], [0, 0.052]]} at={[-0.28, walkY + CATWALK.floor / 2, PANEL.face + 0.06]} color={colour.paint} />
+      <Turned profile={PASTE_POT.profile} at={[PASTE_POT.x, walkY + CATWALK.floor / 2, PANEL.face + PASTE_POT.out]} color={colour.paint} />
 
       {/* The ladder up to the catwalk's right end. */}
       {[-1, 1].map((s) => (
-        <Bar key={s} from={[LADDER.x + (s * LADDER.width) / 2, ground, LADDER.z]} to={[LADDER.x + (s * LADDER.width) / 2, walkY + CATWALK.rail, LADDER.z - 0.11]} size={0.009} color={colour.steel} />
+        <Bar key={s} from={[LADDER.x + (s * LADDER.width) / 2, ground, LADDER.z]} to={[LADDER.x + (s * LADDER.width) / 2, walkY + CATWALK.rail, LADDER.z - LADDER.lean]} size={0.009} color={colour.steel} />
       ))}
       {Array.from({ length: Math.floor((walkY - ground) / LADDER.rung) }, (_, k) => {
         const t = ((k + 1) * LADDER.rung) / (walkY + CATWALK.rail - ground)
         return (
-          <Block key={k} size={[LADDER.width, 0.008, 0.008]} at={[LADDER.x, ground + t * (walkY + CATWALK.rail - ground), LADDER.z - 0.11 * t]} color={colour.steel} bevel={0.002} outline={false} />
+          <Block key={k} size={[LADDER.width, 0.008, 0.008]} at={[LADDER.x, ground + t * (walkY + CATWALK.rail - ground), LADDER.z - LADDER.lean * t]} color={colour.steel} bevel={0.002} outline={false} />
         )
       })}
 

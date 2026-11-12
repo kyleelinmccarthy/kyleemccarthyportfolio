@@ -5,6 +5,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import {
   BufferAttribute,
   BufferGeometry,
+  Color,
   ExtrudeGeometry,
   Matrix4,
   Mesh,
@@ -938,7 +939,8 @@ export function StreetLamp({
   at,
   rot,
 }: Placed & { height: number; color: string; lantern?: number; foot?: string; glow?: string }) {
-  const parts = streetLampParts(height, lantern, foot !== undefined)
+  // Only a colour gives it a foot: an empty or missing one stands the post on the ground.
+  const parts = streetLampParts(height, lantern, Boolean(foot))
   if (!parts) return null
   const { post, lantern: light, cap } = parts
   return (
@@ -955,6 +957,12 @@ export function StreetLamp({
 
 /** The sharpest a picture's texture is filtered at a slant. */
 const MAX_ANISOTROPY = 8
+/**
+ * A lit picture's brightness, a hair under its own colours: deliberately, so
+ * a white texel (1.0) sits just under the bloom's threshold instead of exactly
+ * on it, and a backlit poster reads at night without blooming.
+ */
+const LIT_PICTURE = 0.95
 
 /**
  * A real image on a surface, centred on `at`, facing its +Z: capsule art on a
@@ -990,7 +998,7 @@ export function Picture({ src, size, at, rot, lit = false }: Placed & { src: str
     }
   }, [src, gl])
   const material = useMemo<Material | null>(
-    () => (texture ? (lit ? new MeshBasicMaterial({ map: texture }) : pictureMaterial(texture)) : null),
+    () => (texture ? (lit ? new MeshBasicMaterial({ map: texture, color: new Color().setScalar(LIT_PICTURE) }) : pictureMaterial(texture)) : null),
     [texture, lit],
   )
   useEffect(() => () => material?.dispose(), [material])

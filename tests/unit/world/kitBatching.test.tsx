@@ -1,8 +1,8 @@
 import { describe, it, expect, vi } from 'vitest'
-import { Box3, Vector3, type Material, type Mesh, type Object3D } from 'three'
+import { BackSide, Box3, Vector3, type Material, type Mesh, type Object3D } from 'three'
 import { landmark } from '@/content/sky'
 import { celMaterial } from '@/components/world/materials'
-import { Batched, Beam, Block, Door, Roof, Signal, Striped, Sway, Window } from '@/components/world/models/kit'
+import { Batched, Beam, Block, Door, Roof, Signal, StreetLamp, Striped, Sway, Window } from '@/components/world/models/kit'
 import { mount } from './r3f'
 
 /*
@@ -299,5 +299,39 @@ describe('the development check of a landmark', () => {
       info.mockRestore()
       warn.mockRestore()
     }
+  })
+})
+
+describe('a street lamp’s props as a landmark passes them', () => {
+  /** Each mesh's lowest point, in order, for a lamp with this foot: where its post and its foot stand. */
+  async function feet(foot: unknown): Promise<number[]> {
+    const app = await mount(
+      <group name="lamp">
+        <StreetLamp height={0.4} color={RED} foot={foot as string} />
+      </group>,
+    )
+    const out: number[] = []
+    const v = new Vector3()
+    app.scene.getObjectByName('lamp')!.updateWorldMatrix(true, true)
+    app.scene.getObjectByName('lamp')!.traverse((o) => {
+      const mesh = o as Mesh
+      if (!mesh.isMesh || (mesh.material as Material).side === BackSide) return
+      const position = mesh.geometry.getAttribute('position')
+      let low = Infinity
+      for (let i = 0; i < position.count; i++) low = Math.min(low, v.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld).y)
+      // (+ 0 turns a -0 into 0.)
+      out.push(+low.toFixed(4) + 0)
+    })
+    await app.unmount()
+    return out
+  }
+
+  it('stands its post on the ground, with no foot, for a foot that is no colour (missing, empty or null)', async () => {
+    const plain = await feet(undefined)
+    expect(Math.min(...plain)).toBeCloseTo(0, 2)
+    for (const none of ['', null]) expect(await feet(none), String(none)).toEqual(plain)
+    // A colour does give it a foot, and raises the post onto it.
+    const footed = await feet(BLUE)
+    expect(footed.length).toBeGreaterThan(plain.length)
   })
 })

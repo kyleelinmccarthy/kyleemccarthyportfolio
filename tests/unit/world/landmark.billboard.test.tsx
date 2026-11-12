@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest'
-import { Box3, Matrix4, Vector3, type Mesh, type Object3D } from 'three'
+import { describe, it, expect, vi } from 'vitest'
+import { Box3, Matrix4, Texture, TextureLoader, Vector3, type Mesh, type Object3D } from 'three'
 import { MODELS } from '@/components/world/models/registry'
 import { districts, places } from '@/content/world'
 import { describeLandmark } from './landmarkChecks'
@@ -53,6 +53,17 @@ describe('the billboard’s poster', () => {
     await app.unmount()
     return result
   }
+
+  it('shows the place’s own poster: the picture it loads is `place.poster`', async () => {
+    expect(place.poster).toBeTruthy()
+    const load = vi.spyOn(TextureLoader.prototype, 'load').mockImplementation(() => new Texture())
+    try {
+      await survey(place.height)
+      expect(load.mock.calls.map(([src]) => src)).toEqual([place.poster])
+    } finally {
+      load.mockRestore()
+    }
+  })
 
   it.each([[place.height], ...(MODELS.billboard.heights ?? []).map((h) => [h])])('at %s tall shows the place’s poster, facing the front, with nothing in front of its face', async (height) => {
     const { poster, normal, size, others } = await survey(height)
