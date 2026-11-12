@@ -63,6 +63,12 @@ export async function mount(element: ReactNode) {
   const scene = _roots.get(canvas)!.store.getState().scene as Object3D
   return {
     scene,
+    /** Runs one frame (every `useFrame`), as the render loop would. */
+    async frame() {
+      await act(async () => {
+        _roots.get(canvas)!.store.getState().advance(performance.now())
+      })
+    },
     async rerender(next: ReactNode) {
       await act(async () => {
         root.render(next)

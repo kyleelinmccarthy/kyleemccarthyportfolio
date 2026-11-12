@@ -107,7 +107,14 @@ export interface Place {
   height: number
   content: PlaceContent
   weather?: 'rain'
+  /** The owner's picture its landmark shows (a JPEG under /media/). */
   poster?: string
+  /**
+   * The poster's [width, height] in pixels, as its file stores them: the
+   * landmark draws the picture at this shape, so a new image of another shape
+   * is never stretched. Tested against the file.
+   */
+  posterSize?: [number, number]
 }
 
 export type Band = 'morning' | 'afternoon' | 'evening' | 'late'

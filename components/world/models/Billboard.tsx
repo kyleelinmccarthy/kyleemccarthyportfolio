@@ -1,11 +1,11 @@
 'use client'
 
 import { landmark } from '@/content/sky'
-import { Blob, Block, Lit, Picture, Truss, Tube, Turned, blend, heightWithin, pointing, type Vec3 } from './kit'
+import { Blob, Block, Lit, Picture, Rod, Truss, Tube, Turned, blend, heightWithin, pictureAspect, type Vec3 } from './kit'
 import type { ModelProps } from './registry'
 
 /**
- * The poster (the capsule art is 920 by 430), its frame's width round it, and
+ * The poster (its height follows the picture's shape), its frame's width round it, and
  * the cap rail along its top. `lift` is how far the poster stands in front of
  * the panel: enough that the two never fight for the same depth from far away.
  */
@@ -16,7 +16,6 @@ export const POSTER = { width: 1.5, frame: 0.04, cap: 0.03, lift: 0.005 }
  * all, and how far it is set down onto the panel's top.
  */
 const CAP_RAIL = { in: 0.01, over: 0.05, past: 0.06, seat: 0.002 }
-const POSTER_ASPECT = 430 / 920
 /**
  * The panel the poster is pasted on: how deep it is, where its face's foot
  * stands, and how far it is tipped back from upright (radians), so the poster
@@ -68,12 +67,6 @@ const SHRUBS: Vec3[] = [
 
 type Colours = Record<'steel' | 'panel' | 'frame' | 'concrete' | 'pad' | 'grate' | 'green' | 'paint', string>
 
-/** A square bar from `from` to `to`: a brace, a hanger, a rail. */
-function Bar({ from, to, size, color, outline = true }: { from: Vec3; to: Vec3; size: number; color: string; outline?: boolean }) {
-  const bar = pointing(from, to)
-  return <Tube at={bar.at} rot={bar.rot} height={bar.length} bottom={size} top={size} sides={4} bevel={size * 0.3} color={color} outline={outline} />
-}
-
 /**
  * A floodlight on the catwalk's front edge at `at`: a stem, an arm leaning
  * back toward the poster, and a head tilted up at its face. The head is a
@@ -85,7 +78,7 @@ function Floodlight({ at, colour }: { at: Vec3; colour: Colours }) {
   return (
     <group position={at}>
       <Tube height={stem} bottom={0.01} top={0.008} sides={8} bevel={0.003} color={colour.steel} outline={false} />
-      <Bar from={[0, stem - 0.004, 0]} to={top} size={0.007} color={colour.steel} outline={false} />
+      <Rod sides={4} from={[0, stem - 0.004, 0]} to={top} radius={0.007} color={colour.steel} outline={false} />
       <Block size={[head[0] + 0.02, head[1] + 0.01, head[2]]} at={[0, top[1], top[2] + 0.006]} rot={[-tilt, 0, 0]} color={colour.panel} bevel={0.008} />
       <Lit size={head} at={[0, top[1] + 0.012, top[2] - 0.006]} rot={[-tilt, 0, 0]} color={landmark.lit} outline={false} />
     </group>
@@ -128,7 +121,8 @@ export function Billboard({ place, district }: ModelProps) {
 
   const height = heightWithin(place.height, Billboard.heights)
   const { width, frame, cap } = POSTER
-  const posterH = width * POSTER_ASPECT
+  // The poster at its own shape (`place.posterSize`), never stretched.
+  const posterH = width / pictureAspect(place.posterSize)
   const panelH = posterH + 2 * frame
   // The panel is built upright in its own frame (y up its face from its foot, z out of its face) and tipped back about its
   // foot; `tipped` gives where a point of that frame stands. Its highest point, the cap rail's front edge, is at the place's height.
@@ -156,10 +150,10 @@ export function Billboard({ place, district }: ModelProps) {
       ))}
       {/* Cross bracing between the posts, under the panel, and a strut from each post to the sill at the panel's foot. */}
       {[-1, 1].map((s) => (
-        <Bar key={s} from={[-s * POSTS.x, ground + footing + 0.05, postZ]} to={[s * POSTS.x, panelBottom - 0.08, postZ]} size={0.012} color={colour.steel} />
+        <Rod sides={4} key={s} from={[-s * POSTS.x, ground + footing + 0.05, postZ]} to={[s * POSTS.x, panelBottom - 0.08, postZ]} radius={0.012} color={colour.steel} />
       ))}
       {[-1, 1].map((s) => (
-        <Bar key={`s${s}`} from={[s * POSTS.x, panelBottom - SILL.height / 2, postZ]} to={[s * POSTS.x, panelBottom - SILL.height / 2, PANEL.face - SILL.depth + 0.012]} size={0.012} color={colour.steel} />
+        <Rod sides={4} key={`s${s}`} from={[s * POSTS.x, panelBottom - SILL.height / 2, postZ]} to={[s * POSTS.x, panelBottom - SILL.height / 2, PANEL.face - SILL.depth + 0.012]} radius={0.012} color={colour.steel} />
       ))}
       <Block size={[width + 2 * frame + 0.02, SILL.height, SILL.depth]} at={[0, panelBottom - SILL.height / 2 + 0.004, PANEL.face - SILL.depth / 2 + 0.01]} color={colour.steel} bevel={0.012} />
 
@@ -206,20 +200,21 @@ export function Billboard({ place, district }: ModelProps) {
         const hang: Vec3 = [x, panelBottom - SILL.height + 0.01, PANEL.face - WALK_BARS.hang]
         return (
           <group key={x}>
-            <Bar from={hang} to={[x, walkY, PANEL.face - WALK_BARS.hang]} size={0.01} color={colour.steel} />
-            <Bar from={hang} to={[x, walkY - WALK_BARS.under, walkFront - WALK_BARS.front]} size={0.008} color={colour.steel} outline={false} />
+            <Rod sides={4} from={hang} to={[x, walkY, PANEL.face - WALK_BARS.hang]} radius={0.01} color={colour.steel} />
+            <Rod sides={4} from={hang} to={[x, walkY - WALK_BARS.under, walkFront - WALK_BARS.front]} radius={0.008} color={colour.steel} outline={false} />
           </group>
         )
       })}
       {Array.from({ length: CATWALK.posts }, (_, k) => {
         const span = width + 2 * (WALK_BARS.past - WALK_BARS.rail)
         const x = -span / 2 + (k * span) / (CATWALK.posts - 1)
-        return <Bar key={k} from={[x, walkY, walkFront - WALK_BARS.rail]} to={[x, walkY + CATWALK.rail, walkFront - WALK_BARS.rail]} size={0.008} color={colour.steel} outline={false} />
+        return <Rod sides={4} key={k} from={[x, walkY, walkFront - WALK_BARS.rail]} to={[x, walkY + CATWALK.rail, walkFront - WALK_BARS.rail]} radius={0.008} color={colour.steel} outline={false} />
       })}
-      <Bar
+      <Rod
+        sides={4}
         from={[-width / 2 - WALK_BARS.past, walkY + CATWALK.rail, walkFront - WALK_BARS.rail]}
         to={[width / 2 + WALK_BARS.past, walkY + CATWALK.rail, walkFront - WALK_BARS.rail]}
-        size={0.009}
+        radius={0.009}
         color={colour.steel}
       />
       {LAMPS.xs.map((x) => (
@@ -230,7 +225,7 @@ export function Billboard({ place, district }: ModelProps) {
 
       {/* The ladder up to the catwalk's right end. */}
       {[-1, 1].map((s) => (
-        <Bar key={s} from={[LADDER.x + (s * LADDER.width) / 2, ground, LADDER.z]} to={[LADDER.x + (s * LADDER.width) / 2, walkY + CATWALK.rail, LADDER.z - LADDER.lean]} size={0.009} color={colour.steel} />
+        <Rod sides={4} key={s} from={[LADDER.x + (s * LADDER.width) / 2, ground, LADDER.z]} to={[LADDER.x + (s * LADDER.width) / 2, walkY + CATWALK.rail, LADDER.z - LADDER.lean]} radius={0.009} color={colour.steel} />
       ))}
       {Array.from({ length: Math.floor((walkY - ground) / LADDER.rung) }, (_, k) => {
         const t = ((k + 1) * LADDER.rung) / (walkY + CATWALK.rail - ground)

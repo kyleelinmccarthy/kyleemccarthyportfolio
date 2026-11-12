@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { BackSide, Box3, DoubleSide, Matrix4, Raycaster, Texture, TextureLoader, Vector3, type Material, type Mesh, type Object3D } from 'three'
 import { FOCUS, MODEL_SCALE } from '@/lib/world/camera'
@@ -9,6 +9,7 @@ import { MODELS } from '@/components/world/models/registry'
 import type { ModelKey, Place } from '@/content/types'
 import { districts, places } from '@/content/world'
 import { DRAW_BUDGET, FOOTPRINT, OUTLINE, TRIANGLE_BUDGET, footprintRadius, triangleCount, withinFootprint } from '@/lib/world/kit'
+import { jpegSize } from './jpeg'
 import { mount } from './r3f'
 
 /*
@@ -315,24 +316,6 @@ export function expectSound(s: Awaited<ReturnType<typeof survey>>, height: numbe
   expect(s.draws, 'draw calls (R40)').toBeLessThanOrEqual(DRAW_BUDGET)
   expect(s.nonFinite, 'non-finite positions').toBe(0)
   expect(s.zeroNormals, 'zero-length normals').toBe(0)
-}
-
-/** A JPEG's real width and height in pixels, read from its frame header, as the browser will draw it. */
-export function jpegSize(file: string): [number, number] {
-  const bytes = readFileSync(file)
-  let at = 2
-  while (at + 9 < bytes.length) {
-    if (bytes[at] !== 0xff) {
-      at++
-      continue
-    }
-    const marker = bytes[at + 1]
-    const length = bytes.readUInt16BE(at + 2)
-    // A start-of-frame marker (C0 to CF, less the DHT, JPG and DAC markers) carries the height, then the width.
-    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) return [bytes.readUInt16BE(at + 7), bytes.readUInt16BE(at + 5)]
-    at += 2 + length
-  }
-  throw new Error(`no frame header in ${file}`)
 }
 
 /**

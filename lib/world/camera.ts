@@ -82,6 +82,17 @@ export function focusPose(ground: Vector3, frame: SurfaceFrame, modelHeight: num
   return { position, quaternion: lookRotation(position, target, up), up }
 }
 
+/**
+ * Where `focusPose` puts the camera for a landmark `modelHeight` tall, in the
+ * landmark's own model units (`MODEL_SCALE`): `back` in front of its origin
+ * (along +Z, the front, at azimuth 0) and `up` above its ground. A landmark
+ * uses it to keep a part in view under something that overhangs it.
+ */
+export function focusEye(modelHeight: number): { back: number; up: number } {
+  const h = modelHeight * MODEL_SCALE
+  return { back: (FOCUS.back + FOCUS.backPerHeight * h) / MODEL_SCALE, up: (FOCUS.up + FOCUS.upPerHeight * h) / MODEL_SCALE }
+}
+
 export function easeInOutCubic(k: number): number {
   return k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2
 }

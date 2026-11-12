@@ -1,11 +1,9 @@
 'use client'
 
 import { landmark } from '@/content/sky'
-import { Blob, Block, Extruded, Lit, Peak, Picture, Tube, Turned, blend, ellipseOutline, heightWithin, pointing, type Point2, type Vec3 } from './kit'
+import { Blob, Block, Extruded, Lit, Peak, Picture, Rod, Tube, Turned, blend, ellipseOutline, heightWithin, pictureAspect, pointing, type Point2, type Vec3 } from './kit'
 import type { ModelProps } from './registry'
 
-/** The painting's shape: the owner's piece is 1600 by 1013 pixels, and it is shown at that shape, never stretched. */
-const ART_ASPECT = 1600 / 1013
 /**
  * The canvas: the painting's width, the primed canvas round it (`rim`, also
  * how far it stands clear of the tray and the clamp), its thickness, and how
@@ -74,12 +72,6 @@ const SPLASHES: Array<{ at: [number, number]; size: [number, number]; paint: Pai
 
 type Paint = 'red' | 'blue' | 'teal' | 'gold' | 'purple' | 'wood'
 type Colours = Record<'wood' | 'deep' | 'canvas' | 'metal' | 'cloth' | 'stool' | 'ferrule' | 'dark', string> & Record<Paint, string>
-
-/** A square bar or a round rod from `from` to `to`. */
-function Rod({ from, to, radius, color, sides, outline = true }: { from: Vec3; to: Vec3; radius: number; color: string; sides?: number; outline?: boolean }) {
-  const rod = pointing(from, to)
-  return <Tube at={rod.at} rot={rod.rot} height={rod.length} bottom={radius} top={radius} sides={sides} bevel={radius * 0.4} color={color} outline={outline} />
-}
 
 /** A turned leg from its foot to its top: a ferrule at the foot, swelling a little above it and tapering to the top. */
 function TurnedLeg({ foot, top, colour }: { foot: Vec3; top: Vec3; colour: Colours }) {
@@ -165,7 +157,8 @@ export function Easel({ place, district }: ModelProps) {
   // with it; `lean` gives where a point of that frame stands.
   const lean = (x: number, y: number, z: number): Vec3 => [x, y * cos + z * sin, MAST.z - y * sin + z * cos]
   const mast = (height - MAST.finial) / cos
-  const artH = CANVAS.width / ART_ASPECT
+  // The painting at its own shape (`place.posterSize`), never stretched.
+  const artH = CANVAS.width / pictureAspect(place.posterSize)
   const canvas = { w: CANVAS.width + 2 * CANVAS.rim, h: artH + 2 * CANVAS.rim }
   const canvasTop = mast - MAST.above
   const trayTop = canvasTop - canvas.h

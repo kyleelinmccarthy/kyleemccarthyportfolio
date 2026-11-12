@@ -82,6 +82,7 @@ import {
   turnedMesh,
   wave,
   withinFootprint,
+  pointing,
   FLAME,
   dropPose,
   flameBreath,
@@ -143,6 +144,7 @@ export {
   flameOutline,
   flowerOutline,
   heightWithin,
+  pictureAspect,
   peakTop,
   pointing,
   stackUp,
@@ -280,6 +282,19 @@ export function Tube({
 }: Solid & { top: number; bottom: number; height: number; sides?: number; bevel?: number }) {
   const geometry = useShared(geometryKey('tube', top, bottom, height, sides, bevel), () => fromMeshData(tubeMesh(top, bottom, height, sides, bevel)))
   return <Inked geometry={geometry} {...rest} />
+}
+
+/**
+ * A straight rod of `radius` laid from `from` to `to` (`pointing`): an easel's
+ * stretcher, a lamp's arm, a cable, a brace. A `Tube` of even radius, so
+ * `sides` ≤ 8 makes a faceted bar (4: a square bar, a face to the front);
+ * `bevel` is a share of its radius by default (0.4). Two points in one place
+ * draw nothing.
+ */
+export function Rod({ from, to, radius, sides, bevel, color, outline }: { from: Vec3; to: Vec3; radius: number; sides?: number; bevel?: number; color: string; outline?: boolean }) {
+  const rod = pointing(from, to)
+  if (!(rod.length > 0)) return null
+  return <Tube at={rod.at} rot={rod.rot} height={rod.length} bottom={radius} top={radius} sides={sides} bevel={bevel ?? radius * 0.4} color={color} outline={outline} />
 }
 
 /**

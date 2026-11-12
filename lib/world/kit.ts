@@ -1026,6 +1026,19 @@ export function heightWithin(height: number, [low, high]: readonly [number, numb
   return Number.isFinite(height) ? Math.min(high, Math.max(low, height)) : low
 }
 
+/** The shape a picture is drawn at when its place does not give its size: a plain 4 by 3. */
+export const PICTURE_ASPECT = 4 / 3
+
+/**
+ * A picture's width over its height from its size in pixels (`place.posterSize`),
+ * so a landmark draws it at its own shape; a size that is missing or not two
+ * positive numbers gives the plain `PICTURE_ASPECT`.
+ */
+export function pictureAspect(size?: readonly [number, number]): number {
+  const [w, h] = size ?? [NaN, NaN]
+  return w > 0 && h > 0 && Number.isFinite(w / h) ? w / h : PICTURE_ASPECT
+}
+
 /**
  * Parts stacked from `base` up, each `heights[k]` tall: where each starts,
  * and last where the stack ends. A tower built this way has its top where its

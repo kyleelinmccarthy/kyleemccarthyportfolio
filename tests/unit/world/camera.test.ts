@@ -9,6 +9,7 @@ import {
   easeInOutCubic,
   flightAt,
   flightSeconds,
+  focusEye,
   focusPose,
   maxDistance,
   orbitPose,
@@ -120,6 +121,16 @@ describe('focus', () => {
     const d = dirOf({ lat: 0, lon: 0 }), f = surfaceFrame(d), g = d.clone().multiplyScalar(1.02), h = 2 * MODEL_SCALE
     const expected = g.clone().addScaledVector(f.up, FOCUS.up + FOCUS.upPerHeight * h).addScaledVector(f.south, FOCUS.back + FOCUS.backPerHeight * h)
     expect(focusPose(g, f, 2, 0).position.distanceTo(expected)).toBeCloseTo(0)
+  })
+
+  it('tells a landmark where its place camera stands, in the landmark’s own units', () => {
+    const d = dirOf({ lat: 10, lon: 40 }), f = surfaceFrame(d), g = d.clone().multiplyScalar(1.02)
+    for (const height of [1.0, 1.5, 2.4]) {
+      const seen = focusPose(g, f, height, 0).position.sub(g)
+      const eye = focusEye(height)
+      expect(seen.dot(f.up) / MODEL_SCALE).toBeCloseTo(eye.up, 6)
+      expect(seen.dot(f.south) / MODEL_SCALE).toBeCloseTo(eye.back, 6)
+    }
   })
 
   /** How tall a landmark `height` model units tall looks from its place camera, as an angle. */

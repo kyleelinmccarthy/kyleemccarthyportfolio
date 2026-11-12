@@ -5,7 +5,7 @@ import { Blob, Block, Bob, Extruded, Rounded, StreetLamp, Turned, blend, heightW
 import type { ModelProps } from './registry'
 
 /** The paved square: its size, where its middle stands, the slabs across and deep, the joint between them. */
-const PAVING = { width: 1.4, depth: 1.0, z: -0.04, height: 0.03, across: 4, deep: 3, joint: 0.014 }
+const PAVING = { width: 1.56, depth: 1.0, z: -0.04, height: 0.03, across: 4, deep: 3, joint: 0.014 }
 /**
  * The pillar box, standing at `z`: its radius, the plinth it stands on, the
  * cap's rim reaching out over the body and the dome over it, all as heights
@@ -21,9 +21,11 @@ const DOOR = { width: 0.15, height: 0.22, below: 0.14, proud: 0.008, plate: [0.0
  * the bottom of its bob and the box's top.
  */
 const LETTER = { size: [0.22, 0.145, 0.01] as Vec3, tilt: [-0.25, 0.1, 0.16] as Vec3, bob: 0.025, speed: 1.1, gap: 0.03 }
-/** The bench at the left of the square, and the bundle of letters tied up on it. */
-const BENCH = { at: [-0.56, 0, 0.1] as Vec3, length: 0.56, seat: 0.19, depth: 0.15, slats: 3, back: 0.15, turn: 0.35 }
-const BUNDLE = { at: 0.14, letters: 3, size: [0.13, 0.014, 0.09] as Vec3 }
+/** The bench at the left of the square, its legs on the paving, and the bundle of letters tied up on it (`step` apart in the pile). */
+const BENCH = { at: [-0.5, 0, 0.1] as Vec3, length: 0.56, seat: 0.19, depth: 0.15, slats: 3, back: 0.15, turn: 0.35 }
+const BUNDLE = { at: 0.14, letters: 3, step: 0.009 }
+/** An envelope lying flat: width, thickness, depth. */
+const ENVELOPE: Vec3 = [0.13, 0.008, 0.09]
 /** The hedge along the back of the square, and the blossom on it. */
 const HEDGE = {
   size: [1.12, 0.26, 0.2] as Vec3,
@@ -59,10 +61,10 @@ function flapOutline(width: number, depth: number): Point2[] {
 
 /** An envelope lying flat, its middle at `at`, turned `turn` about the upright: no words on it, a stamp in its corner. */
 function LyingLetter({ at, turn, colour, stamp = true }: { at: Vec3; turn: number; colour: Colours; stamp?: boolean }) {
-  const [w, , d] = BUNDLE.size
+  const [w, t, d] = ENVELOPE
   return (
     <group position={at} rotation={[0, turn, 0]}>
-      <Block size={[w, 0.008, d]} at={[0, 0.004, 0]} color={colour.paper} bevel={0.003} />
+      <Block size={ENVELOPE} at={[0, t / 2, 0]} color={colour.paper} bevel={0.003} />
       {stamp && <Block size={[0.024, 0.003, 0.028]} at={[w / 2 - 0.022, 0.009, -d / 2 + 0.022]} color={colour.stamp} bevel={0.001} outline={false} />}
     </group>
   )
@@ -187,10 +189,10 @@ export function Postbox({ place, district }: ModelProps) {
         ))}
         <group position={[BUNDLE.at, floor + BENCH.seat + 0.004, 0.005]} rotation={[0, -0.3, 0]}>
           {Array.from({ length: BUNDLE.letters }, (_, k) => (
-            <LyingLetter key={k} at={[(k % 2) * 0.006, k * 0.009, -(k % 2) * 0.005]} turn={(k - 1) * 0.06} colour={colour} stamp={k === BUNDLE.letters - 1} />
+            <LyingLetter key={k} at={[(k % 2) * 0.006, k * BUNDLE.step, -(k % 2) * 0.005]} turn={(k - 1) * 0.06} colour={colour} stamp={k === BUNDLE.letters - 1} />
           ))}
-          <Block size={[0.008, BUNDLE.letters * 0.009 + 0.008, BUNDLE.size[2] + 0.006]} at={[0, (BUNDLE.letters * 0.009) / 2 + 0.002, 0]} color={colour.string} bevel={0.002} outline={false} />
-          <Block size={[BUNDLE.size[0] + 0.006, BUNDLE.letters * 0.009 + 0.008, 0.008]} at={[0, (BUNDLE.letters * 0.009) / 2 + 0.002, 0]} color={colour.string} bevel={0.002} outline={false} />
+          <Block size={[0.008, BUNDLE.letters * BUNDLE.step + 0.008, ENVELOPE[2] + 0.006]} at={[0, (BUNDLE.letters * BUNDLE.step) / 2 + 0.002, 0]} color={colour.string} bevel={0.002} outline={false} />
+          <Block size={[ENVELOPE[0] + 0.006, BUNDLE.letters * BUNDLE.step + 0.008, 0.008]} at={[0, (BUNDLE.letters * BUNDLE.step) / 2 + 0.002, 0]} color={colour.string} bevel={0.002} outline={false} />
         </group>
       </group>
 

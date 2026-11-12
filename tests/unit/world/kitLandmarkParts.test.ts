@@ -16,6 +16,8 @@ import {
   gableRoofParts,
   gableSoffit,
   heightWithin,
+  PICTURE_ASPECT,
+  pictureAspect,
   stackUp,
   peakMesh,
   peakTop,
@@ -459,6 +461,15 @@ describe('a landmark’s heights', () => {
     expect(heightWithin(0.4, [1.0, 1.6])).toBe(1.0)
     expect(heightWithin(2.0, [1.0, 1.6])).toBe(1.6)
     expect(heightWithin(NaN, [1.0, 1.6])).toBe(1.0)
+  })
+
+  it('draws a picture at the shape its size in pixels gives, and a plain 4 by 3 without one', () => {
+    expect(pictureAspect([1600, 2009])).toBeCloseTo(1600 / 2009, 12)
+    expect(pictureAspect([920, 430])).toBeCloseTo(920 / 430, 12)
+    for (const odd of [undefined, [0, 100], [100, 0], [-1, 2], [NaN, 5], [Infinity, 5]] as Array<[number, number] | undefined>) {
+      expect(pictureAspect(odd), String(odd)).toBe(PICTURE_ASPECT)
+    }
+    expect(PICTURE_ASPECT).toBeCloseTo(4 / 3, 12)
   })
 
   it('stacks parts from the ground up: each starts where the one below ends', () => {

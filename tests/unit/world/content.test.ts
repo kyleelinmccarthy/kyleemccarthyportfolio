@@ -1,4 +1,7 @@
 import { describe, it, expect } from 'vitest'
+import { existsSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { jpegSize } from './jpeg'
 import { projects } from '@/content/projects'
 import { districts, places, tourOrder, placeById } from '@/content/world'
 import { looks, greetings, constellations, welcome, dayHours } from '@/content/sky'
@@ -31,6 +34,16 @@ describe('world content', () => {
   it('tours every place exactly once, starting at home and ending at the postbox', () => {
     expect([...tourOrder].sort()).toEqual(places.map((p) => p.id).sort())
     expect(tourOrder[0]).toBe('home'); expect(tourOrder[1]).toBe('three-things'); expect(tourOrder.at(-1)).toBe('post')
+  })
+  it('gives every poster a file on disk and its size in pixels, as the file stores them', () => {
+    const withPosters = places.filter((p) => p.poster)
+    expect(withPosters.length).toBeGreaterThan(0)
+    for (const p of places) expect(Boolean(p.posterSize), `${p.id}: a size only with a poster`).toBe(Boolean(p.poster))
+    for (const p of withPosters) {
+      const file = resolve(__dirname, '../../../public', `.${p.poster}`)
+      expect(existsSync(file), p.id).toBe(true)
+      expect(p.posterSize, p.id).toEqual(jpegSize(file))
+    }
   })
   it('looks places up by id', () => {
     expect(placeById('beacon')?.model).toBe('lighthouse')

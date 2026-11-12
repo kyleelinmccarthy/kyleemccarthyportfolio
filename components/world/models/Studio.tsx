@@ -1,6 +1,7 @@
 'use client'
 
 import { landmark } from '@/content/sky'
+import { focusEye } from '@/lib/world/camera'
 import {
   Blob,
   Block,
@@ -34,9 +35,9 @@ const PARAPET: Parapet = { height: 0.05, thick: 0.035, bevel: 0.01 }
  * `reach`, a fascia round its edge with a row of bulbs along it and a
  * sparkle (the studio's own four-point star) on its front. `drop` is how far its fascia's foot stands under the ground floor's top.
  */
-const MARQUEE = { width: 1.12, reach: 0.32, fascia: 0.12, slab: 0.035, drop: 0.07, bulbs: 15, sideBulbs: 4, bulb: 0.03 }
+const MARQUEE = { width: 1.12, reach: 0.2, fascia: 0.1, slab: 0.035, drop: 0.04, bulbs: 15, sideBulbs: 3, bulb: 0.03 }
 /** The sparkles' outer radii (the big one fits between the fascia's trims), and how far out the small ones stand. */
-const SPARKLE = { big: 0.044, small: 0.024, side: 0.11 }
+const SPARKLE = { big: 0.034, small: 0.02, side: 0.11 }
 /**
  * The joystick on the roof: its rounded base, the stick and the ball on top,
  * two buttons beside it. The stick wiggles gently about its foot, two sways
@@ -67,7 +68,16 @@ const BUTTONS: Array<{ x: number; z: number }> = [
 /** The joystick's height above the roof deck: its base, the stick and the ball's top, less what is set into the deck. */
 const JOYSTICK_TALL = JOYSTICK.base[1] + JOYSTICK.pivot + JOYSTICK.stick + JOYSTICK.ball * (JOYSTICK.rise + 1) - JOYSTICK.seat
 /** The front: the shop window left of the door, three windows above. */
-const FRONT = { window: { x: -0.27, size: [0.44, 0.24] as [number, number] }, door: { x: 0.27, width: 0.19 }, upper: [-0.38, 0, 0.38] }
+const FRONT = { window: { x: -0.27, width: 0.44 }, door: { x: 0.27, width: 0.19 }, upper: [-0.38, 0, 0.38] }
+/**
+ * The shop window under the marquee: its pane stands no lower than `lowest`
+ * over the floor (its sill clear of the plinth) and is at most `most` tall;
+ * its top, frame and all, stands `clear` under the line the place camera sees
+ * along past the marquee's front edge, so the whole window shows from the
+ * place view at every height the studio is built for. `frame` is the
+ * window's frame above its pane. The side windows downstairs stand at `side`.
+ */
+const SHOP_WINDOW = { lowest: 0.12, most: 0.24, clear: 0.01, frame: 0.032, side: { y: 0.25, size: [0.26, 0.2] as [number, number] } }
 /**
  * How the upper windows sit over the marquee: `under` is how far a window's
  * sill and frame reach below its pane, `over` its frame above, `clear` the
@@ -151,7 +161,7 @@ function Marquee({ at, colour }: { at: Vec3; colour: Colours }) {
 function Joystick({ at, colour }: { at: Vec3; colour: Colours }) {
   const [w, h] = JOYSTICK.base
   return (
-    <group position={at}>
+    <group position={at} name="joystick">
       <Rounded size={JOYSTICK.base} round={0.3} at={[0, h / 2, 0]} color={colour.deep} />
       {BUTTONS.map(({ x, z }, k) => (
         <Tube key={k} at={[x, h - 0.01, z]} top={0.04} bottom={0.045} height={0.045} bevel={0.014} color={k ? colour.gold : colour.ball} />
@@ -233,9 +243,16 @@ export function Studio({ place, district }: ModelProps) {
   const { width, depth, z } = BUILDING
   const front = z + depth / 2
   const back = z - depth / 2
-  const windowY = floor + 0.07 + FRONT.window.size[1] / 2 + 0.06
   const doorHeight = groundTop - floor - MARQUEE.drop - 0.07
   const marqueeY = groundTop - MARQUEE.drop
+  // The place camera looks down past the marquee's front edge: on the wall it hides all above that line.
+  const eye = focusEye(height)
+  const edge = front + MARQUEE.reach
+  const sightOnWall = marqueeY - (MARQUEE.reach * (eye.up - marqueeY)) / (eye.back - edge)
+  const paneTop = sightOnWall - SHOP_WINDOW.clear - SHOP_WINDOW.frame
+  const paneLow = floor + SHOP_WINDOW.lowest
+  const shopWindow: [number, number] = [FRONT.window.width, Math.min(SHOP_WINDOW.most, paneTop - paneLow)]
+  const windowY = paneTop - shopWindow[1] / 2
   // The upper windows stand clear of the marquee's top and the cornice, their panes as tall as the wall between allows.
   const marqueeTop = marqueeY + MARQUEE.fascia
   const room = wallTop - marqueeTop - 2 * UPPER.clear - UPPER.under - UPPER.over
@@ -256,7 +273,7 @@ export function Studio({ place, district }: ModelProps) {
       />
 
       {/* The front: the shop window and the door under the marquee, three windows above. */}
-      <Window size={FRONT.window.size} at={[FRONT.window.x, windowY, front]} frame={colour.trim} />
+      <Window size={shopWindow} at={[FRONT.window.x, windowY, front]} frame={colour.trim} />
       <Door size={[FRONT.door.width, doorHeight]} at={[FRONT.door.x, floor, front]} color={colour.deep} frame={colour.trim} step={colour.trim} />
       <Marquee at={[0, marqueeY, front]} colour={colour} />
       {FRONT.upper.map((x) => (
@@ -269,7 +286,7 @@ export function Studio({ place, district }: ModelProps) {
         )),
       )}
       {[-1, 1].map((s) => (
-        <Window key={`g${s}`} size={[0.26, 0.2]} at={[s * (width / 2), windowY, z]} rot={[0, (s * Math.PI) / 2, 0]} frame={colour.trim} />
+        <Window key={`g${s}`} size={SHOP_WINDOW.side.size} at={[s * (width / 2), floor + SHOP_WINDOW.side.y, z]} rot={[0, (s * Math.PI) / 2, 0]} frame={colour.trim} />
       ))}
       {[-0.3, 0.3].map((x) => (
         <Window key={`b${x}`} size={upperWindow} at={[x, upperY, back]} rot={[0, Math.PI, 0]} frame={colour.trim} />

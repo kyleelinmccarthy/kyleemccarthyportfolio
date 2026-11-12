@@ -5,6 +5,7 @@ import {
   Blob,
   Block,
   Brickwork,
+  pictureAspect,
   Door,
   Extruded,
   Lit,
@@ -31,9 +32,8 @@ import type { ModelProps } from './registry'
 const FLOOR = { width: 2.0, depth: 1.3, height: 0.04, kerb: 0.07 }
 /** The brick wall along the back: where its face stands, how wide and thick it is, and its coping. */
 const WALL = { z: -0.42, width: 1.9, thick: 0.16, coping: 0.06 }
-/** The poster on the wall (the capsule art is 920 by 430), in its frame. */
+/** The poster on the wall, in its frame; its height follows the picture's shape. */
 export const POSTER = { x: -0.44, width: 0.66, frame: 0.03 }
-const POSTER_ASPECT = 430 / 920
 /** The shop window under its striped awning, and the door beside it. */
 const SHOP = { x: 0.46, window: [0.5, 0.34] as [number, number], awning: { width: 0.66, reach: 0.3, drop: 0.13, stripes: 8 } }
 const DOOR_X = -0.02
@@ -353,7 +353,8 @@ export function Alley({ place, district }: ModelProps) {
   const floor = FLOOR.height
   const wallHigh = wallTop - floor - WALL.coping
   const front = WALL.z + WALL.thick / 2
-  const posterH = POSTER.width * POSTER_ASPECT
+  // The poster at its own shape (`place.posterSize`), never stretched.
+  const posterH = POSTER.width / pictureAspect(place.posterSize)
   const posterY = wallTop - WALL.coping - 0.36
   const windowY = floor + 0.46
   const awningY = windowY + SHOP.window[1] / 2 + 0.17

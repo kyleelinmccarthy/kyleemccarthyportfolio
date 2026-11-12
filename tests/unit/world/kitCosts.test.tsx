@@ -24,6 +24,7 @@ import {
   Peak,
   Picture,
   Ring,
+  Rod,
   Roof,
   Signal,
   StreetLamp,
@@ -108,6 +109,7 @@ const COSTS: Array<{ part: string; figure: string; element: ReactElement }> = [
   { part: 'Door(', figure: '664', element: <Door size={[0.24, 0.34]} color={C} /> },
   { part: 'StreetLamp(', figure: '860', element: <StreetLamp height={0.36} color={C} /> },
   { part: 'StreetLamp(', figure: '950 with its foot', element: <StreetLamp height={0.36} foot={C} color={C} /> },
+  { part: 'Rod(', figure: '520 for a 6-sided rod', element: <Rod from={[0, 0, 0]} to={[0.3, 0.4, 0]} radius={0.016} sides={6} color={C} /> },
   { part: 'Picture(', figure: '2', element: <Picture src="/media/missing.jpg" size={[0.6, 0.4]} /> },
   { part: 'ContactShadow', figure: '288', element: <ContactShadow /> },
 ]

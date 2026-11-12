@@ -1,41 +1,48 @@
 'use client'
 
 import { landmark } from '@/content/sky'
-import { Blob, Block, Extruded, Lit, Peak, Picture, Tube, Tufted, Turned, blend, heightWithin, pointing, type Point2, type Vec3 } from './kit'
+import { Blob, Block, Lit, Peak, Picture, Rod, Tube, Turned, blend, heightWithin, pictureAspect, pointing, type Point2, type Vec3 } from './kit'
 import type { ModelProps } from './registry'
 
-/** The design's shape: the owner's drawing is 1600 by 2009 pixels, and it is shown at that shape, never stretched. */
-const ART_ASPECT = 1600 / 2009
-/**
- * The drawing board: its width, its length up the slope, its thickness, how
- * far it is tilted up from flat (radians: well back toward the camera, so the
- * design shows from above too), where its front edge stands (z), and how far
- * its top edge stands under the place's height.
- */
-const BOARD = { width: 1.34, slope: 0.95, thick: 0.04, tilt: 0.75, front: 0.42, under: 0.02 }
+/** The design's height up the board; its width follows the picture's own shape (`place.posterSize`), never stretched. */
+const ART = { height: 1.0 }
 /**
  * The sheet of paper the design is drawn on, up the board's slope: where its
  * foot stands, the paper's margin round the drawing, and how far the drawing
- * stands in front of the paper. The drawing takes the rest of the slope, less
- * `top`.
+ * stands in front of the paper; `top` is the board left above the sheet.
  */
 const SHEET = { from: 0.13, margin: 0.025, thick: 0.004, lift: 0.005, top: 0.035 }
+/**
+ * The drawing board: the bare board left of and right of the sheet (`margin`),
+ * its thickness, how far it is tilted up from flat (radians: well back toward
+ * the camera, so the design shows from above too), where its front edge stands
+ * (z), and how far its top edge stands under the place's height. Its width is
+ * the sheet's and its margins, its length up the slope the sheet's and what is
+ * left at its foot and top, so the design fills most of it.
+ */
+const BOARD = { margin: 0.1, thick: 0.04, tilt: 0.75, front: 0.42, under: 0.02 }
+const SLOPE = SHEET.from + ART.height + 2 * SHEET.margin + SHEET.top
 /** The tape at the sheet's corners. */
 const TAPE: Vec3 = [0.05, 0.018, 0.003]
 /** The parallel rule parked at the board's foot, under the sheet; its cable runs up the sides and across the top over pulleys. */
 const RULE = { at: 0.075, width: 0.045, thick: 0.016, cable: 0.004, inset: 0.035 }
 /** The pencil ledge along the board's front edge. */
 const LEDGE = { height: 0.03, depth: 0.05 }
-/** The stand: two trestles in from the board's ends, the posts' section, where they meet the board (up its slope), the foot bars and the stretcher. */
-const STAND = { x: 0.5, post: 0.06, frontAt: 0.18, backAt: 0.78, foot: [0.075, 0.05] as [number, number], stretcher: 0.16 }
 /**
- * The lamp clamped to the board's top edge at `x`: its arms meet at the elbow
- * `rise` over the place's height, `out` past the clamp and `back` behind it;
- * the head hangs just past the board's right edge (`head.x`), `over` its face
- * at `along` up its slope, its shade turned in across the board onto `aim`
- * (across and up the slope), so the bulb in its mouth shows from the front.
+ * The stand: two trestles `inset` in from the board's ends, the posts'
+ * section, where they meet the board (a share of the way up its slope), the
+ * foot bars and the stretcher.
  */
-const LAMP = { x: 0.58, rise: 0.08, out: 0.16, back: 0.14, head: { x: 0.74, along: 0.6, over: 0.2 }, aim: [0.3, 0.42] as [number, number], arm: 0.011 }
+const STAND = { inset: 0.14, post: 0.06, frontAt: 0.19, backAt: 0.82, foot: [0.075, 0.05] as [number, number], stretcher: 0.16 }
+/**
+ * The lamp clamped to the board's top edge `clamp` in from its right end: its
+ * arms meet at the elbow `rise` over the place's height, `out` past the clamp
+ * and `back` behind it; the head hangs `head.past` the board's right edge,
+ * `over` its face a share `along` of the way up its slope, its shade turned in
+ * across the board onto the sheet's right edge a share `aim` up the slope, so
+ * the bulb in its mouth shows from the front.
+ */
+const LAMP = { clamp: 0.09, rise: 0.08, out: 0.16, back: 0.14, head: { past: 0.07, along: 0.63, over: 0.2 }, aim: 0.44, arm: 0.011 }
 const SHADE: Point2[] = [
   [0, 0],
   [0.075, 0],
@@ -50,9 +57,6 @@ const LEDGE_PENCILS: Array<{ x: number; length: number; paint: Paint }> = [
   { x: -0.12, length: 0.15, paint: 'red' },
   { x: 0.42, length: 0.17, paint: 'teal' },
 ]
-/** The set square lying in the board's left margin, and the eraser by it: up the slope and across. */
-const SET_SQUARE = { x: -0.5, along: 0.5, legs: [0.2, 0.15] as [number, number], turn: 0.25 }
-const ERASER = { x: -0.46, along: 0.28, size: [0.07, 0.035, 0.025] as Vec3 }
 /** The taboret at the right: where it stands, its body, its drawers; the ink bottles, pencil cup and pencils on it. */
 const TABORET = { at: [0.88, 0, 0.12] as Vec3, size: [0.28, 0.42, 0.28] as Vec3, drawers: 2 }
 const INKS: Array<{ at: [number, number]; paint: Paint }> = [
@@ -75,17 +79,9 @@ const CUP_PENCILS: Array<{ lean: [number, number]; length: number; paint: Paint 
 ]
 /** The drafting stool at the left: where it stands, its seat, its post and its feet. */
 const STOOL = { at: [-0.86, 0, 0.22] as Vec3, seat: 0.36, radius: 0.13, cushion: 0.045, post: 0.022, feet: 0.15 }
-/** A crumpled sheet thrown down by the stand. */
-const CRUMPLE: Vec3 = [-0.3, 0.045, 0.55]
 
 type Paint = 'gold' | 'red' | 'teal' | 'indigo'
-type Colours = Record<'board' | 'edge' | 'stand' | 'paper' | 'tape' | 'rule' | 'cable' | 'metal' | 'wood' | 'taboret' | 'seat' | 'square' | 'eraser' | 'lead', string> & Record<Paint, string>
-
-/** A rod from `from` to `to`. */
-function Rod({ from, to, radius, color, sides, outline = true }: { from: Vec3; to: Vec3; radius: number; color: string; sides?: number; outline?: boolean }) {
-  const rod = pointing(from, to)
-  return <Tube at={rod.at} rot={rod.rot} height={rod.length} bottom={radius} top={radius} sides={sides} bevel={radius * 0.4} color={color} outline={outline} />
-}
+type Colours = Record<'board' | 'edge' | 'stand' | 'paper' | 'tape' | 'rule' | 'cable' | 'metal' | 'wood' | 'taboret' | 'seat' | 'lead', string> & Record<Paint, string>
 
 /** A hexagonal pencil from `from` (its end) to `to` (its point): painted body, bare wood cone, lead tip. */
 function Pencil({ from, to, color, colour, outline = true }: { from: Vec3; to: Vec3; color: string; colour: Colours; outline?: boolean }) {
@@ -106,22 +102,23 @@ function Pencil({ from, to, color, colour, outline = true }: { from: Vec3; to: V
  * designs (`place.poster`, through `Picture`, at the image's own shape) taped
  * to its board. The board tilts well back toward the camera, so the design
  * shows from above as well, on a stand of two trestles; a parallel rule is
- * parked at its foot on its cable and pulleys, pencils lie on the ledge, a
- * set square and an eraser in the margin, and an architect's lamp clamped to
- * the board's top corner leans its shade over it, lit at dusk. A taboret of
- * drawers at the side carries ink bottles and a cup of pencils; a drafting
- * stool waits at the other side, and a crumpled sheet lies on the floor.
+ * parked at its foot on its cable and pulleys, pencils lie on the ledge, and
+ * an architect's lamp clamped to the board's top corner leans its shade over
+ * it, lit at dusk. A taboret of drawers at the side carries ink bottles and a
+ * cup of pencils; a drafting stool waits at the other side. The design is 1.0
+ * up the slope (`ART`) and the board is cut to it, so the design fills most of
+ * the board.
  *
  * Three levels of detail. The main mass: the board and its stand. The
  * secondary forms: the paper, the ledge, the rule and its cable, the
  * trestles' feet and stretcher, the lamp's arms, the taboret, the stool. The
- * props: pencils, tape, set square, eraser, inks, the cup, the crumpled sheet.
+ * props: pencils, tape, inks, the cup.
  *
  * The design faces +Z and up the board's tilt; nothing stands in front of its
  * face (its own test holds that: the lamp leans over the margin, the rule is
  * parked under the sheet). It is drawn at its own colours (`Picture`'s `lit`),
  * as the lamp over it shows it at night. Built from the top down: the board's
- * top edge stands just under the place's height, from 1.0 to 1.2
+ * top edge stands just under the place's height, from 1.25 to 1.6
  * (`DraftingTable.heights`), the lamp's elbow a little over it; the stand's
  * posts take what the board leaves under it.
  */
@@ -138,8 +135,6 @@ export function DraftingTable({ place, district }: ModelProps) {
     wood: blend(landmark.wood, landmark.sand, 0.35),
     taboret: blend(district.color, landmark.cream, 0.4),
     seat: blend(district.color, landmark.indigo, 0.2),
-    square: blend(landmark.teal, landmark.sky, 0.5),
-    eraser: landmark.pink,
     lead: landmark.indigo,
     gold: landmark.gold,
     red: landmark.red,
@@ -149,19 +144,23 @@ export function DraftingTable({ place, district }: ModelProps) {
 
   const height = heightWithin(place.height, DraftingTable.heights)
   const [cos, sin] = [Math.cos(BOARD.tilt), Math.sin(BOARD.tilt)]
-  const front = height - BOARD.under - BOARD.slope * sin
+  const front = height - BOARD.under - SLOPE * sin
   // The board's own frame: x across, `along` up its slope from its front edge, `out` from its face. `tipped` gives where a point of it stands.
   const tipped = (x: number, along: number, out: number): Vec3 => [x, front + along * sin + out * cos, BOARD.front - along * cos + out * sin]
-  const artH = BOARD.slope - SHEET.from - 2 * SHEET.margin - SHEET.top
-  const artW = artH * ART_ASPECT
+  // The design at its own shape, the sheet round it, the board round the sheet.
+  const artH = ART.height
+  const artW = artH * pictureAspect(place.posterSize)
   const sheet = { w: artW + 2 * SHEET.margin, h: artH + 2 * SHEET.margin }
+  const boardW = sheet.w + 2 * BOARD.margin
+  const standX = boardW / 2 - STAND.inset
   const artMid = SHEET.from + sheet.h / 2
-  const cableX = BOARD.width / 2 - RULE.inset
-  const cableTop = BOARD.slope - 0.03
-  const elbow: Vec3 = [LAMP.x + LAMP.out, height + LAMP.rise, tipped(0, BOARD.slope, 0)[2] - LAMP.back]
-  const clamp = tipped(LAMP.x, BOARD.slope, 0.02)
-  const head = tipped(LAMP.head.x, LAMP.head.along, LAMP.head.over)
-  const aim = tipped(LAMP.aim[0], LAMP.aim[1], 0)
+  const cableX = boardW / 2 - RULE.inset
+  const cableTop = SLOPE - 0.03
+  const lampX = boardW / 2 - LAMP.clamp
+  const elbow: Vec3 = [lampX + LAMP.out, height + LAMP.rise, tipped(0, SLOPE, 0)[2] - LAMP.back]
+  const clamp = tipped(lampX, SLOPE, 0.02)
+  const head = tipped(boardW / 2 + LAMP.head.past, LAMP.head.along * SLOPE, LAMP.head.over)
+  const aim = tipped(sheet.w / 2, LAMP.aim * SLOPE, 0)
   // The shade's axis points away from the board, its mouth (y = 0) toward it.
   const shade = pointing(head, [2 * head[0] - aim[0], 2 * head[1] - aim[1], 2 * head[2] - aim[2]])
 
@@ -169,11 +168,11 @@ export function DraftingTable({ place, district }: ModelProps) {
     <group>
       {/* The stand: on each side a front and a back post on a foot bar, a stretcher between the two sides. */}
       {[-1, 1].map((s) => {
-        const [, yf, zf] = tipped(0, STAND.frontAt, -BOARD.thick)
-        const [, yb, zb] = tipped(0, STAND.backAt, -BOARD.thick)
+        const [, yf, zf] = tipped(0, STAND.frontAt * SLOPE, -BOARD.thick)
+        const [, yb, zb] = tipped(0, STAND.backAt * SLOPE, -BOARD.thick)
         const [fw, fh] = STAND.foot
         return (
-          <group key={s} position={[s * STAND.x, 0, 0]}>
+          <group key={s} position={[s * standX, 0, 0]}>
             <Block size={[fw, fh, zf - zb + 0.24]} at={[0, fh / 2, (zf + zb) / 2]} color={colour.stand} bevel={0.014} />
             {[zf + 0.1, zb - 0.1].map((z) => (
               <Block key={z} size={[fw + 0.02, 0.018, 0.05]} at={[0, 0.006, z]} color={colour.metal} bevel={0.005} outline={false} />
@@ -186,19 +185,19 @@ export function DraftingTable({ place, district }: ModelProps) {
         )
       })}
       {(() => {
-        const [, , zf] = tipped(0, STAND.frontAt, 0)
-        const [, , zb] = tipped(0, STAND.backAt, 0)
-        return <Block size={[2 * STAND.x, 0.05, 0.05]} at={[0, STAND.stretcher, (zf + zb) / 2]} color={colour.stand} bevel={0.012} />
+        const [, , zf] = tipped(0, STAND.frontAt * SLOPE, 0)
+        const [, , zb] = tipped(0, STAND.backAt * SLOPE, 0)
+        return <Block size={[2 * standX, 0.05, 0.05]} at={[0, STAND.stretcher, (zf + zb) / 2]} color={colour.stand} bevel={0.012} />
       })()}
 
       {/* The board, tilted up toward the back, and all that lies on it. */}
       <group position={[0, front, BOARD.front]} rotation={[-(Math.PI / 2 - BOARD.tilt), 0, 0]}>
-        <Block size={[BOARD.width, BOARD.slope, BOARD.thick]} at={[0, BOARD.slope / 2, -BOARD.thick / 2]} color={colour.board} bevel={0.012} />
+        <Block size={[boardW, SLOPE, BOARD.thick]} at={[0, SLOPE / 2, -BOARD.thick / 2]} color={colour.board} bevel={0.012} />
         {/* A wooden edge along its ends, and the pencil ledge along its foot. */}
         {[-1, 1].map((s) => (
-          <Block key={s} size={[0.03, BOARD.slope, BOARD.thick + 0.006]} at={[s * (BOARD.width / 2 + 0.013), BOARD.slope / 2, -BOARD.thick / 2]} color={colour.edge} bevel={0.008} />
+          <Block key={s} size={[0.03, SLOPE, BOARD.thick + 0.006]} at={[s * (boardW / 2 + 0.013), SLOPE / 2, -BOARD.thick / 2]} color={colour.edge} bevel={0.008} />
         ))}
-        <Block size={[BOARD.width + 0.08, LEDGE.depth, LEDGE.height]} at={[0, -LEDGE.depth / 2 + 0.012, LEDGE.height / 2 - 0.022]} color={colour.edge} bevel={0.01} />
+        <Block size={[boardW + 0.08, LEDGE.depth, LEDGE.height]} at={[0, -LEDGE.depth / 2 + 0.012, LEDGE.height / 2 - 0.022]} color={colour.edge} bevel={0.01} />
         {LEDGE_PENCILS.map(({ x, length, paint }) => (
           <Pencil key={x} from={[x - length / 2, -0.012, LEDGE.height - 0.012]} to={[x + length / 2, -0.012, LEDGE.height - 0.012]} color={colour[paint]} colour={colour} />
         ))}
@@ -225,17 +224,6 @@ export function DraftingTable({ place, district }: ModelProps) {
           </group>
         ))}
         <Rod from={[-cableX, cableTop, 0.008]} to={[cableX, cableTop, 0.008]} radius={RULE.cable} sides={4} color={colour.cable} outline={false} />
-
-        {/* A set square and an eraser in the left margin. */}
-        <Extruded
-          shape={[[0, 0], [SET_SQUARE.legs[0], 0], [0, SET_SQUARE.legs[1]]]}
-          depth={0.006}
-          at={[SET_SQUARE.x, SET_SQUARE.along, 0.003]}
-          rot={[0, 0, SET_SQUARE.turn]}
-          color={colour.square}
-          bevel={0.002}
-        />
-        <Block size={ERASER.size} at={[ERASER.x, ERASER.along, ERASER.size[2] / 2]} rot={[0, 0, 0.4]} color={colour.eraser} bevel={0.008} />
       </group>
 
       {/* The lamp: a clamp on the board's top edge, two arms meeting at the elbow, the shade leaning over the right margin. */}
@@ -292,8 +280,6 @@ export function DraftingTable({ place, district }: ModelProps) {
         <Tube at={[0, 0.02, 0]} height={STOOL.seat - STOOL.cushion} bottom={STOOL.post} top={STOOL.post} sides={8} bevel={0.006} color={colour.metal} />
         <Tube at={[0, STOOL.seat - STOOL.cushion - 0.004, 0]} height={STOOL.cushion} bottom={STOOL.radius * 0.94} top={STOOL.radius} bevel={0.02} color={colour.seat} />
       </group>
-
-      <Tufted radius={0.042} squash={[1, 0.9, 1.05]} tufts={9} depth={0.28} at={CRUMPLE} color={colour.paper} />
     </group>
   )
 }
@@ -301,4 +287,4 @@ export function DraftingTable({ place, district }: ModelProps) {
 /** Its shadow covers the stand, the taboret and the stool. */
 DraftingTable.shadow = 1.05
 /** The heights it follows: the board's top edge stands just under the place's height, the stand taking what the board leaves. */
-DraftingTable.heights = [1.0, 1.2] as const
+DraftingTable.heights = [1.25, 1.6] as const
