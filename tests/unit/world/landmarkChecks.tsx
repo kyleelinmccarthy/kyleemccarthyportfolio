@@ -1,5 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
-import { BackSide, DoubleSide, Raycaster, Vector3, type Material, type Mesh, type Object3D } from 'three'
+import { existsSync, readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { BackSide, Box3, DoubleSide, Matrix4, Raycaster, Texture, TextureLoader, Vector3, type Material, type Mesh, type Object3D } from 'three'
 import { FOCUS, MODEL_SCALE } from '@/lib/world/camera'
 import { GenericModel } from '@/components/world/models/GenericModel'
 import { Batched } from '@/components/world/models/kit'
@@ -313,6 +315,117 @@ export function expectSound(s: Awaited<ReturnType<typeof survey>>, height: numbe
   expect(s.draws, 'draw calls (R40)').toBeLessThanOrEqual(DRAW_BUDGET)
   expect(s.nonFinite, 'non-finite positions').toBe(0)
   expect(s.zeroNormals, 'zero-length normals').toBe(0)
+}
+
+/** A JPEG's real width and height in pixels, read from its frame header, as the browser will draw it. */
+export function jpegSize(file: string): [number, number] {
+  const bytes = readFileSync(file)
+  let at = 2
+  while (at + 9 < bytes.length) {
+    if (bytes[at] !== 0xff) {
+      at++
+      continue
+    }
+    const marker = bytes[at + 1]
+    const length = bytes.readUInt16BE(at + 2)
+    // A start-of-frame marker (C0 to CF, less the DHT, JPG and DAC markers) carries the height, then the width.
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) return [bytes.readUInt16BE(at + 7), bytes.readUInt16BE(at + 5)]
+    at += 2 + length
+  }
+  throw new Error(`no frame header in ${file}`)
+}
+
+/**
+ * The landmark `key` mounted at `height`: the poster (its `Picture`, the one
+ * plane), its world normal and up, its size, and the box of every other mesh as
+ * seen in the poster's own frame (x across it, y up it, z out of its face), so
+ * "in front of the face" means in front as the poster faces. With `loads`, the
+ * pictures it asked for.
+ */
+async function posterSurvey(key: ModelKey, height: number) {
+  const place = places.find((p) => p.model === key)!
+  const district = districts.find((d) => d.id === place.district)!
+  const Model = MODELS[key]
+  const load = vi.spyOn(TextureLoader.prototype, 'load').mockImplementation(() => new Texture())
+  const app = await mount(
+    <group name="model">
+      <Model place={{ ...place, height }} district={district} />
+    </group>,
+  )
+  const loads = load.mock.calls.map(([src]) => src)
+  load.mockRestore()
+  const root = app.scene.getObjectByName('model')!
+  root.updateWorldMatrix(true, true)
+  const planes: Mesh[] = []
+  const meshes: Mesh[] = []
+  root.traverse((o: Object3D) => {
+    const mesh = o as Mesh
+    if (!mesh.isMesh) return
+    if (mesh.geometry.type === 'PlaneGeometry') planes.push(mesh)
+    else meshes.push(mesh)
+  })
+  const result = { loads, planes: planes.length, normal: new Vector3(), up: new Vector3(), size: [0, 0], others: [] as string[], scaled: false }
+  const face = planes[0]
+  if (face) {
+    result.normal.set(0, 0, 1).transformDirection(face.matrixWorld)
+    result.up.set(0, 1, 0).transformDirection(face.matrixWorld)
+    // A mirrored picture is drawn through a matrix that turns space inside out.
+    result.scaled = face.matrixWorld.determinant() < 0
+    face.geometry.computeBoundingBox()
+    const { min, max } = face.geometry.boundingBox!
+    const [w, h] = [max.x - min.x, max.y - min.y]
+    result.size = [w, h]
+    const toFace = new Matrix4().copy(face.matrixWorld).invert()
+    const v = new Vector3()
+    for (const mesh of meshes) {
+      const position = mesh.geometry.getAttribute('position')
+      const box = new Box3()
+      for (let i = 0; i < position.count; i++) box.expandByPoint(v.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld).applyMatrix4(toFace))
+      // Seen square on, nothing standing out in front of the face overlaps it.
+      if (box.max.z > 1e-4 && box.min.x < w / 2 && box.max.x > -w / 2 && box.min.y < h / 2 && box.max.y > -h / 2) {
+        result.others.push(`${mesh.geometry.type} at ${box.min.toArray().map((n) => n.toFixed(2))}`)
+      }
+    }
+  }
+  await app.unmount()
+  return result
+}
+
+/**
+ * The checks for a landmark that shows the owner's own picture (`place.poster`):
+ * at its place's height and both ends of its range it loads that picture and
+ * no other, shows it upright, unmirrored, at the image's own shape, facing the
+ * front and turned up to the camera by at least `up` (the y of its normal),
+ * and nothing stands in front of its face.
+ */
+export function describePoster(key: ModelKey, { up }: { up: number }) {
+  const place = places.find((p) => p.model === key)!
+  describe(`the ${key}’s picture`, () => {
+    it('is the place’s own poster, a picture of the owner’s', () => {
+      expect(place.poster).toMatch(/^\/media\//)
+      expect(existsSync(resolve(__dirname, '../../../public', `.${place.poster}`))).toBe(true)
+    })
+
+    it.each([[place.height], ...(MODELS[key].heights ?? []).map((h) => [h])])(
+      'at %s tall shows it whole, upright, unmirrored, at its own shape, facing the camera, with nothing in front',
+      async (height) => {
+        const s = await posterSurvey(key, height)
+        expect(s.loads).toEqual([place.poster])
+        expect(s.planes).toBe(1)
+        expect(s.scaled).toBe(false)
+        const [pw, ph] = jpegSize(resolve(__dirname, '../../../public', `.${place.poster}`))
+        expect(s.size[0] / s.size[1]).toBeCloseTo(pw / ph, 3)
+        // Upright: its top is up, never sideways or upside down.
+        expect(s.up.y).toBeGreaterThan(0.5)
+        expect(Math.abs(s.up.x)).toBeLessThan(1e-6)
+        // Facing the front (+Z), turned up toward the camera above.
+        expect(s.normal.z).toBeGreaterThan(0.3)
+        expect(s.normal.y).toBeGreaterThanOrEqual(up)
+        expect(Math.abs(s.normal.x)).toBeLessThan(1e-6)
+        expect(s.others).toEqual([])
+      },
+    )
+  })
 }
 
 /**
