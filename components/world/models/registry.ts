@@ -8,6 +8,7 @@ import { GenericModel } from './GenericModel'
 import { House } from './House'
 import { Lighthouse } from './Lighthouse'
 import { Playground } from './Playground'
+import { SignalMast } from './SignalMast'
 import { Towers } from './Towers'
 
 /** What every landmark is drawn from: its place, and the district it stands in. */
@@ -35,7 +36,7 @@ export const MODELS: Record<ModelKey, LandmarkComponent> = {
   generic: GenericModel,
   lighthouse: Lighthouse,
   towers: Towers,
-  'signal-mast': GenericModel,
+  'signal-mast': SignalMast,
   'big-top': GenericModel,
   civic: Civic,
   construction: Construction,
