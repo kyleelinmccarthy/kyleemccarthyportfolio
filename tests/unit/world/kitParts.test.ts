@@ -25,6 +25,7 @@ import {
   signalMesh,
   stripedMeshes,
   tuftedMesh,
+  streetLampParts,
   trussMesh,
   starOutline,
   waterMesh,
@@ -180,6 +181,26 @@ describe('a ring, a beam, water and a flag survive every prop', () => {
               expect(mesh!.bevel.length * 3, label).toBe(mesh!.positions.length)
             }
           }
+        }
+      }
+    }
+  })
+
+  it('a street lamp stands sound, inside its height and on the ground, or is nothing, for any height and lantern, with a foot or without', () => {
+    for (const height of values) {
+      for (const lantern of values) {
+        for (const foot of [false, true]) {
+          const label = `height ${height} lantern ${lantern} foot ${foot}`
+          let lamp: ReturnType<typeof streetLampParts> = null
+          expect(() => (lamp = streetLampParts(height, lantern, foot)), label).not.toThrow()
+          if (!lamp) continue
+          const { post, lantern: glass, cap, foot: base } = lamp as NonNullable<ReturnType<typeof streetLampParts>>
+          const boxes = [glass, cap, ...(base ? [base] : [])]
+          const numbers = [post.bottom, post.top, post.height, ...post.at, ...boxes.flatMap((b) => [...b.size, ...b.at])]
+          expect(numbers.every(Number.isFinite), label).toBe(true)
+          expect(boxes.every((b) => b.size.every((s) => s > 0) && b.at[1] - b.size[1] / 2 >= -1e-9), label).toBe(true)
+          expect(post.height > 0 && post.bottom > 0 && post.top > 0, label).toBe(true)
+          expect(cap.at[1] + cap.size[1] / 2, label).toBeCloseTo(height, 9)
         }
       }
     }

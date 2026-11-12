@@ -63,7 +63,9 @@ import {
   rainTravel,
   SIGNAL,
   signalMesh,
+  STREET_LAMP,
   STRIPES,
+  streetLampParts,
   stripedMeshes,
   tuftSegments,
   tuftedMesh,
@@ -397,7 +399,7 @@ export function Ring({ radius, thickness, sides = 8, around, ...rest }: Solid & 
 
 /**
  * A lattice girder standing on `at` (its base centre), `height` tall: a
- * crane's mast or jib, a pylon, a gantry. `sides` chords (3 or 4, a face to
+ * crane's mast or jib, a pylon, a gantry. `sides` chords (3 to 8, a face to
  * the front) on a cross-section `width` across each face, braced by zigzag
  * diagonals in `bays` panels (about square by default) and a strut round each
  * end; every member a chamfered bar `bar` across (`trussMesh`). One mesh, so a
@@ -907,6 +909,35 @@ export function Door({
         color={step}
         bevel={0.014}
       />
+    </group>
+  )
+}
+
+/**
+ * A street lamp standing on `at` (its foot), `height` tall to the top of its
+ * cap: a slim tapering post in `color`, a lantern `lantern` wide (`Lit`, off by
+ * day and glowing `glow` at night) and a flat cap over it; with `foot`, it
+ * stands on a square block of that colour (`streetLampParts`). Too short for
+ * its lantern and cap, it draws nothing.
+ */
+export function StreetLamp({
+  height,
+  color,
+  lantern = STREET_LAMP.lantern,
+  foot,
+  glow = landmark.lit,
+  at,
+  rot,
+}: Placed & { height: number; color: string; lantern?: number; foot?: string; glow?: string }) {
+  const parts = streetLampParts(height, lantern, foot !== undefined)
+  if (!parts) return null
+  const { post, lantern: light, cap } = parts
+  return (
+    <group position={at} rotation={rot}>
+      {parts.foot && foot && <Block size={parts.foot.size} at={parts.foot.at} color={foot} bevel={parts.foot.size[1] * 0.25} />}
+      <Tube bottom={post.bottom} top={post.top} height={post.height + 0.002} at={post.at} sides={8} bevel={post.top * 0.4} color={color} />
+      <Lit size={light.size} at={light.at} color={glow} />
+      <Block size={cap.size} at={cap.at} color={color} bevel={cap.size[1] * 0.35} />
     </group>
   )
 }

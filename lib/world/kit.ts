@@ -2059,29 +2059,101 @@ function barBetween(from: Vector3, to: Vector3, thickness: number): MeshData {
  * is one live part. A girder with no height, no width or no bar draws nothing.
  */
 export function trussMesh(height: number, width: number, sides: number, bays: number, bar: number): MeshData {
+  const members = trussMembers(height, width, sides, bays, bar)
+  if (!members) return emptyMesh()
+  const t = nonNegative(bar)
+  const along = ([from, to]: [Vec3, Vec3]) => barBetween(new Vector3(...from), new Vector3(...to), t)
+  const bars: MeshData[] = []
+  members.chords.forEach((chord, c) => {
+    bars.push(along(chord), ...members.struts[c].map(along), ...members.diagonals[c].map(along))
+  })
+  return joinMeshes(bars)
+}
+
+/** A girder's members, each as the centreline from one end to the other. */
+export interface TrussMembers {
+  /** One a corner, foot to top. */
+  chords: Array<[Vec3, Vec3]>
+  /** For each face, the strut across its foot and the one across its top. */
+  struts: Array<Array<[Vec3, Vec3]>>
+  /** For each face, its diagonals bay by bay from the foot up, each starting where the last ended. */
+  diagonals: Array<Array<[Vec3, Vec3]>>
+}
+
+/**
+ * The centrelines of a `Truss`'s members (`trussMesh` lays a bar along each):
+ * the chords on the corners of the cross-section (`sides` from 3 to 8, a face
+ * square to +Z), a strut across each face at each end, and on each face one
+ * diagonal a bay, alternating across it so they zigzag up. The struts and the
+ * diagonals' ends sit half a bar in from the girder's ends, so it is exactly
+ * `height` tall. Null for a girder with no height, no width or no bar.
+ */
+export function trussMembers(height: number, width: number, sides: number, bays: number, bar: number): TrussMembers | null {
   const [h, w, t] = [height, width, bar].map(nonNegative)
-  if (h < 1e-6 || w < 1e-6 || t < 1e-6) return emptyMesh()
+  if (h < 1e-6 || w < 1e-6 || t < 1e-6) return null
   const n = Math.min(MAX_FACETED_SIDES, sideCount(sides, 4))
   const count = Math.min(TRUSS.most, Math.max(1, Math.round(finiteOr(bays, 1))))
-  // The chords' centrelines: the corners of the cross-section, a face square to +Z.
   const reach = w / (2 * Math.sin(Math.PI / n))
-  const corner = (k: number, y: number) => {
+  const corner = (k: number, y: number): Vec3 => {
     const a = Math.PI / n + (2 * Math.PI * k) / n
-    return new Vector3(reach * Math.sin(a), y, reach * Math.cos(a))
+    return [reach * Math.sin(a), y, reach * Math.cos(a)]
   }
-  // The struts and the diagonals' ends sit half a bar in from the girder's ends, so it is exactly `height` tall.
   const low = Math.min(t / 2, h / 2)
   const level = (k: number) => low + ((h - 2 * low) * k) / count
-  const bars: MeshData[] = []
-  for (let c = 0; c < n; c++) {
-    bars.push(barBetween(corner(c, 0), corner(c, h), t))
-    for (const y of [low, h - low]) bars.push(barBetween(corner(c, y), corner(c + 1, y), t))
-    for (let k = 0; k < count; k++) {
-      const [a, b] = k % 2 === 0 ? [c, c + 1] : [c + 1, c]
-      bars.push(barBetween(corner(a, level(k)), corner(b, level(k + 1)), t))
-    }
+  const faces = Array.from({ length: n }, (_, c) => c)
+  return {
+    chords: faces.map((c) => [corner(c, 0), corner(c, h)]),
+    struts: faces.map((c) => [low, h - low].map((y) => [corner(c, y), corner(c + 1, y)] as [Vec3, Vec3])),
+    diagonals: faces.map((c) =>
+      Array.from({ length: count }, (_, k) => {
+        const [a, b] = k % 2 === 0 ? [c, c + 1] : [c + 1, c]
+        return [corner(a, level(k)), corner(b, level(k + 1))] as [Vec3, Vec3]
+      }),
+    ),
   }
-  return joinMeshes(bars)
+}
+
+/** A street lamp's make, as shares of its lantern's width: the lantern's height, the cap's, the foot's, the post's radius at its foot and top. */
+export const STREET_LAMP = { lantern: 0.04, tall: 1.35, cap: 0.3, capWidth: 1.4, foot: 1.0, footWidth: 1.5, post: [0.3, 0.22] as const }
+
+/** Where a `StreetLamp`'s pieces go, from its foot (y = 0) up. */
+export interface StreetLampParts {
+  /** A square block it stands on, or null for none. */
+  foot: { size: Vec3; at: Vec3 } | null
+  /** The post, a `Tube` standing on `at`. */
+  post: { bottom: number; top: number; height: number; at: Vec3 }
+  /** The lantern, centred on `at`. */
+  lantern: { size: Vec3; at: Vec3 }
+  /** The cap over it, centred on `at`. */
+  cap: { size: Vec3; at: Vec3 }
+}
+
+/**
+ * A street lamp `height` tall from its foot to the top of its cap: a slim
+ * tapering post (on a square foot, with `foot`), a lantern `lantern` wide and
+ * a flat cap sheltering it, every piece in proportion to the lantern and
+ * stacked on the one below. The post takes what the rest leaves. A lantern
+ * that is not a size takes the usual one (`STREET_LAMP.lantern`); a lamp with
+ * no room for a post under its lantern and cap is null (it draws nothing).
+ */
+export function streetLampParts(height: number, lantern: number, foot: boolean): StreetLampParts | null {
+  const w = Number.isFinite(lantern) && lantern > 0 ? lantern : STREET_LAMP.lantern
+  if (!Number.isFinite(height)) return null
+  const footH = foot ? w * STREET_LAMP.foot : 0
+  const lanternH = w * STREET_LAMP.tall
+  const capH = w * STREET_LAMP.cap
+  const post = height - footH - lanternH - capH
+  // A post shorter than its lantern is wide is no lamp.
+  if (!(post >= w)) return null
+  const [stackFoot, stackLantern, stackCap] = [footH, footH + post, footH + post + lanternH]
+  const fw = w * STREET_LAMP.footWidth
+  const cw = w * STREET_LAMP.capWidth
+  return {
+    foot: foot ? { size: [fw, footH, fw], at: [0, footH / 2, 0] } : null,
+    post: { bottom: w * STREET_LAMP.post[0], top: w * STREET_LAMP.post[1], height: post, at: [0, stackFoot, 0] },
+    lantern: { size: [w, lanternH, w], at: [0, stackLantern + lanternH / 2, 0] },
+    cap: { size: [cw, capH, cw], at: [0, stackCap + capH / 2, 0] },
+  }
 }
 
 /* ───────────── colour and motion ───────────── */

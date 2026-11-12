@@ -23,6 +23,7 @@ import {
   Ring,
   Roof,
   Signal,
+  StreetLamp,
   Striped,
   Truss,
   Rounded,
@@ -94,6 +95,8 @@ const COSTS: Array<{ part: string; figure: string; element: ReactElement }> = [
   { part: 'Lit(', figure: '88', element: <Lit size={[0.05, 0.07, 0.05]} color={C} /> },
   { part: 'Window(', figure: '350', element: <Window size={[0.15, 0.2]} /> },
   { part: 'Door(', figure: '664', element: <Door size={[0.24, 0.34]} color={C} /> },
+  { part: 'StreetLamp(', figure: '860', element: <StreetLamp height={0.36} color={C} /> },
+  { part: 'StreetLamp(', figure: '950 with its foot', element: <StreetLamp height={0.36} foot={C} color={C} /> },
   { part: 'Picture(', figure: '2', element: <Picture src="/media/missing.jpg" size={[0.6, 0.4]} /> },
   { part: 'ContactShadow', figure: '288', element: <ContactShadow /> },
 ]

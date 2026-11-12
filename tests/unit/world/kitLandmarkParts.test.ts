@@ -22,12 +22,16 @@ import {
   ringMesh,
   roofParts,
   roundSides,
+  STREET_LAMP,
+  streetLampParts,
   TRUSS,
+  trussMembers,
   trussMesh,
   turnedMesh,
   turnedTop,
   waterMesh,
   type Point2,
+  type Vec3,
 } from '@/lib/world/kit'
 
 /** The kit parts added for the first landmarks: a ring, a beam of light, water, a flag, and the outlines they use. */
@@ -132,10 +136,80 @@ describe('a lattice girder (truss)', () => {
     expect(bars(4, 1e9)).toBe(bars(4, TRUSS.most))
   })
 
+  it('takes 3 to 8 sides, as its docs say: chords, a diagonal a face a bay and two struts a face, at each count', () => {
+    const bars = (sides: number, bays: number) => triangleCount(trussMesh(1, 0.2, sides, bays, 0.014))
+    const one = triangleCount(trussMesh(0.01, 0.01, 4, 1, 0.005)) / (4 + 4 + 2 * 4)
+    for (let n = 3; n <= 8; n++) expect(bars(n, 4), `${n} sides`).toBeCloseTo((n + n * 4 + 2 * n) * one, 5)
+    // Fewer than three is three, more than eight is eight.
+    expect(bars(2, 4)).toBe(bars(3, 4))
+    expect(bars(12, 4)).toBe(bars(8, 4))
+  })
+
+  it('zigzags its diagonals up every face: each starts where the one below it ended and goes back across the face', () => {
+    const near = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 1e-9
+    const across = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[2] - b[2])
+    for (const sides of [3, 4, 6]) {
+      const { diagonals } = trussMembers(1, 0.2, sides, 5, 0.014)!
+      expect(diagonals.length, `${sides} faces`).toBe(sides)
+      for (const face of diagonals) {
+        expect(face.length).toBe(5)
+        face.forEach(([from, to], k) => {
+          // Each crosses its face, rising one bay.
+          expect(across(from, to)).toBeCloseTo(0.2, 5)
+          expect(to[1] - from[1]).toBeCloseTo((1 - 0.014) / 5, 5)
+          if (k === 0) return
+          const [lastFrom, lastTo] = face[k - 1]
+          // It starts at the top of the one below, and ends over that one's foot: a zigzag, not a spiral.
+          expect(near(from, lastTo)).toBe(true)
+          expect(across(to, lastFrom)).toBeCloseTo(0, 9)
+        })
+      }
+    }
+  })
+
   it('draws nothing with no height, no width or no bar', () => {
     expect(trussMesh(0, 0.2, 4, 5, 0.014).positions.length).toBe(0)
     expect(trussMesh(1, 0, 4, 5, 0.014).positions.length).toBe(0)
     expect(trussMesh(1, 0.2, 4, 5, 0).positions.length).toBe(0)
+  })
+})
+
+describe('a street lamp', () => {
+  const finite = (parts: NonNullable<ReturnType<typeof streetLampParts>>) =>
+    [...(parts.foot ? [...parts.foot.size, ...parts.foot.at] : []), parts.post.bottom, parts.post.top, parts.post.height, ...parts.post.at, ...parts.lantern.size, ...parts.lantern.at, ...parts.cap.size, ...parts.cap.at].every(Number.isFinite)
+
+  it('stacks post, lantern and cap from its foot to exactly its height, nothing floating', () => {
+    for (const foot of [false, true]) {
+      const lamp = streetLampParts(0.4, 0.04, foot)!
+      const base = lamp.foot ? lamp.foot.at[1] + lamp.foot.size[1] / 2 : 0
+      if (lamp.foot) expect(lamp.foot.at[1] - lamp.foot.size[1] / 2).toBeCloseTo(0, 9)
+      expect(lamp.post.at[1]).toBeCloseTo(base, 9)
+      expect(lamp.lantern.at[1] - lamp.lantern.size[1] / 2).toBeCloseTo(base + lamp.post.height, 9)
+      expect(lamp.cap.at[1] - lamp.cap.size[1] / 2).toBeCloseTo(lamp.lantern.at[1] + lamp.lantern.size[1] / 2, 9)
+      expect(lamp.cap.at[1] + lamp.cap.size[1] / 2).toBeCloseTo(0.4, 9)
+      // The lantern is as wide as asked; the cap shelters it; the post is slimmer than the lantern and tapers.
+      expect(lamp.lantern.size[0]).toBeCloseTo(0.04, 9)
+      expect(lamp.cap.size[0]).toBeGreaterThan(lamp.lantern.size[0])
+      expect(2 * lamp.post.bottom).toBeLessThan(lamp.lantern.size[0])
+      expect(lamp.post.top).toBeLessThan(lamp.post.bottom)
+    }
+  })
+
+  it('is the same lamp whatever its foot, the post taking what the foot leaves', () => {
+    const plain = streetLampParts(0.4, 0.04, false)!
+    const footed = streetLampParts(0.4, 0.04, true)!
+    expect(footed.post.height).toBeCloseTo(plain.post.height - footed.foot!.size[1], 9)
+    expect(footed.cap).toEqual(plain.cap)
+  })
+
+  it('draws nothing too short for its lantern and cap, and takes the usual lantern for one that is not a size', () => {
+    for (const height of [0, -1, NaN, Infinity, 0.05]) expect(streetLampParts(height, 0.04, false), String(height)).toBeNull()
+    for (const lantern of [0, -1, NaN, Infinity]) {
+      const lamp = streetLampParts(0.4, lantern, true)
+      expect(lamp, String(lantern)).not.toBeNull()
+      expect(lamp!.lantern.size[0]).toBe(STREET_LAMP.lantern)
+      expect(finite(lamp!)).toBe(true)
+    }
   })
 })
 

@@ -6,9 +6,8 @@ import {
   Block,
   Door,
   Extruded,
-  Lit,
   Roof,
-  Tube,
+  StreetLamp,
   Turned,
   Water,
   Window,
@@ -30,17 +29,28 @@ const STEPS = { count: 3, rise: 0.05, reach: 0.045 }
 /** How far the plinth's top step reaches past the walls and the colonnade. */
 const PLINTH_REACH = { side: 0.08, front: 0.1, back: 0.06 }
 /** The four columns across the front: their radius, and the base and capital as shares of their height. */
-const COLUMN = { radius: 0.05, count: 4, base: 0.05, capital: 0.06, sides: 12 }
+const COLUMN = { radius: 0.05, count: 4, base: 0.05, capital: 0.06, sides: 9 }
 /** The entablature over the columns, bottom to top: architrave, frieze, cornice. */
 const ENTABLATURE = { architrave: 0.05, frieze: 0.045, cornice: 0.03, reach: 0.03 }
 /** The pediment roof's rise, and the finial on its front apex. */
 const PEDIMENT = { rise: 0.2, overhang: 0.05, courses: 5 }
 const FINIAL = { height: 0.07, radius: 0.026 }
-/** The fountain on the forecourt, and the lamps either side of the steps. */
-const FOUNTAIN = { z: 0.86, radius: 0.15 }
+/** The fountain on the forecourt: its basin's radius and height, the spout's height. */
+const FOUNTAIN = { z: 0.86, radius: 0.15, basin: 0.07, spout: 0.11 }
+/** The lamps either side of the steps, and how tall and wide their lanterns are. */
 const LAMPS: Vec3[] = [
   [-0.5, 0, 0.74],
   [0.5, 0, 0.74],
+]
+const LAMP = { height: 0.37, lantern: 0.04 }
+/** The door, as shares of the wall: its height, and its width as a share of its height. */
+const DOOR = { tall: 0.58, wide: 0.53 }
+/** Clipped shrubs at the plinth's corners. */
+const SHRUBS: Array<[number, number]> = [
+  [-0.86, 0.42],
+  [0.86, 0.42],
+  [-0.86, -0.46],
+  [0.86, -0.46],
 ]
 
 type Colours = Record<'stone' | 'marble' | 'plinth' | 'roof' | 'frieze' | 'door' | 'gold' | 'metal' | 'green', string>
@@ -69,18 +79,6 @@ function Column({ at, height, colour }: { at: Vec3; height: number; colour: Colo
   )
 }
 
-/** A lamp on a fluted post, by the steps. */
-function Lamp({ at, colour }: { at: Vec3; colour: Colours }) {
-  return (
-    <group position={at}>
-      <Block size={[0.06, 0.04, 0.06]} at={[0, 0.02, 0]} color={colour.plinth} bevel={0.01} />
-      <Tube top={0.01} bottom={0.014} height={0.26} at={[0, 0.04, 0]} sides={8} bevel={0.004} color={colour.metal} />
-      <Lit size={[0.04, 0.055, 0.04]} at={[0, 0.33, 0]} color={landmark.lit} />
-      <Turned profile={[[0, 0], [0.034, 0], [0.012, 0.03], [0, 0.034]]} at={[0, 0.355, 0]} color={colour.metal} />
-    </group>
-  )
-}
-
 /**
  * NBS Website. It is a company's website, sixty-six pages rebuilt, so its
  * landmark is the company's civic front door: a classical hall on a stepped
@@ -96,7 +94,9 @@ function Lamp({ at, colour }: { at: Vec3; colour: Colours }) {
  *
  * Built from the ground up (`stackUp`): the columns take what the place's
  * height leaves under the entablature and the pediment, so the finial tops
- * out at the place's height, from 1.0 to 1.4 (`Civic.heights`).
+ * out at the place's height, from 1.0 to 1.25 (`Civic.heights`). The door
+ * is a share of the wall, so it grows with the columns; the columns keep their
+ * radius, so the range stops where they would turn from sturdy to slender.
  */
 export function Civic({ place, district }: ModelProps) {
   const colour: Colours = {
@@ -143,7 +143,7 @@ export function Civic({ place, district }: ModelProps) {
 
       {/* The hall: cream walls, a doorway with tall windows either side, tall windows down each side and across the back. */}
       <Block size={[width - 0.04, wall + 0.01, front - back]} at={[0, plinth + wall / 2 - 0.005, hall]} color={colour.stone} bevel={0.02} />
-      <Door size={[0.17, Math.min(0.32, wall * 0.62)]} at={[0, plinth, front]} color={colour.door} frame={colour.marble} step={colour.plinth} />
+      <Door size={[wall * DOOR.tall * DOOR.wide, wall * DOOR.tall]} at={[0, plinth, front]} color={colour.door} frame={colour.marble} step={colour.plinth} />
       {[-1, 1].map((s) => (
         <Window key={s} size={[0.1, wall * 0.42]} at={[s * spacing * 0.95, plinth + wall * 0.5, front]} frame={colour.marble} />
       ))}
@@ -200,23 +200,20 @@ export function Civic({ place, district }: ModelProps) {
 
       {/* The forecourt: lamps either side of the steps, a round fountain, clipped shrubs at the plinth's corners. */}
       {LAMPS.map((at) => (
-        <Lamp key={at[0]} at={at} colour={colour} />
+        <StreetLamp key={at[0]} at={at} height={LAMP.height} lantern={LAMP.lantern} foot={colour.plinth} color={colour.metal} />
       ))}
+      {/* The fountain: a round basin with a lip, water in it, and a spout with a bowl on top. */}
       <group position={[0, 0, FOUNTAIN.z]}>
         <Turned
-          profile={[[0, 0], [FOUNTAIN.radius, 0], [FOUNTAIN.radius + 0.01, 0.07], [FOUNTAIN.radius - 0.02, 0.075], [FOUNTAIN.radius - 0.025, 0.05], [0, 0.05]]}
+          profile={[[0, 0], [FOUNTAIN.radius, 0], [FOUNTAIN.radius + 0.01, FOUNTAIN.basin], [FOUNTAIN.radius - 0.025, FOUNTAIN.basin - 0.02], [0, FOUNTAIN.basin - 0.02]]}
           color={colour.plinth}
         />
-        <Water shape={ellipseOutline(FOUNTAIN.radius - 0.025, FOUNTAIN.radius - 0.025, 20)} rings={3} at={[0, 0.058, 0]} />
-        <Turned profile={[[0, 0], [0.03, 0], [0.018, 0.08], [0.05, 0.1], [0.045, 0.115], [0, 0.11]]} at={[0, 0.05, 0]} color={colour.marble} />
+        <Water shape={ellipseOutline(FOUNTAIN.radius - 0.025, FOUNTAIN.radius - 0.025, 20)} rings={3} at={[0, FOUNTAIN.basin - 0.012, 0]} />
+        <Turned profile={[[0, 0], [0.024, 0], [0.016, FOUNTAIN.spout * 0.7], [0.05, FOUNTAIN.spout - 0.01], [0, FOUNTAIN.spout]]} at={[0, FOUNTAIN.basin - 0.02, 0]} color={colour.marble} />
       </group>
-      {[
-        [-0.86, 0.42],
-        [0.86, 0.42],
-        [-0.86, -0.46],
-        [0.86, -0.46],
-      ].map(([x, z]) => (
-        <Blob key={`${x}${z}`} radius={0.08} squash={[1, 0.85, 1]} at={[x, 0.068, z]} color={colour.green} />
+      {/* Clipped shrubs, no line of their own: they sit low in the grass. */}
+      {SHRUBS.map(([x, z]) => (
+        <Blob key={`${x}${z}`} radius={0.08} squash={[1, 0.85, 1]} at={[x, 0.068, z]} color={colour.green} outline={false} />
       ))}
     </group>
   )
@@ -224,5 +221,5 @@ export function Civic({ place, district }: ModelProps) {
 
 /** Its shadow covers the plinth and the forecourt. */
 Civic.shadow = 1.05
-/** The heights it follows: the columns take up the difference. */
-Civic.heights = [1.0, 1.4] as const
+/** The heights it follows: the columns take up the difference, the door following the wall. */
+Civic.heights = [1.0, 1.25] as const
