@@ -9,6 +9,7 @@ import { Construction } from './Construction'
 import { GenericModel } from './GenericModel'
 import { House } from './House'
 import { Lighthouse } from './Lighthouse'
+import { PiggyBank } from './PiggyBank'
 import { Playground } from './Playground'
 import { SignalMast } from './SignalMast'
 import { Studio } from './Studio'
@@ -48,7 +49,7 @@ export const MODELS: Record<ModelKey, LandmarkComponent> = {
   billboard: Billboard,
   alley: Alley,
   castle: Castle,
-  'piggy-bank': GenericModel,
+  'piggy-bank': PiggyBank,
   'tattoo-shop': GenericModel,
   easel: GenericModel,
   'drafting-table': GenericModel,
