@@ -11,7 +11,7 @@ const KEYS: ModelKey[] = [
 ]
 
 /** The landmarks built so far. Each landmark task adds its keys here. */
-const DONE: ModelKey[] = ['lighthouse', 'playground', 'alley', 'castle', 'house', 'towers', 'civic', 'construction', 'signal-mast', 'big-top', 'studio', 'billboard', 'piggy-bank', 'tattoo-shop', 'easel', 'drafting-table', 'postbox', 'flags']
+const DONE: ModelKey[] = ['lighthouse', 'playground', 'alley', 'castle', 'house', 'towers', 'civic', 'construction', 'signal-mast', 'big-top', 'studio', 'billboard', 'piggy-bank', 'tattoo-shop', 'easel', 'drafting-table', 'postbox', 'flags', 'mountain']
 
 describe('model registry', () => {
   it('has a model for every key and every place', () => {
@@ -23,10 +23,14 @@ describe('model registry', () => {
     expect(modelFor('nonsense' as ModelKey)).toBe(MODELS.generic)
   })
 
-  it('stands the generic building in for every landmark until it has its own', () => {
+  it('keeps the generic building only as the fallback: every landmark key has its own', () => {
     expect(MODELS.generic).toBe(GenericModel)
-    for (const key of KEYS.filter((k) => !DONE.includes(k))) expect(modelFor(key), key).toBe(GenericModel)
+    expect(KEYS.filter((k) => !DONE.includes(k))).toEqual(['generic'])
   })
 
   it.each(DONE)('%s has its own landmark', (key) => expect(MODELS[key]).not.toBe(MODELS.generic))
+
+  it('leaves no place on the generic building', () => {
+    for (const p of places) expect(MODELS[p.model], p.id).not.toBe(MODELS.generic)
+  })
 })

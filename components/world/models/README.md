@@ -257,8 +257,8 @@ are frozen so that a write throws.
 
 The world is drawn on phones and in software in the tests, and nineteen
 landmarks add up. The budget is **380,000 triangles for all nineteen
-landmarks together** (`PLANET_TRIANGLE_BUDGET`, counted over whatever each
-place shows now, stand-ins included) and **at most 24,000 for any one**,
+landmarks together** (`PLANET_TRIANGLE_BUDGET`, counted over what each
+place shows; every place has its own landmark now) and **at most 24,000 for any one**,
 outlines included (`TRIANGLE_BUDGET`); both are tested over the registry.
 Draw calls have a budget too (R40): **at most `DRAW_BUDGET` for one landmark
 once batched, `PLANET_DRAW_BUDGET` for all nineteen**, tested beside the
@@ -267,7 +267,8 @@ triangles. A batched landmark makes one call per material its still parts use
 picture, water, rain), so share colours: one dark for every near-black detail,
 not five. The contact shadow `Places` draws under each landmark (one call
 each) is not counted in either. The
-generic building is 9,000 to 16,000 (one to four storeys). In development
+generic building (the fallback no place uses) is 9,000 to 16,000 (one to
+four storeys). In development
 every landmark logs its count once in the console, and warns if it is over
 the cap. Spend triangles where the camera looks (the front, the
 silhouette), use `outline={false}` on tiny details, and prefer one

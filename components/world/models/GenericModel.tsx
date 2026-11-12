@@ -36,10 +36,10 @@ function Planter({ at }: { at: Vec3 }) {
 }
 
 /**
- * The stand-in landmark, and the kit's worked example: a small, well-made
- * building in its district's colour, standing as tall as the place says its
- * landmark is, so the camera and the label above it frame it as they will the
- * landmark that replaces it.
+ * The fallback landmark for a model key with none of its own (no place uses
+ * it now), and the kit's worked example: a small, well-made building in its
+ * district's colour, standing as tall as the place says its landmark is, so
+ * the camera and the label above it frame it as they would a landmark.
  *
  * Three levels of detail. The main mass: a plinth, the walls and a gabled
  * roof with deep eaves. The secondary forms: corner pilasters, trim bands,

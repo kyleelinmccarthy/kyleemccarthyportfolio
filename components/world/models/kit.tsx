@@ -134,6 +134,7 @@ export {
   BEVEL,
   DIE,
   FOOTPRINT,
+  SNOW_PEAK,
   OUTLINE,
   TRIANGLE_BUDGET,
   archOutline,

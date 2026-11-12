@@ -1136,7 +1136,7 @@ export function footprintTable(places: Place[]): string {
  */
 export const TRIANGLE_BUDGET = 24_000
 
-/** The most all nineteen landmarks may draw together, whatever each place shows now (stand-ins included). */
+/** The most all nineteen landmarks may draw together, counted over what each place shows. */
 export const PLANET_TRIANGLE_BUDGET = 380_000
 
 /**
@@ -1146,7 +1146,7 @@ export const PLANET_TRIANGLE_BUDGET = 380_000
  */
 export const DRAW_BUDGET = 45
 
-/** The most draw calls all nineteen landmarks may make together, whatever each place shows now (stand-ins included). */
+/** The most draw calls all nineteen landmarks may make together, counted over what each place shows. */
 export const PLANET_DRAW_BUDGET = 760
 
 /** Something with meshes in it, as three's scene graph has. */

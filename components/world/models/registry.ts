@@ -12,6 +12,7 @@ import { Flags } from './Flags'
 import { GenericModel } from './GenericModel'
 import { House } from './House'
 import { Lighthouse } from './Lighthouse'
+import { Mountain } from './Mountain'
 import { PiggyBank } from './PiggyBank'
 import { Playground } from './Playground'
 import { Postbox } from './Postbox'
@@ -38,8 +39,9 @@ export type LandmarkComponent = ComponentType<ModelProps> & { shadow?: number | 
 
 /**
  * Model key → the component that draws that landmark, in model units: standing
- * on y = 0, facing +Z (south), about `place.height` tall. Every key draws the
- * generic building until its own landmark is built.
+ * on y = 0, facing +Z (south), about `place.height` tall. Every place's key
+ * has its own landmark; the generic building is kept as the fallback for a
+ * key with none (`modelFor`), and no place uses it (tested).
  */
 export const MODELS: Record<ModelKey, LandmarkComponent> = {
   generic: GenericModel,
@@ -60,7 +62,7 @@ export const MODELS: Record<ModelKey, LandmarkComponent> = {
   'drafting-table': DraftingTable,
   house: House,
   flags: Flags,
-  mountain: GenericModel,
+  mountain: Mountain,
   postbox: Postbox,
 }
 
