@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { Box3, Vector3, type Material, type Mesh, type Object3D } from 'three'
 import { landmark } from '@/content/sky'
 import { celMaterial } from '@/components/world/materials'
-import { Batched, Beam, Block, Door, Roof, Sway, Window } from '@/components/world/models/kit'
+import { Batched, Beam, Block, Door, Roof, Signal, Sway, Window } from '@/components/world/models/kit'
 import { mount } from './r3f'
 
 /*
@@ -244,6 +244,36 @@ describe('the development check of a landmark', () => {
       )
       checkFootprint(root, 'beam-landmark', 1.3)
       expect(ours()).toHaveLength(1)
+      await app.unmount()
+    } finally {
+      info.mockRestore()
+      warn.mockRestore()
+    }
+  })
+
+  it('holds rings of light to no footprint either, counts their triangles, and never batches them', async () => {
+    const { checkFootprint } = await import('@/components/world/models/kit')
+    const info = vi.spyOn(console, 'info').mockImplementation(() => undefined)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const ours = () => warn.mock.calls.map((c) => String(c[0])).filter((m) => m.includes('signal-landmark'))
+    try {
+      const app = await mount(
+        <group name="lit">
+          <Block size={[0.2, 0.2, 0.2]} at={[0, 0.1, 0]} color={RED} />
+          <Signal radius={2} rings={3} at={[0, 2, 0]} color={RED} />
+        </group>,
+      )
+      const root = landmarkRoot(app.scene, 'lit')
+      checkFootprint(root, 'signal-landmark', 1.3)
+      expect(ours()).toEqual([])
+      expect(info.mock.calls.map((c) => String(c[0])).find((m) => m.includes('signal-landmark'))).toContain(`${44 * 2 + 6} triangles`)
+      const rings: Mesh[] = []
+      root.traverse((o) => {
+        if ((o as Mesh).isMesh && o.userData.light) rings.push(o as Mesh)
+      })
+      // One live part, which a batch never merges: it is not marked as a kit part to merge.
+      expect(rings).toHaveLength(1)
+      expect(rings[0].userData.batch).toBeUndefined()
       await app.unmount()
     } finally {
       info.mockRestore()

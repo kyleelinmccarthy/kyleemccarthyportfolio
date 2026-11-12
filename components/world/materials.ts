@@ -14,7 +14,7 @@ import {
 } from 'three'
 import type { Material, Texture, WebGLProgramParametersWithUniforms } from 'three'
 import { terrain } from '@/content/sky'
-import { BEAM, CLOTH, GLASS, PAINT, SHADOW, WATER, WATER_PERIODS, wrapTime, type ClothWave } from '@/lib/world/kit'
+import { BEAM, CLOTH, GLASS, PAINT, SHADOW, SIGNAL, WATER, WATER_PERIODS, wrapTime, type ClothWave } from '@/lib/world/kit'
 import { lookUniforms } from './lookUniforms'
 
 /**
@@ -298,6 +298,75 @@ export function beamMaterial(color: string): MeshBasicMaterial {
   }
   material.customProgramCacheKey = () => 'beam'
   beamCache.set(color, material)
+  return material
+}
+
+/*
+ * Rings of light going out from a mast (`Signal`), as `signalAge`,
+ * `signalFade`, `signalBand` and `signalStrength` in lib/world/kit.ts work
+ * them out. Each ring is drawn on its own square, turned in the vertex shader
+ * to face the camera round the signal's origin and sized by the model's own
+ * scale, so it reads as a ring from every side. Its age runs from the shared
+ * clock wrapped to one period (`clock`; so it stands still under reduced
+ * motion and stays smooth on a page left open for days): it grows from the
+ * mast to its full size, fading in as it leaves and out to nothing before it
+ * wraps, a soft line at its front with a fainter glow behind. Pale by day,
+ * a little brighter than white at night, so it glows softly in the bloom.
+ * Every division is guarded, and the age is clamped.
+ */
+const SIGNAL_VERTEX = /* glsl */ `
+  attribute vec2 aCorner;
+  attribute float aRing;
+  uniform float uTime, uPeriod;
+  varying vec2 vCorner;
+  varying float vAge;
+  void main() {
+    vec4 centre = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+    float scale = length((modelViewMatrix * vec4(1.0, 0.0, 0.0, 0.0)).xyz);
+    vec3 p = centre.xyz + vec3(aCorner * abs(position.x) * scale, 0.0);
+    vCorner = aCorner;
+    vAge = fract(uTime / max(uPeriod, 0.0001) + aRing);
+    gl_Position = projectionMatrix * vec4(p, 1.0);
+  }`
+const SIGNAL_FRAGMENT = /* glsl */ `
+  uniform vec3 uColor;
+  uniform float uGlow;
+  varying vec2 vCorner;
+  varying float vAge;
+  void main() {
+    float d = length(vCorner);
+    float age = clamp(vAge, 0.0, 1.0);
+    float fade = smoothstep(0.0, ${glsl(SIGNAL.rise)}, age) * (1.0 - smoothstep(${glsl(SIGNAL.fall)}, 1.0, age));
+    float ahead = d - age;
+    float front = 1.0 - smoothstep(0.0, ${glsl(SIGNAL.width)}, abs(ahead));
+    float trail = ahead < 0.0 ? ${glsl(SIGNAL.trailK)} * (1.0 - smoothstep(0.0, ${glsl(SIGNAL.trail)}, -ahead)) : 0.0;
+    float night = smoothstep(${glsl(GLASS.dayGlow)}, ${glsl(GLASS.nightGlow)}, uGlow);
+    float alpha = max(front, trail) * fade * mix(${glsl(SIGNAL.day.alpha)}, ${glsl(SIGNAL.night.alpha)}, night);
+    gl_FragColor = vec4(uColor * mix(${glsl(SIGNAL.day.gain)}, ${glsl(SIGNAL.night.gain)}, night), clamp(alpha, 0.0, 1.0));
+    #include <colorspace_fragment>
+  }`
+
+const signalCache = new Map<string, ShaderMaterial>()
+
+/** The material for rings of light of `color` (see above). One per colour, shared like `celMaterial`. */
+export function signalMaterial(color: string): ShaderMaterial {
+  const cached = signalCache.get(color)
+  if (cached) return cached
+  const material = new ShaderMaterial({
+    uniforms: {
+      // Wrapped to one period, so the rings stay smooth on a page left open for days (`clock`).
+      uTime: clock(SIGNAL.period),
+      uPeriod: { value: SIGNAL.period },
+      uGlow: lookUniforms.numbers.glow,
+      uColor: { value: new Color(color) },
+    },
+    vertexShader: SIGNAL_VERTEX,
+    fragmentShader: SIGNAL_FRAGMENT,
+    transparent: true,
+    depthWrite: false,
+    side: DoubleSide,
+  })
+  signalCache.set(color, material)
   return material
 }
 
@@ -649,6 +718,7 @@ export function disposeMaterials(): void {
     ...shellCache.values(),
     ...glassCache.values(),
     ...beamCache.values(),
+    ...signalCache.values(),
     ...waterCache.values(),
     ...clothCache.values(),
     ...clothOutlineCache.values(),
@@ -663,6 +733,7 @@ export function disposeMaterials(): void {
   shellCache.clear()
   glassCache.clear()
   beamCache.clear()
+  signalCache.clear()
   waterCache.clear()
   clothCache.clear()
   clothOutlineCache.clear()

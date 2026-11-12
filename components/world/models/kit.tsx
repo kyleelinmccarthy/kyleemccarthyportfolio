@@ -61,6 +61,8 @@ import {
   rainColumn,
   rainMesh,
   rainTravel,
+  SIGNAL,
+  signalMesh,
   tuftSegments,
   tuftedMesh,
   spinAngle,
@@ -92,6 +94,7 @@ import {
   clothPeriod,
   rainMaterial,
   rainPeriod,
+  signalMaterial,
   stormCloudMaterial,
   tickClock,
   waterMaterial,
@@ -153,7 +156,7 @@ const TURNING = {
   z: Object.freeze({ moving: true, motion: 'z' }),
 } as const
 /**
- * Marks a part that is light, not solid (a `Beam`): the footprint holds
+ * Marks a part that is light, not solid (a `Beam`, a `Signal`): the footprint holds
  * solid geometry only, so the check leaves it out (its triangles still count).
  * Shared and frozen, as `BATCH`.
  */
@@ -543,6 +546,29 @@ export function Beam({ length, near, far, color, sides = 16, at, rot }: Placed &
     return g
   })
   return <mesh geometry={geometry} material={beamMaterial(color)} position={at} rotation={rot} renderOrder={2} userData={LIGHT} dispose={null} />
+}
+
+/**
+ * Rings of light going out from `at` (a mast's top): `rings` rings, one
+ * leaving every few seconds, each growing steadily from nothing to `radius`
+ * and fading in as it leaves and out to nothing before it reaches its full
+ * size (`SIGNAL`, `signalMaterial`). Each ring faces the camera, so it reads
+ * as a ring from every side; a soft pale light by day, glowing softly at
+ * night. From the shared clock wrapped to one period (`tickClock`), so it
+ * holds still under reduced motion. It is light, not solid: marked as such,
+ * it is exempt from the footprint (its triangles still count). No outline,
+ * never batched.
+ */
+export function Signal({ radius, color, rings = SIGNAL.rings, at }: { radius: number; color: string; rings?: number; at?: Vec3 }) {
+  const geometry = useShared(geometryKey('signal', radius, rings), () => {
+    const data = signalMesh(radius, rings)
+    const g = fromMeshData(data)
+    g.setAttribute('aCorner', new BufferAttribute(data.corner, 2))
+    g.setAttribute('aRing', new BufferAttribute(data.ring, 1))
+    return g
+  })
+  useFrame(() => tickClock(SIGNAL.period))
+  return <mesh geometry={geometry} material={signalMaterial(color)} position={at} renderOrder={2} userData={LIGHT} dispose={null} />
 }
 
 /**

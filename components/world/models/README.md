@@ -16,7 +16,7 @@ The kit makes the better result the easy one; these rules keep it that way.
 - `OnGround` (in `Places.tsx`) scales a landmark by `MODEL_SCALE` (0.088 world
   units per model unit) and stands it on its place.
 - **Footprint:** stay within your place's **allowed radius** of the origin
-  (solid geometry only: light, such as a `Beam`, is exempt)
+  (solid geometry only: light, such as a `Beam` or a `Signal`, is exempt)
   across the ground, and no taller than **2.6** (`FOOTPRINT` in the kit). The
   allowed radius is 1.3 model units, or half the distance to the nearest
   neighbouring place where that is less (`footprintRadius`), so no two
@@ -137,6 +137,7 @@ with its entry in that test.
 | `Truss({ height, width, sides?, bays?, bar? })` | lattice steel: a crane's mast and jib, a pylon, a gantry. A girder standing along +Y, `height` tall, its `sides` chords (3 or 4; a face to the front, a three-sided one's third chord at the back) on a cross-section `width` across each face, braced by diagonals zigzagging up every face in `bays` panels (about square by default) and a strut round each end (`trussMesh`). Every member is a chamfered bar `bar` across (0.014) that catches the edge light; its line is as fine as its bars. One mesh, so a moving jib is one live part. Lay it on its side with `rot` | base centre | 2,800 for a 1-unit mast of 5 bays; 2,100 for a three-sided jib of 5 bays |
 | `Flag({ size: [w, h], color, amount?, speed? })` | a flag, pennant or banner: one thin slab of cloth rippled in its vertex shader (`clothMesh`, `clothOffset`), still at the hoist, waves running out to the fly end `amount` of its width deep, from the shared clock wrapped to one ripple (`tickClock`; so it holds still under reduced motion and stays smooth on a page left open for days). Its line is a grown copy that ripples with it. It stays live | the top of its hoist, on the pole; the cloth runs along +X and hangs down | 216 (100 for the cloth, 116 for its line) |
 | `Beam({ length, near, far, color })` | a lighthouse's beam, a searchlight: a soft open cone, a pale shaft by day and blooming at night, fading where seen edge on (so it never flashes when it points at the camera) and to nothing at its end. Sweep it in a `Spin`. It is light, not solid: marked as such, it is exempt from the footprint (its triangles still count) | the lamp; it runs along +Z | 32 |
+| `Signal({ radius, color, rings? })` | a mast sending out its signal: `rings` rings of light (3 by default) leaving it one every few seconds, each growing steadily from nothing to `radius` and fading in as it leaves and out to nothing before it reaches its full size, so nothing pops (`SIGNAL`, `signalFade`, `signalBand`). Each faces the camera, so it reads as a ring from every side: a soft pale light by day, glowing softly at night without washing the frame. Slow, never a flash (WCAG 2.3.1); on the shared clock wrapped to one period (`tickClock`), so it holds still under reduced motion. Light, not solid: marked as such, exempt from the footprint (its triangles still count). Never batched | the mast's top, where the rings start | 6 for three rings |
 | `Water({ shape, rings?, tint? })` | a pond, a basin, a puddle: the look's sea colours, deeper in the middle and turning to the shallows at the bank, with faint rings drifting out. A `tint` from the palette is mixed in, lit by the look, for water that is not the sea (a garden pond's green). `shape` is its outline seen from above, as (x, z) pairs (`ellipseOutline`); star-shaped about its middle. Set it in a rim of stones or a `Ring` | the middle of its surface | 170 for a 24-point oval |
 | `Glass({ size, day?, lit? })` | a window pane: by day the palette's cool `glass` with the sky in it (darker toward the bottom, one soft diagonal highlight, tinted warm at sunset), warming through dusk into the `lit` glow at night, which blooms | centre | 88 |
 | `Lit({ size, day?, always? })` | a lamp, a lit sign or a screen: switched off by day (pale `day` glass), coming on through dusk into its `color` glow at night, as `Glass` does. `always` keeps it lit at every hour (a neon sign, a screen). Use `landmark.lit` for lamps | centre | 88 |
@@ -188,7 +189,7 @@ does this for itself; nothing to set.
 | `Extruded` | a second extrusion grown by the line's width: its flat-shaded sides would crack a pushed line |
 | `Flag` | a grown copy of the cloth on its back faces, rippled by the same vertex shader |
 | `Picture` | none (it sits on a frame you build) |
-| `Beam`, `Water`, `Rain`, `RainCloud` | none: light has no edge, water sits in a rim you build, and rain and its cloud are painted as the sky's clouds are, with no line |
+| `Beam`, `Signal`, `Water`, `Rain`, `RainCloud` | none: light has no edge, water sits in a rim you build, and rain and its cloud are painted as the sky's clouds are, with no line |
 
 `outlineScale` is the rule for compact convex parts outside the kit. The
 scatter's trees and background buildings (`lib/world/scatterShapes.ts`) are
@@ -234,7 +235,7 @@ own.
 `Places` wraps every landmark in `Batched`: its still kit parts are merged
 into one mesh per material, so a landmark of a hundred parts and their
 outlines draws in about twenty calls. Anything inside `Bob`, `Spin` or `Sway`
-stays live, and so do a `Flag`, a `Picture`, a `Beam` and `Water`, which
+stays live, and so do a `Flag`, a `Picture`, a `Beam`, a `Signal` and `Water`, which
 have shaders or attributes of their own. Each kit part tells the batch when it
 mounts, changes (its geometry, colour, place or outline) or unmounts, and so
 do the composites (`Roof`, `Window`, `Door`) and the motion helpers when

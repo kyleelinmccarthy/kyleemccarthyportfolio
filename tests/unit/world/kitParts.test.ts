@@ -21,6 +21,8 @@ import {
   rainColumn,
   rainMesh,
   rainTravel,
+  SIGNAL,
+  signalMesh,
   tuftedMesh,
   trussMesh,
   starOutline,
@@ -178,6 +180,21 @@ describe('a ring, a beam, water and a flag survive every prop', () => {
             }
           }
         }
+      }
+    }
+  })
+
+  it('rings of light draw sound squares or nothing, for any radius and ring count', () => {
+    for (const radius of values) {
+      for (const rings of counts) {
+        const label = `radius ${radius} rings ${rings}`
+        let mesh: ReturnType<typeof signalMesh> | null = null
+        expect(() => (mesh = signalMesh(radius, rings)), label).not.toThrow()
+        expect(soundMesh(mesh!), label).toBeNull()
+        expect(mesh!.ring.length * 3, label).toBe(mesh!.positions.length)
+        expect(mesh!.corner.length * 3, label).toBe(mesh!.positions.length * 2)
+        expect(finite([...Array.from(mesh!.ring), ...Array.from(mesh!.corner)]), label).toBe(true)
+        expect(mesh!.positions.length / 12, label).toBeLessThanOrEqual(SIGNAL.most)
       }
     }
   })

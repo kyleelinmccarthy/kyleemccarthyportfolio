@@ -1287,6 +1287,107 @@ export function beamMesh(length: number, near: number, far: number, sides: numbe
 }
 
 /**
+ * How a `Signal`'s rings of light go out. `rings` rings (at most `most`) leave
+ * the mast evenly through one `period` (seconds), each growing steadily from
+ * nothing to its full radius over the period. A ring fades in over the first
+ * `rise` of its way out and fades to nothing from `fall` of the way to its
+ * end, so it never appears or vanishes at once, and a ring's wrap from its
+ * full size back to the mast is never seen. It is drawn as a soft line
+ * `width` deep at its front (as shares of its full radius), with a fainter
+ * glow `trail` deep trailing in behind it (`trailK` as strong). By day it is a
+ * soft pale light (`alpha` its opacity at its strongest, `gain` its
+ * brightness), at night a little brighter, glowing softly in the bloom but
+ * never washing the frame. Slow on purpose: a new ring every few seconds, and
+ * no change quick enough to read as a flash (WCAG 2.3.1).
+ */
+export const SIGNAL = {
+  rings: 3,
+  most: 8,
+  period: 8,
+  rise: 0.22,
+  fall: 0.45,
+  width: 0.04,
+  trail: 0.16,
+  trailK: 0.35,
+  day: { alpha: 0.7, gain: 1 },
+  night: { alpha: 0.55, gain: 1.6 },
+} as const
+
+/**
+ * How far out a ring is at time `t`, from 0 (at the mast) to 1 (its full
+ * radius): `ring` is its start as a share of the `period` (0 to 1). From the
+ * clock wrapped to the period, as the shader has it; a clock or period that is
+ * not a positive number holds the ring where it starts.
+ */
+export function signalAge(t: number, period: number, ring: number): number {
+  const start = Number.isFinite(ring) ? ring : 0
+  const k = (wrapTime(t, period) / (period > 0 && Number.isFinite(period) ? period : 1) + start) % 1
+  return k < 0 ? k + 1 : k
+}
+
+/** How strongly a ring `age` of the way out shows: nothing at the mast and at its full size, rising and falling smoothly between. */
+export function signalFade(age: number): number {
+  if (!(age >= 0 && age <= 1)) return 0
+  return smoothstep(0, SIGNAL.rise, age) * (1 - smoothstep(SIGNAL.fall, 1, age))
+}
+
+/**
+ * How much of a ring `age` of the way out shows at `d` (a share of its full
+ * radius) from its middle: 1 on its front, falling smoothly to nothing
+ * `SIGNAL.width` beyond it, and as a fainter glow trailing `SIGNAL.trail` in
+ * behind it. As the shader draws it.
+ */
+export function signalBand(d: number, age: number): number {
+  if (!Number.isFinite(d) || !Number.isFinite(age)) return 0
+  if (d >= age) return 1 - smoothstep(0, SIGNAL.width, d - age)
+  const behind = age - d
+  const line = 1 - smoothstep(0, SIGNAL.width, behind)
+  const glow = SIGNAL.trailK * (1 - smoothstep(0, SIGNAL.trail, behind))
+  return Math.max(line, glow)
+}
+
+/** The rings' opacity and brightness for the look's `glow`: from day to night as window glass turns. */
+export function signalStrength(glow: number): { alpha: number; gain: number } {
+  const k = glassNight(glow)
+  return {
+    alpha: SIGNAL.day.alpha + (SIGNAL.night.alpha - SIGNAL.day.alpha) * k,
+    gain: SIGNAL.day.gain + (SIGNAL.night.gain - SIGNAL.day.gain) * k,
+  }
+}
+
+/**
+ * A `Signal`: one square for each of `rings` rings (one to `SIGNAL.most`),
+ * `radius` out each way from its origin in its XY plane, facing +Z; the
+ * shader turns each to face the camera and draws its ring on it. `corner` is
+ * where each vertex is across its square (-1 to 1 on each axis), `ring` when
+ * its ring leaves the mast, as a share of the period, spread evenly. A signal
+ * with no radius draws nothing.
+ */
+export function signalMesh(radius: number, rings: number): MeshData & { corner: Float32Array; ring: Float32Array } {
+  const r = nonNegative(radius)
+  if (r < 1e-6) return { ...emptyMesh(), corner: new Float32Array(0), ring: new Float32Array(0) }
+  const n = Math.min(SIGNAL.most, Math.max(1, Math.round(finiteOr(rings, SIGNAL.rings))))
+  const positions = new Float32Array(n * 12)
+  const normals = new Float32Array(n * 12)
+  const corner = new Float32Array(n * 8)
+  const ring = new Float32Array(n * 4)
+  const index = new Uint32Array(n * 6)
+  const corners: Point2[] = [[-1, -1], [1, -1], [1, 1], [-1, 1]]
+  for (let i = 0; i < n; i++) {
+    corners.forEach(([x, y], c) => {
+      const k = i * 4 + c
+      positions.set([x * r, y * r, 0], k * 3)
+      normals.set([0, 0, 1], k * 3)
+      corner.set([x, y], k * 2)
+      ring[k] = i / n
+    })
+    const a = i * 4
+    index.set([a, a + 1, a + 2, a, a + 2, a + 3], i * 6)
+  }
+  return { positions, normals, bevel: new Float32Array(n * 4), index, corner, ring }
+}
+
+/**
  * Still water's painting: the sea colour turns to the shallows from
  * `shallows` of the way to the bank, and `rings` faint rings of glint drift
  * out across it at `speed` (of the way to the bank a second), as strong as
