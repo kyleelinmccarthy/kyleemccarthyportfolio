@@ -23,6 +23,7 @@ import {
   rainTravel,
   SIGNAL,
   signalMesh,
+  stripedMeshes,
   tuftedMesh,
   trussMesh,
   starOutline,
@@ -178,6 +179,34 @@ describe('a ring, a beam, water and a flag survive every prop', () => {
               expect(soundMesh(mesh!), label).toBeNull()
               expect(mesh!.bevel.length * 3, label).toBe(mesh!.positions.length)
             }
+          }
+        }
+      }
+    }
+  })
+
+  it('a turned shape in stripes draws sound gores or nothing, for any profile, side count, bevel and gore count', () => {
+    const profiles: Point2[][] = [
+      [[0, 0], [0.5, 0], [0.5, 0.4], [0, 0.8]],
+      [[0, 0], [0, 1]],
+      [],
+      [[0, 0], [NaN, 0.2], [0.3, 0.4], [0, 0.5]],
+      [[0, 0], [-1, 0.2], [0.3, 0.4], [0, 0.5]],
+      [[0, 0], [0.3, 0], [0.3, 0], [0, 0]],
+    ]
+    for (const profile of profiles) {
+      for (const sides of counts) {
+        for (const bevel of [0.02, 0, -1, NaN, 5]) {
+          for (const stripes of counts) {
+            const label = `${JSON.stringify(profile)} sides ${sides} bevel ${bevel} stripes ${stripes}`
+            let parts: ReturnType<typeof stripedMeshes> | null = null
+            expect(() => (parts = stripedMeshes(profile, sides, bevel, stripes)), label).not.toThrow()
+            const { whole, gores } = parts!
+            for (const mesh of [whole, ...gores]) {
+              expect(soundMesh(mesh), label).toBeNull()
+              expect(mesh.bevel.length * 3, label).toBe(mesh.positions.length)
+            }
+            expect((gores[0].index?.length ?? 0) + (gores[1].index?.length ?? 0), label).toBe(whole.index?.length ?? 0)
           }
         }
       }

@@ -63,6 +63,8 @@ import {
   rainTravel,
   SIGNAL,
   signalMesh,
+  STRIPES,
+  stripedMeshes,
   tuftSegments,
   tuftedMesh,
   spinAngle,
@@ -282,6 +284,42 @@ export function Peak({ radius, height, sides = roundSides(radius), bevel = BEVEL
 export function Turned({ profile, sides = roundSides(Math.max(...profile.map(([r]) => r))), bevel = BEVEL.round * 0.6, ...rest }: Solid & { profile: Point2[]; sides?: number; bevel?: number }) {
   const geometry = useShared(geometryKey('turned', profile.flat(), sides, bevel), () => fromMeshData(turnedMesh(profile, sides, bevel)))
   return <Inked geometry={geometry} {...rest} />
+}
+
+/**
+ * A turned shape in stripes: `profile` turned on a lathe as `Turned` turns
+ * it, its surface parted into `stripes` gores (an even number, 8 by default)
+ * running from bottom to top in `color` and `stripe` by turns, a gore of
+ * `color` centred on the front (`stripedMeshes`): a circus tent's canvas, a
+ * parasol, an awning. One line round the whole shape, as thin as a `Turned`
+ * part's; the colour change is the border between gores.
+ */
+export function Striped({
+  profile,
+  stripe,
+  stripes = STRIPES.gores,
+  sides = roundSides(Math.max(...profile.map(([r]) => r))),
+  bevel = BEVEL.round * 0.6,
+  color,
+  at,
+  rot,
+  outline = true,
+}: Solid & { profile: Point2[]; stripe: string; stripes?: number; sides?: number; bevel?: number }) {
+  const key = geometryKey('striped', profile.flat(), sides, bevel, stripes)
+  // Each is built once for every part of this shape, and shared.
+  const parts = () => stripedMeshes(profile, sides, bevel, stripes)
+  const whole = useShared(`${key}|whole`, () => fromMeshData(parts().whole))
+  const first = useShared(`${key}|0`, () => fromMeshData(parts().gores[0]))
+  const second = useShared(`${key}|1`, () => fromMeshData(parts().gores[1]))
+  const line = useMemo(() => lineWidth(extentsOf(whole)), [whole])
+  useRebatch(`striped|${whole.id}|${line}|${at}|${rot}|${outline}`)
+  return (
+    <group position={at} rotation={rot}>
+      <Inked geometry={first} color={color} outline={false} />
+      <Inked geometry={second} color={stripe} outline={false} />
+      {outline && <mesh geometry={whole} material={outlineShellMaterial(line)} userData={BATCH} dispose={null} />}
+    </group>
+  )
 }
 
 /**

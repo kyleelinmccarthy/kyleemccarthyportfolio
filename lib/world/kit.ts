@@ -858,6 +858,51 @@ export function turnedMesh(profile: Point2[], sides: number, bevel: number): Mes
   return revolve(softProfile(points, Math.max(nonNegative(bevel), MIN_BEVEL)), n)
 }
 
+/** A `Striped` part's gores: how many it has if not told, and the most. */
+export const STRIPES = { gores: 8, most: 32 } as const
+
+/** A gore count a striped part can use: an even number (so the colours alternate all the way round) from 2 to `STRIPES.most`. */
+export function stripeCount(stripes: number): number {
+  return Math.min(STRIPES.most, Math.max(2, Math.round(finiteOr(stripes, STRIPES.gores) / 2) * 2))
+}
+
+/**
+ * A `Striped` part: `profile` turned on a lathe as a `Turned` part is
+ * (`whole`), its surface parted into `stripes` gores (an even number,
+ * `stripeCount`) running from bottom to top, alternately in `gores[0]` and
+ * `gores[1]`, a gore of the first centred on the front (+Z): a circus tent's
+ * canvas, a parasol, an awning. Its sides are a whole number for each gore
+ * (as near `sides` as that allows, at most 64), so every border between two
+ * gores runs straight up a seam of the lathe. The three share their vertices;
+ * the gores split its triangles between them. A profile with nothing to turn
+ * draws nothing.
+ */
+export function stripedMeshes(profile: Point2[], sides: number, bevel: number, stripes: number): { whole: MeshData; gores: [MeshData, MeshData] } {
+  const count = stripeCount(stripes)
+  const wanted = Math.max(MAX_FACETED_SIDES + 1, sideCount(sides, 16))
+  const per = Math.max(1, Math.min(Math.ceil(wanted / count), Math.floor(64 / count)))
+  const n = per * count
+  const turned = turnedMesh(profile, n, bevel)
+  if (!turned.index || turned.positions.length === 0) return { whole: emptyMesh(), gores: [emptyMesh(), emptyMesh()] }
+  // Turned back half a gore, so the first gore is centred on the front rather than starting there.
+  const [c, s] = [Math.cos(Math.PI / count), Math.sin(Math.PI / count)]
+  const turn = (arr: Float32Array) => {
+    const out = new Float32Array(arr.length)
+    for (let i = 0; i < arr.length; i += 3) {
+      const [x, y, z] = [arr[i], arr[i + 1], arr[i + 2]]
+      out.set([x * c - z * s, y, z * c + x * s], i)
+    }
+    return out
+  }
+  const whole: MeshData = { positions: turn(turned.positions), normals: turn(turned.normals), bevel: turned.bevel, index: turned.index }
+  // The lathe's triangles run side by side round it, the same number to each side.
+  const each = turned.index.length / n
+  const ids: [number[], number[]] = [[], []]
+  for (let side = 0; side < n; side++) ids[Math.floor(side / per) % 2].push(...turned.index.subarray(side * each, (side + 1) * each))
+  const gore = (k: 0 | 1): MeshData => ({ positions: whole.positions, normals: whole.normals, bevel: whole.bevel, index: Uint32Array.from(ids[k]) })
+  return { whole, gores: [gore(0), gore(1)] }
+}
+
 /** A `Roof`'s body (its tile courses are `Block`s). */
 export function roofMesh(style: RoofStyle, size: Vec3, overhang: number, fascia: number, bevel: number): MeshData {
   const [w, h, d] = size.map(nonNegative)

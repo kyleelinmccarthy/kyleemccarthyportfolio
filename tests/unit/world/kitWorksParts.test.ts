@@ -1,7 +1,65 @@
 import { describe, it, expect } from 'vitest'
-import { SIGNAL, signalAge, signalBand, signalFade, signalMesh, signalStrength } from '@/lib/world/kit'
+import { Vector3 } from 'three'
+import { SIGNAL, signalAge, signalBand, signalFade, signalMesh, signalStrength, stripeCount, stripedMeshes, turnedMesh, type Point2 } from '@/lib/world/kit'
 
-/** The kit parts added for The Works: rings of light sent out from a mast. */
+/** The kit parts added for The Works: rings of light sent out from a mast, and a turned shape in stripes. */
+
+describe('a turned shape in stripes', () => {
+  const TENT: Point2[] = [[0, 0], [0.5, 0], [0.5, 0.4], [0.2, 0.7], [0, 0.8]]
+  const triangles = (index?: Uint32Array) => (index ? index.length / 3 : 0)
+
+  it('is the turned shape, its surface parted between two colours in an even number of gores', () => {
+    const { whole, gores } = stripedMeshes(TENT, 24, 0.02, 8)
+    expect(gores).toHaveLength(2)
+    // Every triangle of the shape is in exactly one of the two, half in each.
+    expect(triangles(gores[0].index) + triangles(gores[1].index)).toBe(triangles(whole.index))
+    expect(triangles(gores[0].index)).toBe(triangles(gores[1].index))
+    const all = [...Array.from(gores[0].index!), ...Array.from(gores[1].index!)].sort((a, b) => a - b)
+    expect(all).toEqual(Array.from(whole.index!).sort((a, b) => a - b))
+    // Its sides are a whole number for each gore, so every border between them runs straight up a seam of the lathe.
+    expect(whole.positions.length).toBe(turnedMesh(TENT, 24, 0.02).positions.length)
+  })
+
+  it('alternates the colours round it, a gore of the first colour centred on the front', () => {
+    const { gores } = stripedMeshes(TENT, 24, 0.02, 8)
+    // Which gore each triangle's middle falls in, round from the front (+Z).
+    const sectors = (part: { positions: Float32Array; index?: Uint32Array }) => {
+      const out = new Set<number>()
+      const ids = part.index!
+      for (let t = 0; t < ids.length; t += 3) {
+        let x = 0
+        let z = 0
+        const p = [0, 1, 2].map((c) => new Vector3().fromArray(part.positions, ids[t + c] * 3))
+        // A triangle with no area (two corners on the axis) has no side of its own.
+        if (p[1].clone().sub(p[0]).cross(p[2].clone().sub(p[0])).length() < 1e-9) continue
+        for (const v of p) {
+          x += v.x
+          z += v.z
+        }
+        const a = (Math.atan2(x, z) + Math.PI * 2 + Math.PI / 8) % (Math.PI * 2)
+        out.add(Math.floor(a / (Math.PI / 4)))
+      }
+      return [...out].sort()
+    }
+    expect(sectors(gores[0])).toEqual([0, 2, 4, 6])
+    expect(sectors(gores[1])).toEqual([1, 3, 5, 7])
+  })
+
+  it('keeps its gores even in number, from two to its most', () => {
+    expect(stripeCount(8)).toBe(8)
+    expect(stripeCount(7)).toBe(8)
+    expect(stripeCount(0)).toBe(2)
+    expect(stripeCount(-4)).toBe(2)
+    expect(stripeCount(NaN)).toBe(8)
+    expect(stripeCount(1e9)).toBe(32)
+  })
+
+  it('draws nothing for a profile with nothing to turn', () => {
+    const { whole, gores } = stripedMeshes([[0, 0], [0, 1]], 24, 0.02, 8)
+    expect(whole.positions.length).toBe(0)
+    for (const g of gores) expect(g.positions.length).toBe(0)
+  })
+})
 
 describe('rings of light (a signal)', () => {
   it('is one square a ring, standing flat round its origin, `radius` out each way, facing +Z', () => {

@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { Box3, Vector3, type Material, type Mesh, type Object3D } from 'three'
 import { landmark } from '@/content/sky'
 import { celMaterial } from '@/components/world/materials'
-import { Batched, Beam, Block, Door, Roof, Signal, Sway, Window } from '@/components/world/models/kit'
+import { Batched, Beam, Block, Door, Roof, Signal, Striped, Sway, Window } from '@/components/world/models/kit'
 import { mount } from './r3f'
 
 /*
@@ -249,6 +249,26 @@ describe('the development check of a landmark', () => {
       info.mockRestore()
       warn.mockRestore()
     }
+  })
+
+  it('draws a striped shape in its two colours and one line, each merged with the rest of its colour', async () => {
+    const app = await mount(
+      <group name="tent">
+        <Batched>
+          <Striped profile={[[0, 0], [0.5, 0], [0.5, 0.4], [0, 0.8]]} color={RED} stripe={BLUE} stripes={8} at={[0, 0, 0]} />
+          <Block size={[0.2, 0.2, 0.2]} at={[0.8, 0.1, 0]} color={RED} />
+        </Batched>
+      </group>,
+    )
+    const root = landmarkRoot(app.scene, 'tent')
+    const red = merged(root, celMaterial({ color: RED }, 'kit'))
+    const blue = merged(root, celMaterial({ color: BLUE }, 'kit'))
+    expect(red).toHaveLength(1)
+    expect(blue).toHaveLength(1)
+    // Half the shape's triangles in each colour; the block's with the red.
+    const tris = (m: Mesh) => m.geometry.index!.count / 3
+    expect(tris(red[0]) - 44).toBe(tris(blue[0]))
+    await app.unmount()
   })
 
   it('holds rings of light to no footprint either, counts their triangles, and never batches them', async () => {
