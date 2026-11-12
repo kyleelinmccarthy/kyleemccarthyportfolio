@@ -65,6 +65,9 @@ import {
   SIGNAL,
   signalMesh,
   signalRings,
+  snowPeakMeshes,
+  dieMesh,
+  emblemMesh,
   STREET_LAMP,
   STRIPES,
   streetLampParts,
@@ -129,6 +132,7 @@ import type { Place } from '@/content/types'
 
 export {
   BEVEL,
+  DIE,
   FOOTPRINT,
   OUTLINE,
   TRIANGLE_BUDGET,
@@ -284,6 +288,54 @@ export function Tube({
  */
 export function Peak({ radius, height, sides = roundSides(radius), bevel = BEVEL.round, ...rest }: Solid & { radius: number; height: number; sides?: number; bevel?: number }) {
   const geometry = useShared(geometryKey('peak', radius, height, sides, bevel), () => fromMeshData(peakMesh(radius, height, sides, bevel)))
+  return <Inked geometry={geometry} {...rest} />
+}
+
+/**
+ * A snow-capped mountain standing on `at` (its foot's middle): a faceted peak
+ * `radius` across its foot and `height` to its tip, craggy (the same for one
+ * `seed`), in `color` below its jagged snow line and `cap` above it (`snow`,
+ * a share of its height; 1 for no snow), lit facet by facet
+ * (`snowPeakMeshes`). One line round the whole peak, from a shell with
+ * smooth normals so it never cracks at a facet; the colour change is the
+ * snow's edge. Its tip is exactly `height` up: stand a flag's pole on it.
+ */
+export function SnowPeak({
+  radius,
+  height,
+  sides = 9,
+  snow = 0.7,
+  seed = 0,
+  cap,
+  color,
+  at,
+  rot,
+  outline = true,
+}: Solid & { radius: number; height: number; sides?: number; snow?: number; seed?: number; cap: string }) {
+  const key = geometryKey('snow-peak', radius, height, sides, snow, seed)
+  const parts = () => snowPeakMeshes(radius, height, sides, snow, seed)
+  const rock = useShared(`${key}|rock`, () => fromMeshData(parts().rock))
+  const top = useShared(`${key}|cap`, () => fromMeshData(parts().cap))
+  const shell = useShared(`${key}|shell`, () => fromMeshData(parts().shell))
+  const line = useMemo(() => lineWidth(extentsOf(shell)), [shell])
+  useRebatch(`snow-peak|${shell.id}|${line}|${at}|${rot}|${outline}`)
+  return (
+    <group position={at} rotation={rot}>
+      <Inked geometry={rock} color={color} outline={false} />
+      <Inked geometry={top} color={cap} outline={false} />
+      {outline && <mesh geometry={shell} material={outlineShellMaterial(line)} userData={BATCH} dispose={null} />}
+    </group>
+  )
+}
+
+/**
+ * A twenty-sided die resting on one face on `at` (the middle of that face):
+ * `radius` from its middle to its corners, so `2 × DIE.inradius × radius`
+ * tall, every edge and corner bevelled (`dieMesh`). Turn it in a `Spin` and it
+ * keeps standing on its face.
+ */
+export function Die({ radius, bevel = BEVEL.round * 0.4, ...rest }: Solid & { radius: number; bevel?: number }) {
+  const geometry = useShared(geometryKey('die', radius, bevel), () => fromMeshData(dieMesh(radius, bevel)))
   return <Inked geometry={geometry} {...rest} />
 }
 
@@ -1090,6 +1142,11 @@ export function Sway({
  * ripple, `tickClock`), so it holds still under reduced motion. `taper` (0 to
  * 1) narrows it toward the fly end, 1 to a point: a pennant. Its outline is a grown copy that ripples with
  * it. It stays live (never batched).
+ *
+ * An `emblem` is painted on both faces in its own colour: `pieces`, outlines
+ * round the cloth's middle, each star-shaped about its own middle (a convex
+ * piece always is; build a ring or an arc from several), rippling with the
+ * cloth point for point (`emblemMesh`). Plain shapes: never words or letters.
  */
 export function Flag({
   size: [width, height],
@@ -1097,15 +1154,18 @@ export function Flag({
   amount = 0.06,
   speed = 1.8,
   taper = 0,
+  emblem,
   at,
   rot,
   outline = true,
-}: Placed & { size: [number, number]; color: string; amount?: number; speed?: number; taper?: number; outline?: boolean }) {
+}: Placed & { size: [number, number]; color: string; amount?: number; speed?: number; taper?: number; emblem?: { pieces: Point2[][]; color: string }; outline?: boolean }) {
   const wave = clothWave(width, amount, speed)
   const line = lineWidth([width, height, CLOTH.thickness])
   const narrow = Number.isFinite(taper) ? Math.min(1, Math.max(0, taper)) : 0
   const body = useShared(geometryKey('cloth', width, height, 0, narrow), () => fromMeshData(clothMesh(width, height, CLOTH.columns, 0, narrow)))
   const shell = useShared(geometryKey('cloth', width, height, line, narrow), () => fromMeshData(clothMesh(width, height, CLOTH.columns, line, narrow)))
+  const pieces = emblem?.pieces ?? []
+  const painted = useShared(geometryKey('emblem', width, height, pieces.flat(2)), () => fromMeshData(emblemMesh(pieces, width, height)))
   // It says how far its ripple carries the cloth out of its plane (the shader's own limit), for the check of where moving parts can reach.
   const marker = useMemo(() => Object.freeze({ moving: true, motion: 'cloth', reach: wave.amplitude }), [wave.amplitude])
   // Its ripple runs from the shared clock wrapped to one period, so it stays smooth on a page left open for days.
@@ -1116,6 +1176,7 @@ export function Flag({
     <group position={at} rotation={rot}>
       <group userData={marker}>
         <mesh geometry={body} material={clothMaterial(color, wave)} frustumCulled={false} dispose={null} />
+        {emblem && pieces.length > 0 && <mesh geometry={painted} material={clothMaterial(emblem.color, wave)} frustumCulled={false} dispose={null} />}
         {outline && <mesh geometry={shell} material={clothOutlineMaterial(wave)} frustumCulled={false} dispose={null} />}
       </group>
     </group>

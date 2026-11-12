@@ -10,8 +10,11 @@ import {
   clothMesh,
   clothOffset,
   clothWave,
+  dieMesh,
   ellipseOutline,
+  emblemMesh,
   flowerOutline,
+  snowPeakMeshes,
   flameOutline,
   flameProfile,
   turnedMesh,
@@ -325,6 +328,29 @@ describe('a ring, a beam, water and a flag survive every prop', () => {
         const shape = flameOutline(r, h)
         expect(finite(shape.flat()), label).toBe(true)
         expect(soundGeometry(extrudedGeometry(shape, 0.01, 0.002, 0)), label).toBeNull()
+      }
+    }
+  })
+
+  it('a snow-capped peak, a die and a flag’s emblem draw sound shapes or nothing, for any size, sides, snow line, seed, bevel and piece', () => {
+    for (const r of values) {
+      for (const h of values) {
+        for (const sides of counts) {
+          for (const snow of [0.7, 0, 1, -1, NaN, 5]) {
+            const label = `peak ${r} ${h} ${sides} ${snow}`
+            let m: ReturnType<typeof snowPeakMeshes> | null = null
+            expect(() => (m = snowPeakMeshes(r, h, sides, snow, sides)), label).not.toThrow()
+            for (const part of [m!.rock, m!.cap, m!.shell]) expect(soundMesh(part), label).toBeNull()
+          }
+        }
+        let die: MeshData | null = null
+        expect(() => (die = dieMesh(r, h)), `die ${r} ${h}`).not.toThrow()
+        expect(soundMesh(die!), `die ${r} ${h}`).toBeNull()
+        for (const piece of [starOutline(5, 0.05, 0.02), [], [[0, 0], [NaN, 1], [1, 1]] as Point2[], [[0, 0], [0, 0], [0, 0]] as Point2[], ellipseOutline(r, h, 8)]) {
+          let emblem: MeshData | null = null
+          expect(() => (emblem = emblemMesh([piece], r, h)), `emblem ${r} ${h}`).not.toThrow()
+          expect(soundMesh(emblem!), `emblem ${r} ${h}`).toBeNull()
+        }
       }
     }
   })

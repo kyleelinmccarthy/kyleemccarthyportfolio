@@ -2316,3 +2316,291 @@ export function spinAngle(t: number, speed: number): number {
   const turn = Math.PI * 2
   return (((t * speed) % turn) + turn) % turn
 }
+
+/* ───────────── a snow-capped peak, a die, a flag's emblem ───────────── */
+
+/** A mesh from plain arrays. */
+function meshOf(positions: number[], normals: number[], bevel?: number[], index?: number[]): MeshData {
+  return {
+    positions: new Float32Array(positions),
+    normals: new Float32Array(normals),
+    bevel: bevel ? new Float32Array(bevel) : new Float32Array(positions.length / 3),
+    index: index ? new Uint32Array(index) : undefined,
+  }
+}
+
+/**
+ * A snow-capped peak: how many rings of corners it is built of from its foot
+ * to its tip (`rows`), how far in a corner may stand from the true cone
+ * (`jitter`, a share of the ring's radius, so it is craggy and never wider
+ * than its radius), how far the snow line's corners rise and dip by turns
+ * (`jag`, a share of the gap to the next ring), and the curve of its flanks
+ * (`curve`: the radius at height share t is (1 - t) to this power, a little
+ * steeper toward the top).
+ */
+export const SNOW_PEAK = { rows: 8, jitter: 0.12, jag: 0.35, curve: 1.15 } as const
+
+/**
+ * A `SnowPeak`: a faceted mountain `radius` across its foot and `height` to
+ * its tip, standing on y = 0 round the upright axis, built of `sides`-cornered
+ * rings each turned half a step from the last, so its faces are triangles
+ * (a mountain's facets, not a cone's strips); its corners stand in from the
+ * true cone by a little, the same for one `seed`. Below the snow line (`snow`,
+ * a share of its height; 1 for none) is `rock`, above it the `cap`: the line
+ * runs along a ring whose corners rise and dip by turns, so the snow's edge is
+ * jagged. Each face is lit from its own flat normal. `shell` is the whole of
+ * it again with its corners shared and smooth normals (the foot's turned
+ * level), for its line, which then never cracks at a facet. Nothing for a
+ * size that is not usable.
+ */
+export function snowPeakMeshes(radius: number, height: number, sides: number, snow: number, seed: number): { rock: MeshData; cap: MeshData; shell: MeshData } {
+  const r = nonNegative(radius)
+  const h = nonNegative(height)
+  if (r < 1e-6 || h < 1e-6) return { rock: emptyMesh(), cap: emptyMesh(), shell: emptyMesh() }
+  // At least five sides: fewer is a spike, not a mountain, and its shell's normals turn too far between rings.
+  const n = Math.max(5, sideCount(sides, 9))
+  const rows = SNOW_PEAK.rows
+  const s = Math.min(1, Math.max(1 / rows, finiteOr(snow, 0.7)))
+  const bare = s >= 1 - 1e-6
+  // The rings' heights as shares, from the foot up (the tip apart); the snow line is ring `line`.
+  const below = Math.max(1, Math.round(s * rows))
+  const above = Math.max(1, rows - below)
+  const shares = bare
+    ? Array.from({ length: rows }, (_, j) => j / rows)
+    : [...Array.from({ length: below + 1 }, (_, j) => (s * j) / below), ...Array.from({ length: above - 1 }, (_, k) => s + ((1 - s) * (k + 1)) / above)]
+  const line = bare ? Infinity : below
+  const random = mulberry32(Math.round(finiteOr(seed, 0)) * 7919 + 17)
+  const corners: Vector3[] = []
+  shares.forEach((t, j) => {
+    const ring = r * Math.pow(1 - t, SNOW_PEAK.curve)
+    // The snow line's rise and dip: a share of the gap to the next ring, and never steeper than the corners are apart round it.
+    const gap = Math.min(Math.min(j > 0 ? t - shares[j - 1] : 1, j + 1 < shares.length ? shares[j + 1] - t : 1 - t) * h, (Math.PI * 2 * ring) / n)
+    for (let k = 0; k < n; k++) {
+      const a = ((k + (j % 2) * 0.5) / n) * Math.PI * 2
+      const out = ring * (1 - SNOW_PEAK.jitter * random())
+      const y = t * h + (j === line ? (k % 2 ? -1 : 1) * SNOW_PEAK.jag * gap : 0)
+      corners.push(new Vector3(out * Math.sin(a), y, out * Math.cos(a)))
+    }
+  })
+  const tip = corners.length
+  corners.push(new Vector3(0, h, 0))
+  const foot = corners.length
+  corners.push(new Vector3(0, 0, 0))
+  const id = (j: number, k: number) => j * n + (((k % n) + n) % n)
+
+  // Every face, wound outward (down for the foot), and whether it is snow.
+  const faces: Array<{ ids: [number, number, number]; snow: boolean }> = []
+  const face = (a: number, b: number, c: number, snowy: boolean, down = false) => {
+    const [pa, pb, pc] = [corners[a], corners[b], corners[c]]
+    const normal = pb.clone().sub(pa).cross(pc.clone().sub(pa))
+    const middle = pa.clone().add(pb).add(pc)
+    const out = down ? new Vector3(0, -1, 0) : new Vector3(middle.x, 0, middle.z)
+    faces.push({ ids: normal.dot(out) >= 0 ? [a, b, c] : [a, c, b], snow: snowy })
+  }
+  for (let j = 0; j + 1 < shares.length; j++) {
+    const snowy = j >= line
+    for (let k = 0; k < n; k++) {
+      if (j % 2 === 0) {
+        face(id(j, k), id(j, k + 1), id(j + 1, k), snowy)
+        face(id(j + 1, k), id(j, k + 1), id(j + 1, k + 1), snowy)
+      } else {
+        face(id(j, k), id(j + 1, k + 1), id(j + 1, k), snowy)
+        face(id(j, k), id(j, k + 1), id(j + 1, k + 1), snowy)
+      }
+    }
+  }
+  const last = shares.length - 1
+  for (let k = 0; k < n; k++) face(id(last, k), id(last, k + 1), tip, !bare)
+  for (let k = 0; k < n; k++) face(foot, id(0, k), id(0, k + 1), false, true)
+
+  // The faceted body: each face its own three corners and flat normal.
+  const parts = { rock: { p: [] as number[], n: [] as number[] }, cap: { p: [] as number[], n: [] as number[] } }
+  // The shell's smooth normals: each corner's faces' normals, weighted by their area.
+  const smooth = corners.map(() => new Vector3())
+  for (const { ids, snow: snowy } of faces) {
+    const [a, b, c] = ids.map((i) => corners[i])
+    const cross = b.clone().sub(a).cross(c.clone().sub(a))
+    for (const i of ids) smooth[i].add(cross)
+    const normal = cross.lengthSq() > 0 ? cross.clone().normalize() : new Vector3(0, 1, 0)
+    const into = snowy ? parts.cap : parts.rock
+    for (const p of [a, b, c]) {
+      into.p.push(p.x, p.y, p.z)
+      into.n.push(normal.x, normal.y, normal.z)
+    }
+  }
+  // The foot's corners push their line out level, so it stays on the ground; the foot's middle pushes down.
+  for (let k = 0; k < n; k++) smooth[id(0, k)].y = 0
+  smooth[foot].set(0, -1, 0)
+  const shellNormals = smooth.flatMap((v) => (v.lengthSq() > 0 ? v.normalize() : v.set(0, 1, 0)).toArray())
+  return {
+    rock: meshOf(parts.rock.p, parts.rock.n),
+    cap: meshOf(parts.cap.p, parts.cap.n),
+    shell: meshOf(
+      corners.flatMap((v) => v.toArray()),
+      shellNormals,
+      undefined,
+      faces.flatMap((f) => f.ids),
+    ),
+  }
+}
+
+/** A twenty-sided die: its inradius (to the middle of a face) as a share of its radius (to a corner). */
+export const DIE = { inradius: 0.7946544722917661 } as const
+
+/**
+ * A `Die`: an icosahedron `radius` from its middle to its corners, resting on
+ * one face on y = 0 with its origin under its middle (so a turn about the
+ * upright keeps it standing on that face), its opposite face level on top.
+ * Twenty flat faces, every edge and corner bevelled by `bevel` (held between a
+ * hair and a seventh of its radius): each face is drawn in from its edges, a
+ * strip joins each two faces along their edge and a small five-sided facet
+ * caps each corner, the bevels' corners carrying their faces' normals so the
+ * light turns smoothly across them (marked as bevel, for the edge light).
+ * Nothing for a size that is not usable.
+ */
+export function dieMesh(radius: number, bevel: number): MeshData {
+  const R = nonNegative(radius)
+  if (R < 1e-6) return emptyMesh()
+  const b = Math.min(R / 7, Math.max(R * 0.005, finiteOr(bevel, 0)))
+  const phi = (1 + Math.sqrt(5)) / 2
+  const raw: Vector3[] = []
+  for (const s of [-1, 1]) for (const t of [-1, 1]) raw.push(new Vector3(0, s, t * phi), new Vector3(s, t * phi, 0), new Vector3(t * phi, 0, s))
+  const corners = raw.map((v) => v.normalize().multiplyScalar(R))
+  // The faces: every three corners an edge apart from each other, wound outward.
+  const edge = corners[0].distanceTo(corners.reduce((best, v) => (v !== corners[0] && v.distanceTo(corners[0]) < best.distanceTo(corners[0]) ? v : best), corners[1]))
+  const near = (a: number, c: number) => Math.abs(corners[a].distanceTo(corners[c]) - edge) < edge * 1e-3
+  const faces: number[][] = []
+  for (let a = 0; a < 12; a++)
+    for (let c = a + 1; c < 12; c++)
+      for (let d = c + 1; d < 12; d++) {
+        if (!near(a, c) || !near(c, d) || !near(a, d)) continue
+        const n = corners[c].clone().sub(corners[a]).cross(corners[d].clone().sub(corners[a]))
+        faces.push(n.dot(corners[a]) > 0 ? [a, c, d] : [a, d, c])
+      }
+  // Turned to rest on its first face, then lifted to stand on y = 0.
+  const normalOf = (f: number[]) => corners[f[1]].clone().sub(corners[f[0]]).cross(corners[f[2]].clone().sub(corners[f[0]])).normalize()
+  const turn = new Quaternion().setFromUnitVectors(normalOf(faces[0]), new Vector3(0, -1, 0))
+  const lift = new Vector3(0, DIE.inradius * R, 0)
+  for (const v of corners) v.applyQuaternion(turn).add(lift)
+  const middle = lift
+  const positions: number[] = []
+  const normals: number[] = []
+  const bevels: number[] = []
+  const index: number[] = []
+  const vertex = (p: Vector3, n: Vector3, bev: number) => {
+    positions.push(p.x, p.y, p.z)
+    normals.push(n.x, n.y, n.z)
+    bevels.push(bev)
+    return positions.length / 3 - 1
+  }
+  const tri = (ids: number[]) => {
+    const p = ids.map((i) => new Vector3(positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]))
+    const n = p[1].clone().sub(p[0]).cross(p[2].clone().sub(p[0]))
+    const mid = p[0].clone().add(p[1]).add(p[2]).divideScalar(3).sub(middle)
+    index.push(...(n.dot(mid) >= 0 ? ids : [ids[0], ids[2], ids[1]]))
+  }
+  // Each face drawn in from its edges by the bevel: its corners, and its normal.
+  const inset = faces.map((f) => {
+    const g = f.reduce((s, i) => s.add(corners[i]), new Vector3()).divideScalar(3)
+    const normal = normalOf(f)
+    const k = Math.min(0.45, (2 * b) / corners[f[0]].distanceTo(g))
+    const at = new Map(f.map((i) => [i, corners[i].clone().lerp(g, k)]))
+    tri(f.map((i) => vertex(at.get(i)!, normal, 0)))
+    return { f, normal, at }
+  })
+  // A strip along each edge, between the two faces' drawn-in edges.
+  for (let x = 0; x < inset.length; x++)
+    for (let y = x + 1; y < inset.length; y++) {
+      const shared = inset[x].f.filter((i) => inset[y].f.includes(i))
+      if (shared.length !== 2) continue
+      const [u, v] = shared
+      const ids = [vertex(inset[x].at.get(u)!, inset[x].normal, 1), vertex(inset[x].at.get(v)!, inset[x].normal, 1), vertex(inset[y].at.get(v)!, inset[y].normal, 1), vertex(inset[y].at.get(u)!, inset[y].normal, 1)]
+      tri([ids[0], ids[1], ids[2]])
+      tri([ids[0], ids[2], ids[3]])
+    }
+  // A five-sided facet over each corner, its five faces' drawn-in corners in order round it.
+  for (let c = 0; c < 12; c++) {
+    const axis = corners[c].clone().sub(middle).normalize()
+    const side = new Vector3(axis.y, -axis.x, 0).lengthSq() > 1e-6 ? new Vector3(axis.y, -axis.x, 0).normalize() : new Vector3(1, 0, 0)
+    const up = axis.clone().cross(side)
+    const round = inset
+      .filter(({ f }) => f.includes(c))
+      .map(({ at, normal }) => {
+        const p = at.get(c)!
+        const d = p.clone().sub(corners[c])
+        return { p, normal, angle: Math.atan2(d.dot(up), d.dot(side)) }
+      })
+      .sort((p, q) => p.angle - q.angle)
+    const ids = round.map(({ p, normal }) => vertex(p, normal, 1))
+    for (let k = 1; k + 1 < ids.length; k++) tri([ids[0], ids[k], ids[k + 1]])
+  }
+  return meshOf(positions, normals, bevels, index)
+}
+
+/** How far an emblem stands proud of each face of its cloth. */
+const EMBLEM_LIFT = 0.002
+
+/**
+ * An emblem painted on a `Flag`'s cloth, `width` by `height`: `pieces`, each
+ * an outline in the cloth's plane round the cloth's middle (x along the
+ * cloth, y up it) and star-shaped about its own middle (the mean of its
+ * points; a convex piece always is), laid on both faces of the cloth a hair
+ * proud of each (`EMBLEM_LIFT`), held to the cloth. Each piece is fanned from
+ * its middle in rings and its outline cut fine, so no triangle runs further
+ * along the cloth than one of the cloth's columns: the cloth's vertex shader
+ * then ripples it with the cloth, point for point. A piece with no area, a
+ * piece with fewer than three usable points, or a cloth with no size draws
+ * nothing.
+ */
+export function emblemMesh(pieces: Point2[][], width: number, height: number): MeshData {
+  const W = nonNegative(width)
+  const H = nonNegative(height)
+  if (W < 1e-6 || H < 1e-6) return emptyMesh()
+  const step = W / CLOTH.columns / 2
+  const z = CLOTH.thickness / 2 + EMBLEM_LIFT
+  const positions: number[] = []
+  const normals: number[] = []
+  const place = (x: number, y: number) => [Math.min(W, Math.max(0, W / 2 + x)), Math.min(0, Math.max(-H, -H / 2 + y))]
+  for (const piece of pieces) {
+    let points = piece.filter(([x, y]) => Number.isFinite(x) && Number.isFinite(y))
+    if (points.length < 3) continue
+    let area = 0
+    points.forEach(([x, y], k) => {
+      const [nx, ny] = points[(k + 1) % points.length]
+      area += x * ny - nx * y
+    })
+    if (Math.abs(area) < 1e-12) continue
+    if (area < 0) points = [...points].reverse()
+    // The outline cut fine, then rings of it drawn in toward the piece's middle.
+    const fine: Point2[] = points.flatMap(([x, y], k) => {
+      const [nx, ny] = points[(k + 1) % points.length]
+      const cuts = Math.max(1, Math.ceil(Math.hypot(nx - x, ny - y) / step))
+      return Array.from({ length: cuts }, (_, c) => [x + ((nx - x) * c) / cuts, y + ((ny - y) * c) / cuts] as Point2)
+    })
+    const mx = points.reduce((s, [x]) => s + x, 0) / points.length
+    const my = points.reduce((s, [, y]) => s + y, 0) / points.length
+    const reach = Math.max(...fine.map(([x, y]) => Math.hypot(x - mx, y - my)))
+    const rings = Math.max(1, Math.ceil(reach / step))
+    const at = (k: number, ring: number) => {
+      const [x, y] = fine[k % fine.length]
+      return place(mx + ((x - mx) * ring) / rings, my + ((y - my) * ring) / rings)
+    }
+    const tri = (a: number[], b: number[], c: number[]) => {
+      for (const side of [1, -1]) {
+        const corners = side > 0 ? [a, b, c] : [a, c, b]
+        for (const [x, y] of corners) {
+          positions.push(x, y, side * z)
+          normals.push(0, 0, side)
+        }
+      }
+    }
+    for (let k = 0; k < fine.length; k++) {
+      tri(at(k, 0), at(k, 1), at(k + 1, 1))
+      for (let ring = 2; ring <= rings; ring++) {
+        tri(at(k, ring - 1), at(k, ring), at(k + 1, ring))
+        tri(at(k, ring - 1), at(k + 1, ring), at(k + 1, ring - 1))
+      }
+    }
+  }
+  return meshOf(positions, normals)
+}
