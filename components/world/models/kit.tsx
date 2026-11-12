@@ -65,6 +65,8 @@ import {
   tuftedMesh,
   spinAngle,
   triangleCount,
+  TRUSS,
+  trussMesh,
   tubeMesh,
   turnedMesh,
   wave,
@@ -214,9 +216,12 @@ function extentsOf(geometry: BufferGeometry): number[] {
   return [box.max.x - box.min.x, box.max.y - box.min.y, box.max.z - box.min.z]
 }
 
-/** A cel-shaded part with an outline pushed out along its normals, thinner on a small part (`lineWidth`). */
-function Inked({ geometry, color, at, rot, outline = true }: Solid & { geometry: BufferGeometry }) {
-  const line = useMemo(() => lineWidth(extentsOf(geometry)), [geometry])
+/**
+ * A cel-shaded part with an outline pushed out along its normals, thinner on a
+ * small part (`lineWidth`), or as thin as the members it is built of (`members`).
+ */
+function Inked({ geometry, color, at, rot, outline = true, members }: Solid & { geometry: BufferGeometry; members?: Vec3 }) {
+  const line = useMemo(() => lineWidth(members ?? extentsOf(geometry)), [geometry, members])
   useRebatch(`${geometry.id}|${color}|${at}|${rot}|${outline}`)
   return (
     <mesh geometry={geometry} material={celMaterial({ color }, 'kit')} position={at} rotation={rot} userData={BATCH} dispose={null}>
@@ -347,6 +352,29 @@ export function Ring({ radius, thickness, sides = 8, around, ...rest }: Solid & 
   const steps = around ?? roundSides(radius) + 8
   const geometry = useShared(geometryKey('ring', radius, thickness, sides, steps), () => fromMeshData(ringMesh(radius, thickness, sides, steps)))
   return <Inked geometry={geometry} {...rest} />
+}
+
+/**
+ * A lattice girder standing on `at` (its base centre), `height` tall: a
+ * crane's mast or jib, a pylon, a gantry. `sides` chords (3 or 4, a face to
+ * the front) on a cross-section `width` across each face, braced by zigzag
+ * diagonals in `bays` panels (about square by default) and a strut round each
+ * end; every member a chamfered bar `bar` across (`trussMesh`). One mesh, so a
+ * moving jib is one live part; its line is as thin as its bars, not as heavy
+ * as its size.
+ */
+export function Truss({
+  height,
+  width,
+  sides = 4,
+  bays,
+  bar = TRUSS.bar,
+  ...rest
+}: Solid & { height: number; width: number; sides?: number; bays?: number; bar?: number }) {
+  const panels = bays ?? (width > 0 ? Math.round(height / width) : 1)
+  const geometry = useShared(geometryKey('truss', height, width, sides, panels, bar), () => fromMeshData(trussMesh(height, width, sides, panels, bar)))
+  const members = useMemo<Vec3>(() => [bar, bar, height], [bar, height])
+  return <Inked geometry={geometry} members={members} {...rest} />
 }
 
 /** A geometry with nothing in it but the attributes a kit mesh has: what a part with no solid draws. */

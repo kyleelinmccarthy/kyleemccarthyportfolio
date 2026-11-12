@@ -1878,6 +1878,66 @@ export function pointing(from: Vec3, to: Vec3): { at: Vec3; rot: Vec3; length: n
   return { at: start.toArray() as Vec3, rot: [turn.x, turn.y, turn.z], length }
 }
 
+/* ───────────── lattice ───────────── */
+
+/** A `Truss`'s bars: their thickness by default, and the most bays a girder is divided into. */
+export const TRUSS = { bar: 0.014, most: 40 } as const
+
+/** A square bar `thickness` across from `from` to `to`, its edges chamfered: a small `Block` laid between two points. */
+function barBetween(from: Vector3, to: Vector3, thickness: number): MeshData {
+  const d = to.clone().sub(from)
+  const length = d.length()
+  if (!(length > 1e-9)) return emptyMesh()
+  const box = chamferedBox([thickness, length, thickness], Math.max(thickness * 0.25, MIN_BEVEL))
+  const turn = new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), d.divideScalar(length))
+  const middle = from.clone().add(to).multiplyScalar(0.5)
+  const positions = new Float32Array(box.positions.length)
+  const normals = new Float32Array(box.normals.length)
+  const v = new Vector3()
+  for (let i = 0; i < box.positions.length / 3; i++) {
+    v.fromArray(box.positions, i * 3).applyQuaternion(turn).add(middle).toArray(positions, i * 3)
+    v.fromArray(box.normals, i * 3).applyQuaternion(turn).normalize().toArray(normals, i * 3)
+  }
+  return { positions, normals, bevel: new Float32Array(box.bevel), index: box.index ? new Uint32Array(box.index) : undefined }
+}
+
+/**
+ * A `Truss`: a lattice girder standing along +Y from its base centre,
+ * `height` tall. `sides` chords (3 to 8) run up the corners of a regular
+ * cross-section `width` across each face, with a face toward +Z (a three-sided
+ * one has its third chord at the back). The height is divided into `bays`
+ * (at most `TRUSS.most`); every face is braced by one diagonal a bay,
+ * alternating, so the diagonals zigzag up it; a strut runs round each end.
+ * Every member is a square bar `bar` across with chamfered edges, so the
+ * lattice catches the edge light as a `Block` does. One mesh, so a moving jib
+ * is one live part. A girder with no height, no width or no bar draws nothing.
+ */
+export function trussMesh(height: number, width: number, sides: number, bays: number, bar: number): MeshData {
+  const [h, w, t] = [height, width, bar].map(nonNegative)
+  if (h < 1e-6 || w < 1e-6 || t < 1e-6) return emptyMesh()
+  const n = Math.min(MAX_FACETED_SIDES, sideCount(sides, 4))
+  const count = Math.min(TRUSS.most, Math.max(1, Math.round(finiteOr(bays, 1))))
+  // The chords' centrelines: the corners of the cross-section, a face square to +Z.
+  const reach = w / (2 * Math.sin(Math.PI / n))
+  const corner = (k: number, y: number) => {
+    const a = Math.PI / n + (2 * Math.PI * k) / n
+    return new Vector3(reach * Math.sin(a), y, reach * Math.cos(a))
+  }
+  // The struts and the diagonals' ends sit half a bar in from the girder's ends, so it is exactly `height` tall.
+  const low = Math.min(t / 2, h / 2)
+  const level = (k: number) => low + ((h - 2 * low) * k) / count
+  const bars: MeshData[] = []
+  for (let c = 0; c < n; c++) {
+    bars.push(barBetween(corner(c, 0), corner(c, h), t))
+    for (const y of [low, h - low]) bars.push(barBetween(corner(c, y), corner(c + 1, y), t))
+    for (let k = 0; k < count; k++) {
+      const [a, b] = k % 2 === 0 ? [c, c + 1] : [c + 1, c]
+      bars.push(barBetween(corner(a, level(k)), corner(b, level(k + 1)), t))
+    }
+  }
+  return joinMeshes(bars)
+}
+
 /* ───────────── colour and motion ───────────── */
 
 /** `a` moved `k` of the way to `b` (both palette or district colours), as a hex string. */

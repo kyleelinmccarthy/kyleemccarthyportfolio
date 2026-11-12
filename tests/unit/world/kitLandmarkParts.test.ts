@@ -22,6 +22,8 @@ import {
   ringMesh,
   roofParts,
   roundSides,
+  TRUSS,
+  trussMesh,
   turnedMesh,
   turnedTop,
   waterMesh,
@@ -94,6 +96,46 @@ describe('a ring', () => {
     for (let i = 0; i < fat.positions.length / 3; i++) expect(Math.hypot(fat.positions[i * 3], fat.positions[i * 3 + 2])).toBeGreaterThan(0)
     expect(ringMesh(0, 0.04, 8, 24).positions.length).toBe(0)
     expect(ringMesh(0.3, 0, 8, 24).positions.length).toBe(0)
+  })
+})
+
+describe('a lattice girder (truss)', () => {
+  const triangleCount = (mesh: { index?: Uint32Array; positions: Float32Array }) => (mesh.index ? mesh.index.length : mesh.positions.length / 3) / 3
+
+  it('stands from its base centre exactly its height, its chords on the corners of a square `width` across each face', () => {
+    const mesh = trussMesh(1, 0.2, 4, 5, 0.014)
+    const { min, max } = bounds(mesh.positions)
+    expect(min.y).toBeCloseTo(0, 5)
+    expect(max.y).toBeCloseTo(1, 5)
+    // A chord's middle on each corner, half a bar out past it.
+    for (const v of [max.x, max.z, -min.x, -min.z]) expect(v).toBeCloseTo(0.1 + 0.007, 3)
+    expect(unitNormals(mesh.normals)).toBe(true)
+    expect(windsWithNormals(mesh)).toBe(true)
+    // Every bar's edges are chamfered, and the chamfers carry the edge light.
+    expect(Array.from(mesh.bevel).some((b) => b === 1)).toBe(true)
+    expect(Array.from(mesh.bevel).some((b) => b === 0)).toBe(true)
+  })
+
+  it('with three sides has a face to the front and its third chord at the back', () => {
+    const { min, max } = bounds(trussMesh(1, 0.2, 3, 5, 0.014).positions)
+    // The front face's two chords stand half as far forward as the back chord stands back.
+    expect(-min.z).toBeGreaterThan(max.z * 1.5)
+    expect(max.x).toBeCloseTo(-min.x, 5)
+  })
+
+  it('braces every bay on every face: more bays, more bars, up to its most', () => {
+    const bars = (sides: number, bays: number) => triangleCount(trussMesh(1, 0.2, sides, bays, 0.014))
+    const one = triangleCount(trussMesh(0.01, 0.01, 4, 1, 0.005)) / (4 + 4 + 2 * 4)
+    // Chords, one diagonal a face a bay, and a strut round each end.
+    expect(bars(4, 5)).toBeCloseTo((4 + 4 * 5 + 2 * 4) * one, 5)
+    expect(bars(3, 6)).toBeCloseTo((3 + 3 * 6 + 2 * 3) * one, 5)
+    expect(bars(4, 1e9)).toBe(bars(4, TRUSS.most))
+  })
+
+  it('draws nothing with no height, no width or no bar', () => {
+    expect(trussMesh(0, 0.2, 4, 5, 0.014).positions.length).toBe(0)
+    expect(trussMesh(1, 0, 4, 5, 0.014).positions.length).toBe(0)
+    expect(trussMesh(1, 0.2, 4, 5, 0).positions.length).toBe(0)
   })
 })
 

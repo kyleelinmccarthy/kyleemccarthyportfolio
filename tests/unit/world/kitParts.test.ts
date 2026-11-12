@@ -22,6 +22,7 @@ import {
   rainMesh,
   rainTravel,
   tuftedMesh,
+  trussMesh,
   starOutline,
   waterMesh,
   type MeshData,
@@ -158,6 +159,24 @@ describe('a ring, a beam, water and a flag survive every prop', () => {
           expect(() => (mesh = ringMesh(radius, thickness, sides, sides)), label).not.toThrow()
           expect(soundMesh(mesh!), label).toBeNull()
           expect(mesh!.bevel.length * 3, label).toBe(mesh!.positions.length)
+        }
+      }
+    }
+  })
+
+  it('a truss draws a sound lattice or nothing, for any height, width, side count, bays and bar', () => {
+    for (const height of values) {
+      for (const width of values) {
+        for (const sides of [3, NaN, 9]) {
+          for (const bays of [2, 0, NaN, 1e9]) {
+            for (const bar of [0.014, -1, 5]) {
+              const label = `height ${height} width ${width} sides ${sides} bays ${bays} bar ${bar}`
+              let mesh: MeshData | null = null
+              expect(() => (mesh = trussMesh(height, width, sides, bays, bar)), label).not.toThrow()
+              expect(soundMesh(mesh!), label).toBeNull()
+              expect(mesh!.bevel.length * 3, label).toBe(mesh!.positions.length)
+            }
+          }
         }
       }
     }
