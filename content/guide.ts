@@ -38,6 +38,7 @@ export const guide = {
     'the-budget': 'Every budgeting app assumes you get paid on the first. We don’t, so this one works by pay period.',
     // DRAFT: Kylee's review
     dnd4noobs: 'Pip plays at the tavern door. She teaches new players to play D&D, one roll at a time.',
+    syncbridge: 'My hiring take-home: a real-feeling internal tool and one vague ticket. Candidates walk us through what they found.',
     'ember-tattoo': 'A friend’s studio had a site that didn’t match the work. Nobody hired me; I saw the gap.',
     art: 'Digital, pencil, ink and paint. Anime turns up in my art whether I plan it or not.',
     'tattoo-designs': 'Designs I drew for people who got them. Scroll or pinch to zoom in on the board.',

@@ -54,6 +54,7 @@ The kit makes the better result the easy one; these rules keep it that way.
 | Off the clock (`off-the-clock`) | 1.30 | the full footprint |
 | Send me a letter (`post`) | 1.14 | half the gap to Home |
 | dnd4noobs (`dnd4noobs`) | 1.30 | the full footprint |
+| SyncBridge (`syncbridge`) | 1.30 | the full footprint |
 <!-- footprints:end -->
 - **Height:** build to `place.height` (in `content/world.ts`). The camera's
   framing (`focusPose`) and the label above the landmark are placed from it,

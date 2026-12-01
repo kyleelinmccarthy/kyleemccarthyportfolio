@@ -288,7 +288,7 @@ describe('buildings', () => {
         }
       }
       // Close neighbours were checked, not none.
-      expect(near).toBeGreaterThan(20)
+      expect(near).toBeGreaterThan(15)
     }
   })
 

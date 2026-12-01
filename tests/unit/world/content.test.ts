@@ -10,11 +10,11 @@ import { BEE_CONSTELLATION } from '@/content/eggs'
 import { angleDeg, dirOf } from '@/lib/world/geo'
 
 describe('world content', () => {
-  it('has five districts and twenty places', () => {
+  it('has five districts and twenty-one places', () => {
     expect(districts.map((d) => d.id)).toEqual(['works', 'frenzy', 'hours', 'studio', 'home'])
     const count = (id: string) => places.filter((p) => p.district === id).length
-    expect([count('works'), count('frenzy'), count('hours'), count('studio'), count('home')]).toEqual([6, 4, 4, 2, 4])
-    expect(places).toHaveLength(20)
+    expect([count('works'), count('frenzy'), count('hours'), count('studio'), count('home')]).toEqual([7, 4, 4, 2, 4])
+    expect(places).toHaveLength(21)
   })
   it('gives every place a unique, URL-safe id', () => {
     const ids = places.map((p) => p.id)

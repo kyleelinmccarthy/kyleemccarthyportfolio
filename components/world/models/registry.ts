@@ -2,6 +2,7 @@ import type { ComponentType } from 'react'
 import type { District, ModelKey, Place } from '@/content/types'
 import { Alley } from './Alley'
 import { BigTop } from './BigTop'
+import { Bridge } from './Bridge'
 import { Billboard } from './Billboard'
 import { Castle } from './Castle'
 import { Civic } from './Civic'
@@ -66,6 +67,7 @@ export const MODELS: Record<ModelKey, LandmarkComponent> = {
   mountain: Mountain,
   postbox: Postbox,
   tavern: Tavern,
+  bridge: Bridge,
 }
 
 /** The component for a model key, or the generic building for a key with none. */

@@ -1,6 +1,7 @@
 import { afterEach, describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { TourBar } from '@/components/hud/TourBar'
+import { places } from '@/content/world'
 
 const push = vi.fn()
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }))
@@ -10,14 +11,14 @@ afterEach(() => push.mockClear())
 describe('TourBar', () => {
   it('shows where you are and links both ways, wrapping at the ends', () => {
     render(<TourBar placeId="home" />)
-    expect(screen.getByText('01 / 20 · Home')).toBeInTheDocument()
+    expect(screen.getByText(`01 / ${places.length} · Home`)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Next place' })).toHaveAttribute('href', '/places/three-things')
     expect(screen.getByRole('link', { name: 'Previous place' })).toHaveAttribute('href', '/places/post')
   })
 
   it('numbers a later stop and names it', () => {
     render(<TourBar placeId="beacon" />)
-    expect(screen.getByText('04 / 20 · Beacon')).toBeInTheDocument()
+    expect(screen.getByText(`04 / ${places.length} · Beacon`)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Next place' })).toHaveAttribute('href', '/places/403hq')
     expect(screen.getByRole('link', { name: 'Previous place' })).toHaveAttribute('href', '/places/off-the-clock')
   })
