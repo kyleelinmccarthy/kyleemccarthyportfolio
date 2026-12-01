@@ -31,7 +31,7 @@ export const places: Place[] = [
   { id: 'off-the-clock', district: 'home', name: 'Off the clock', descriptor: 'Everything that is not a screen', at: { lat: -44, lon: -177 }, model: 'mountain', height: 1.9, content: { kind: 'interests' } },
   { id: 'post', district: 'home', name: 'Send me a letter', descriptor: 'Contact', at: { lat: -41, lon: 153 }, model: 'postbox', height: 1.0, content: { kind: 'contact' } },
   { id: 'dnd4noobs', district: 'hours', name: 'dnd4noobs', descriptor: 'Learn to play D&D, with Pip', at: { lat: -14, lon: -84 }, model: 'tavern', height: 1.7, content: { kind: 'project', slug: 'dnd4noobs' } },
-  { id: 'syncbridge', district: 'works', name: 'SyncBridge', descriptor: 'The hiring take-home', at: { lat: 39, lon: -15 }, model: 'bridge', height: 1.1, content: { kind: 'project', slug: 'syncbridge' } },
+  { id: 'syncbridge', district: 'works', name: 'SyncBridge', descriptor: 'The hiring take-home', at: { lat: -2, lon: -21 }, model: 'bridge', height: 1.1, content: { kind: 'project', slug: 'syncbridge' } },
 ]
 
 /**

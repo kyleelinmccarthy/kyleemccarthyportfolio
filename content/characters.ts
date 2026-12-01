@@ -306,4 +306,6 @@ export const standAt: Partial<Record<string, Partial<Stand>>> = {
   'off-the-clock': { guide: { at: [-0.4, 1.0] }, guest: { at: [-0.66, 0.96] } },
   // Clear of the shop's pavement edge, and of the beach to its right.
   'ember-tattoo': { guide: { at: [0.36, 0.94] }, guest: { at: [0.64, 0.98] } },
+  // The bridge is long and low: they stand off its right-hand steps, so neither they nor her bubble hide the arch.
+  syncbridge: { guide: { at: [0.98, 0.6] }, guest: { at: [1.16, 0.36] } },
 }

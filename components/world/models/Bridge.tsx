@@ -90,8 +90,9 @@ type Colours = Record<'stone' | 'dressed' | 'coping' | 'paper' | 'metal' | 'wood
  */
 export function Bridge({ place, district }: ModelProps) {
   const colour: Colours = {
-    stone: blend(landmark.stone, landmark.slate, 0.3),
-    dressed: blend(landmark.stone, landmark.sand, 0.35),
+    // A warm mid grey, deep enough that the pale dressed stones of the arch and the coping read against it.
+    stone: blend(landmark.slate, landmark.sand, 0.45),
+    dressed: blend(landmark.sand, landmark.stone, 0.3),
     coping: blend(landmark.offWhite, landmark.stone, 0.4),
     paper: landmark.offWhite,
     metal: blend(landmark.slate, landmark.indigo, 0.4),
