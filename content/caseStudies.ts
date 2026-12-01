@@ -66,10 +66,10 @@ export const caseStudies: CaseStudy[] = [
   {
     slug: '403hq',
     whatItIs: 'A benefits portal for a client with roughly ten thousand employees. Then a second one for another.',
-    problem: 'A high-priority client’s contract needed retaining. Leadership mandated the build, with six weeks to get it live.',
+    problem: 'A high-priority client’s contract needed retaining. Leadership mandated the build, with six weeks to get it production-ready.',
     whyBuiltThisWay: 'Five role personas, step-up MFA and user-managed content. A second deployment for another client reused the same codebase with its own branding and plan rules.',
     placard: {
-      hard: 'Two of us, six weeks, mandated. Build it, test it, pen test it, get it to production. The most challenging thing I’ve done in my career — and we finished with a couple of days spare.',
+      hard: 'Two of us, six weeks, mandated. Build it, test it, pen test it, get it production-ready. The most challenging thing I’ve done in my career — and we finished with a couple of days spare.',
       threwAway: 'The branding. Everything was built under a placeholder name until, mid-development, the real one came to me like a lightbulb moment.',
       differently: 'The testing approach. We have no traditional QA, our users find testing hard, and things occasionally reach production that should have been caught.',
       builtFor: 'A high-priority client, to retain their contract. Then a second client, with tweaks.',

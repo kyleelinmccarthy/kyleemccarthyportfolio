@@ -56,7 +56,7 @@ describe('the proof row', () => {
     const { container } = render(<Proof counting />)
     const counts = [...container.querySelectorAll<HTMLElement>('.proof-count')]
     expect(counts).toHaveLength(3)
-    expect(counts.map((c) => c.style.getPropertyValue('--to'))).toEqual(['200', '20', '11'])
+    expect(counts.map((c) => c.style.getPropertyValue('--to'))).toEqual(['200', '20', '10'])
     expect(counts.map((c) => c.style.getPropertyValue('--digits'))).toEqual(['3', '2', '2'])
     // The rest of a value stays as it is.
     expect(container.textContent).toContain(' of 14')

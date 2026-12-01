@@ -4,7 +4,7 @@ export const workIntro = {
   label: 'Work',
   heading: "What I've Built",
   subheading:
-    'Fourteen enterprise platforms since 2023, eleven of them built by me, while leading the twenty-person department that ships the rest.',
+    'Fourteen enterprise platforms since 2023, ten of them built by me, while leading the twenty-person department that ships the rest.',
 } as const
 
 export const projects: Project[] = [
@@ -12,14 +12,14 @@ export const projects: Project[] = [
     slug: '403hq',
     name: '403HQ',
     descriptor: 'Client Portal · Two Deployments · ~10,000 Employees Each',
-    status: 'production',
-    headline: 'A client put their contract out to bid. I shipped the portal in six weeks and kept them.',
+    status: 'releasing',
+    headline: 'A client put their contract out to bid. I had the portal production-ready in six weeks and kept them.',
     problem:
       'A high-value client posted their contract for bid. No online portal existed that met their needs, and the timeline was weeks, not months.',
     built:
       'A client portal built from scratch: five user role personas, multi-factor authentication, user-managed content and a security architecture built for an employer expecting enterprise quality. A second deployment followed for another client with its own branding, plan rules and customizations.',
     outcome:
-      'Shipped in six weeks and the client stayed. Two deployments now serve roughly 10,000 employees each, and the codebase became reusable infrastructure rather than a one-off rescue.',
+      'Production-ready in six weeks, and the client stayed. Go-live then waited on the client’s own timing and on rounds of feature testing between their team and our business users; both deployments, roughly 10,000 employees each, are releasing now. The codebase became reusable infrastructure rather than a one-off rescue.',
     liveUrl: 'https://403hq.nbsbenefits.com',
     autoCapture: true,
     media: {
@@ -97,6 +97,22 @@ export const projects: Project[] = [
     isPersonal: false,
   },
   {
+    slug: 'syncbridge',
+    name: 'SyncBridge',
+    descriptor: 'Technical Assessment · Used in Hiring',
+    status: 'production',
+    statusLabel: 'In use for hiring',
+    headline: 'A take-home that hands candidates a real ticket in a real-feeling codebase, not a puzzle.',
+    problem:
+      'Hiring needed a way to tell whether a candidate was ready for the work we actually do: vague reports from users, code they did not write, and data that does not behave.',
+    built:
+      'A small internal tool, built on the department’s own project template, that syncs regional account exports into a CRM. It comes with seeded data, a working web app and API, tests, and a support queue of forty tickets. The candidate is assigned one of them, written the way users really write them.',
+    outcome:
+      'There is no write-up to send. Candidates walk us through it on a call: what they found, what they changed, and how they convinced themselves it worked. AI coding agents are welcome; what we assess is the result and the reasoning.',
+    stack: ['.NET', 'Next.js', 'EF Core'],
+    isPersonal: false,
+  },
+  {
     slug: 'nbs-website',
     name: 'NBS Website',
     descriptor: 'Company Site · 66 Pages Rebuilt',
@@ -140,13 +156,26 @@ export const projects: Project[] = [
     slug: 'onboarding',
     name: 'Onboarding',
     descriptor: 'Client Onboarding · Multi-Tenant Service',
-    status: 'releasing',
+    status: 'building',
     headline: 'Client onboarding built once, as a shared service.',
     problem:
       'Client onboarding was heading toward separate implementations in the website and in Paragon.',
     built:
       'A multi-tenant onboarding service published as a headless package, so every consumer shares one implementation.',
     stack: ['.NET', 'Clean Architecture', 'Multi-tenancy'],
+    isPersonal: false,
+  },
+  {
+    slug: 'arc-modules',
+    name: 'Arc Modules',
+    descriptor: 'Plan Administration · Independently Deployable Services',
+    status: 'building',
+    headline: 'Plan administration rebuilt as small services that each stand on their own.',
+    problem:
+      'FIS Relius, the licensed platform behind Non-ERISA plan administration, is being retired, and whatever replaces it has to serve every NBS application rather than just one.',
+    built:
+      'A set of independently deployable services (authorization, plan administration, a CRM adapter over Dynamics, and a staff portal), each owning its own data and reachable by any NBS application through one gateway. Every API contract is written and reviewed before the code, and the build fails when the code drifts from it.',
+    stack: ['.NET', 'Next.js', 'Azure Service Bus', 'API Management', 'Dynamics 365'],
     isPersonal: false,
   },
   {

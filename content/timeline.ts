@@ -56,7 +56,7 @@ export const milestones: Milestone[] = [
     title: 'Director of Technology Operations',
     detail: 'Leading a twenty-person department, remote from Saratoga Springs, UT.',
     points: [
-      'Grew delivery from about 40 backlog items a year to 200, with a smaller team each year. Enterprise projects went from 1 completed in 2023 to 14 today — 6 in production, 4 releasing, 4 in active development. I built 11 of the 14 myself.',
+      'Grew delivery from about 40 backlog items a year to 200, with a smaller team each year. Enterprise projects went from 1 completed in 2023 to 14 today — 6 in production, 3 releasing, 5 in active development. I built 10 of the 14 myself, and 7 of those will be in production by the end of 2026.',
       'Built the engineering operating model the department runs on: a design system, a project template every codebase starts from, and a versioned standards plugin that enforces itself in CI. Documentation is part of the definition of done, so decisions outlast the people who made them.',
       'Brought the department onto AI-assisted development and built the review, testing and documentation standards that came with it — none of which existed before.',
       'Made the case to build rather than buy, then delivered it as the primary engineer. The project tracker, accessibility vendor and engagement tool we licensed are already retired and replaced; the recordkeeping platform is next.',
@@ -73,7 +73,7 @@ export const growth = {
     { period: 'Year one', value: 130 },
     { period: 'Year two', value: 200 },
   ],
-  note: 'Same team, then a smaller one. Enterprise delivery followed the same curve, from 1 completed project to 14 — 6 in production, 4 releasing, 4 in development. I changed the systems; they did the work.',
+  note: 'Same team, then a smaller one. Enterprise delivery followed the same curve, from 1 completed project to 14 — 6 in production, 3 releasing, 5 in development. I changed the systems; they did the work.',
 } as const
 
 /** Education, most recent first, from the résumé. */

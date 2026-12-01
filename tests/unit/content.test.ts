@@ -8,8 +8,8 @@ import { build, lead } from '@/content/about'
 import { artAlt, tattooAlt } from '@/content/art'
 
 describe('projects content', () => {
-  it('has 7 professional and 8 personal projects', () => {
-    expect(projects.filter((p) => !p.isPersonal)).toHaveLength(7)
+  it('has 9 professional and 8 personal projects', () => {
+    expect(projects.filter((p) => !p.isPersonal)).toHaveLength(9)
     expect(projects.filter((p) => p.isPersonal)).toHaveLength(8)
   })
 
@@ -45,13 +45,13 @@ describe('projects content', () => {
   })
 
   it('keeps the stated enterprise counts internally consistent', () => {
-    // The résumé's 14 = 6 production + 4 releasing + 4 building, 11 built personally.
-    // The 7 professional cards consolidate (403HQ is two deployments) and do
+    // The résumé's 14 = 6 production + 3 releasing + 5 building, 10 built personally.
+    // The 9 professional cards consolidate (403HQ is two deployments) and do
     // not name all 14, so an exact per-bucket equality would be
     // false. Assert the arithmetic of the claim, and that no bucket overflows it.
-    const STATED = { production: 6, releasing: 4, building: 4 } as const
+    const STATED = { production: 6, releasing: 3, building: 5 } as const
     const TOTAL = 14
-    const BUILT_PERSONALLY = 11
+    const BUILT_PERSONALLY = 10
     expect(STATED.production + STATED.releasing + STATED.building).toBe(TOTAL)
     expect(BUILT_PERSONALLY).toBeLessThanOrEqual(TOTAL)
 

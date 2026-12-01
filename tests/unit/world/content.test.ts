@@ -53,8 +53,8 @@ describe('world content', () => {
     expect(placeById('beacon')?.model).toBe('lighthouse')
     expect(placeById('nowhere')).toBeUndefined()
   })
-  it('keeps the on-the-go list to exactly three', () => {
-    expect(onTheGo).toEqual([{ project: 'paragon' }, { project: 'onboarding' },
+  it('keeps the on-the-go list to exactly four', () => {
+    expect(onTheGo).toEqual([{ project: 'paragon' }, { project: 'onboarding' }, { project: 'arc-modules' },
       { name: 'Tech Processes', summary: 'CI/CD automation, SDLC SOPs, automations, KPI management, dashboard automation and more.' }])
   })
   it('keeps the four greetings and their hours', () => {
