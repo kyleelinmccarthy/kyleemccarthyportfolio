@@ -287,7 +287,7 @@ test.describe('on a wide screen, at a place', () => {
     await expect(page.locator('[data-quality] canvas')).toBeVisible({ timeout: 15000 })
     await expect(rig(page)).toHaveAttribute('data-rig-mode', 'focus', { timeout: 10000 })
     const labels = page.locator('#labels')
-    await expect(labels.locator('a')).toHaveCount(20 + 5)
+    await expect(labels.locator('a')).toHaveCount(places.length + districts.length)
     const beacon = labels.getByRole('link', {
       name: 'Beacon Engineering operations platform',
       exact: true,
@@ -298,8 +298,9 @@ test.describe('on a wide screen, at a place', () => {
     await expect(beacon).toBeHidden()
     // A neighbour is named the same way, and can be seen.
     await expect(labels.getByRole('link', { name: 'NBS Website Company site, 66 pages rebuilt', exact: true })).toBeVisible()
+    const inWorks = String(places.filter((p) => p.district === 'works').length).padStart(2, '0')
     await expect(
-      labels.getByRole('link', { name: 'Professional Projects 06 places · What I build for a living', exact: true, includeHidden: true }),
+      labels.getByRole('link', { name: `Professional Projects ${inWorks} places · What I build for a living`, exact: true, includeHidden: true }),
     ).toHaveAttribute('href', '/?district=works')
   })
 
@@ -373,7 +374,7 @@ test('the map readout names the plate and the view, and steps aside for a place'
   await page.goto('/')
   await expect(page.locator('[data-quality] canvas')).toBeVisible({ timeout: 15000 })
   const readout = page.locator('#view-readout')
-  await expect(readout).toContainText('Plate 01 · 5 districts · 20 places')
+  await expect(readout).toContainText(`Plate 01 · ${districts.length} districts · ${places.length} places`)
   await expect(readout).toContainText(/View \d+°[NS] \d{3}°[EW] · \d+\.\d×/)
   await page.goto('/places/beacon')
   await expect(page.locator('[data-quality] canvas')).toBeVisible({ timeout: 15000 })
