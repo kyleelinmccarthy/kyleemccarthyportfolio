@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, it, expect, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, it, expect, vi } from 'vitest'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { GuideLayer } from '@/components/hud/GuideLayer'
 import { ThemeProvider } from '@/components/hud/ThemeProvider'
@@ -27,7 +27,14 @@ beforeAll(() => {
   }
 })
 
+// Her greeting turns to the late one by the clock: midday, whenever the tests run. Only the date is faked, so timers still tick.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(2026, 5, 1, 12, 0))
+})
+
 afterEach(() => {
+  vi.useRealTimers()
   act(() => companions.reset())
   window.localStorage.clear()
   window.sessionStorage.clear()

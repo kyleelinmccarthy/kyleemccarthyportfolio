@@ -111,7 +111,8 @@ describe('the characters’ budget', () => {
       }
       expect(costs.size, `${age} ${style}`).toBe(1)
     }
-  })
+    // It builds a figure for every skin tone, which outlasts the usual five seconds on a busy machine.
+  }, 30_000)
 
   it.each(outfits)('the guide waving beside the visitor as %s draws within the pair’s triangles and draw calls', async (_, look) => {
     const s = await survey([{ look: guideLook, waving: true }, { look }])

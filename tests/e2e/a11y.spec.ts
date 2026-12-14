@@ -77,6 +77,8 @@ test.describe('axe sweep', () => {
 
 test('no axe violations with the guide’s bubble showing and the character picker open', async ({ page }) => {
   test.slow()
+  // The clock picks the sky: midday, whenever the tests run.
+  await page.clock.setFixedTime(new Date('2026-11-10T12:00:00'))
   for (const route of ['/', '/places/beacon']) {
     await page.goto(route)
     await settled(page, 'day')

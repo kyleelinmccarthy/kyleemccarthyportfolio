@@ -66,9 +66,12 @@ test.describe('the pets at Home', () => {
     await expect(bubble(page)).toBeVisible()
     await expect(bubble(page)).toHaveText(says[0].word)
     // Over the pet: its tail points down at its head, close above where it was pressed.
-    const box = (await bubble(page).boundingBox())!
-    expect(box.y + box.height).toBeLessThan(at.y)
-    expect(Math.abs(box.x + box.width / 2 - at.x)).toBeLessThan(box.width)
+    // The canvas puts it there on its next frame, which a busy machine draws a moment after the word shows.
+    await expect(async () => {
+      const box = (await bubble(page).boundingBox())!
+      expect(box.y + box.height).toBeLessThan(at.y)
+      expect(Math.abs(box.x + box.width / 2 - at.x)).toBeLessThan(box.width)
+    }).toPass({ timeout: 5_000 })
     expect(await contexts()).toBe(1)
 
     // The next press, its next word; and the bubble goes after a moment.
