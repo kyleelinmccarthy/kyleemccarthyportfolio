@@ -16,7 +16,7 @@ export const places: Place[] = [
   { id: 'beacon', district: 'works', name: 'Beacon', descriptor: 'Engineering operations platform', at: { lat: 33, lon: -40 }, model: 'lighthouse', height: 2.4, content: { kind: 'project', slug: 'beacon' } },
   { id: '403hq', district: 'works', name: '403HQ', descriptor: 'Client portal', at: { lat: 24, lon: -12 }, model: 'towers', height: 2.3, content: { kind: 'project', slug: '403hq' } },
   { id: 'aura', district: 'works', name: 'AURA', descriptor: 'Accessibility, one script tag', at: { lat: 11, lon: -30 }, model: 'signal-mast', height: 2.2, content: { kind: 'project', slug: 'aura' } },
-  { id: 'ruckus', district: 'works', name: 'Ruckus', descriptor: 'Ten multiplayer games', at: { lat: 9, lon: -9 }, model: 'big-top', height: 1.5, content: { kind: 'project', slug: 'ruckus' } },
+  { id: 'ruckus', district: 'works', name: 'Ruckus', descriptor: 'Eleven multiplayer games', at: { lat: 9, lon: -9 }, model: 'big-top', height: 1.5, content: { kind: 'project', slug: 'ruckus' } },
   { id: 'nbs-website', district: 'works', name: 'NBS Website', descriptor: 'Company site, 66 pages rebuilt', at: { lat: 27, lon: -27 }, model: 'civic', height: 1.1, content: { kind: 'project', slug: 'nbs-website' } },
   { id: 'on-the-go', district: 'works', name: 'Also on the go', descriptor: 'Under construction', at: { lat: 16, lon: 2 }, model: 'construction', height: 2.2, content: { kind: 'collection', items: onTheGo } },
   { id: 'tiny-frenzy-games', district: 'frenzy', name: 'Tiny Frenzy Games', descriptor: 'Studio site', at: { lat: -1, lon: 60 }, model: 'studio', height: 1.5, content: { kind: 'project', slug: 'tiny-frenzy-games' } },

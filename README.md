@@ -70,7 +70,7 @@ automatically and runs typecheck + lint + unit + e2e/axe on every push/PR, and
   shown while the 3D code loads, or instead of it where WebGL is missing. Each
   must stay under 250 KB; the script steps the quality down until it fits, and
   refuses to write if the world dropped below full quality during the shot.
-- **`capture:screenshots`** shoots the `autoCapture` projects' live sites.
+- **`capture:screenshots`** shoots every project link that names a `capture`.
 - **`capture:realm`** shoots the Realm from a local copy of Kingdoms & Crowns
   running in demo mode.
 

@@ -76,7 +76,7 @@ function Card({ at, rot, colour }: { at: Vec3; rot: Vec3; colour: Colours }) {
 }
 
 /**
- * Ruckus. It is ten multiplayer party games, so its landmark is a big top: a
+ * Ruckus. It is a set of multiplayer party games, so its landmark is a big top: a
  * striped circus tent with a pennant flying from its king pole, scallops and
  * a string of bulbs round its eaves, and giant game pieces around it on the
  * sawdust: two dice, a pawn, playing cards and a striped ball turning slowly.

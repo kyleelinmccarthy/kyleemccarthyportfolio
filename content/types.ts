@@ -16,6 +16,15 @@ export type ProjectStatus =
   | 'beta'
   | 'concept'
 
+/** A public site a project can be visited at. */
+export interface ProjectLink {
+  url: string
+  /** The words on the link. Defaults to "Visit"; needed when a project has more than one. */
+  label?: string
+  /** Playwright captures this site as `/media/<slug>/<capture>.jpg`, e.g. "hero", rather than the image being imported from a repo. */
+  capture?: string
+}
+
 export interface Project {
   slug: string
   name: string
@@ -26,11 +35,11 @@ export interface Project {
   problem?: string
   built: string
   outcome?: string // some in-progress projects have none
-  /** Public site to link to. What the card *shows* is driven by `media`:
-   *  no media => ProjectVisual falls back to an abstract palette panel. */
-  liveUrl?: string
-  /** The words on the link to `liveUrl`. Defaults to "Visit". */
-  liveLabel?: string
+  /** What she has kept adding to it since it went live. */
+  sinceLaunch?: string
+  /** Public sites to link to, one for each deployment. What the card *shows* is
+   *  driven by `media`, not by these. */
+  links?: readonly ProjectLink[]
   /** For projects with no standalone site (e.g. embedded widgets): a short note,
    *  surfaced as an info tooltip, explaining where the work can be seen live. */
   embedNote?: string
@@ -40,8 +49,6 @@ export interface Project {
   /** Short label/value pairs shown alongside the project. */
   facts?: Array<{ label: string; value: string }>
   media?: { hero: MediaItem; gallery?: MediaItem[] }
-  /** Hero is Playwright-captured from liveUrl rather than imported from a repo. */
-  autoCapture?: boolean
   /** Button text to click before capturing, e.g. to enter a demo past a login screen. */
   captureClick?: string
   /** Which of the site's themes the capture shows, for a site that follows the visitor's system: light unless it says dark. */

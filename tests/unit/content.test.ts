@@ -28,7 +28,7 @@ describe('projects content', () => {
   })
 
   it('has the new projects with their live links', () => {
-    const url = (slug: string) => projects.find((p) => p.slug === slug)?.liveUrl
+    const url = (slug: string) => projects.find((p) => p.slug === slug)?.links?.[0]?.url
     expect(url('eliminated-site')).toBe('https://eliminatedgame.com/')
     expect(url('tiny-frenzy-games')).toBe('https://tinyfrenzygames.com/')
     expect(url('the-budget')).toBe('https://the-budget-demo.kyleelinmccarthy.workers.dev/login')
@@ -40,16 +40,22 @@ describe('projects content', () => {
     expect(projects.find((p) => p.slug === 'eliminated')?.statusLabel).toBe('Coming soon to Steam')
   })
 
+  it('links to the live NBS products, one link for each 403HQ deployment', () => {
+    const links = (slug: string) => projects.find((p) => p.slug === slug)?.links?.map((l) => l.url)
+    expect(links('403hq')).toEqual(['https://uh403hq.nbsbenefits.com', 'https://hidoe403hq.nbsbenefits.com'])
+    expect(links('nbs-website')).toEqual(['https://www.nbsbenefits.com'])
+  })
+
   it('only writes case studies for projects that exist', () => {
     for (const c of caseStudies) expect(projects.some((p) => p.slug === c.slug), c.slug).toBe(true)
   })
 
   it('keeps the stated enterprise counts internally consistent', () => {
-    // The résumé's 14 = 6 production + 3 releasing + 5 building, 10 built personally.
+    // 14 = 9 production + 0 releasing + 5 building, 10 built personally.
     // The 9 professional cards consolidate (403HQ is two deployments) and do
     // not name all 14, so an exact per-bucket equality would be
     // false. Assert the arithmetic of the claim, and that no bucket overflows it.
-    const STATED = { production: 6, releasing: 3, building: 5 } as const
+    const STATED = { production: 9, releasing: 0, building: 5 } as const
     const TOTAL = 14
     const BUILT_PERSONALLY = 10
     expect(STATED.production + STATED.releasing + STATED.building).toBe(TOTAL)
@@ -67,10 +73,11 @@ describe('projects content', () => {
     expect(new Set(slugs).size).toBe(slugs.length)
   })
 
-  it('only claims a capture when there is a live URL to capture from', () => {
+  it('only captures a site into an image its project shows', () => {
     for (const p of projects) {
-      if (p.autoCapture) {
-        expect(p.liveUrl, `${p.slug} is autoCapture but has no liveUrl`).toBeTruthy()
+      const shown = [p.media?.hero, ...(p.media?.gallery ?? [])].map((m) => m?.src)
+      for (const link of p.links ?? []) {
+        if (link.capture) expect(shown).toContain(`/media/${p.slug}/${link.capture}.jpg`)
       }
     }
   })
@@ -102,9 +109,19 @@ describe('projects content', () => {
     for (const p of projects) expect(valid).toContain(p.status)
   })
 
-  it('has well-formed live URLs where present', () => {
+  it('links only to secure sites', () => {
     for (const p of projects) {
-      if (p.liveUrl) expect(() => new URL(p.liveUrl!)).not.toThrow()
+      for (const { url } of p.links ?? []) expect(new URL(url).protocol, url).toBe('https:')
+    }
+  })
+
+  it('tells a project’s links apart by name when it has more than one', () => {
+    for (const p of projects) {
+      const links = p.links ?? []
+      if (links.length < 2) continue
+      const labels = links.map((l) => l.label)
+      expect(labels.every(Boolean), `${p.slug} has an unnamed link`).toBe(true)
+      expect(new Set(labels).size, p.slug).toBe(labels.length)
     }
   })
 

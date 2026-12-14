@@ -27,7 +27,7 @@ export const guide = {
     beacon: 'Beacon’s dashboard welcomes you to the Lighthouse, so this had to be one. It replaced the stack my department ran on.',
     '403hq': 'A client put their contract out to bid. I had this portal production-ready in six weeks, and they stayed.',
     aura: 'AURA drops into any site as one script tag. Watch the rings go out from the mast: that’s the idea.',
-    ruckus: 'Ten multiplayer games, built to replace an engagement tool nobody liked. The striped ball does turn, slowly.',
+    ruckus: 'Eleven multiplayer games, built to replace an engagement tool nobody liked. The striped ball does turn, slowly.',
     'nbs-website': 'Sixty-six pages rebuilt, and marketing can change a word without a developer now. AURA runs here too.',
     'on-the-go': 'Still under construction: Paragon, Onboarding, the Arc modules and the tech processes behind the rest. The crane never stops.',
     'tiny-frenzy-games': 'My one-person game studio. One dev, all the frenzy. Yes, the joystick on the roof wiggles.',

@@ -34,17 +34,35 @@ describe('project panel', () => {
   it('labels the live link "Try the demo" for The Budget and opens it safely in a new tab', () => {
     panel('the-budget')
     const link = screen.getByRole('link', { name: 'Try the demo' })
-    expect(link).toHaveAttribute('href', project('the-budget').liveUrl)
+    expect(link).toHaveAttribute('href', project('the-budget').links![0]!.url)
     expect(link).toHaveAttribute('target', '_blank')
     expect(link).toHaveAttribute('rel', 'noopener noreferrer')
   })
 
   it('labels the live link "Visit" for any other project with a site', () => {
-    panel('403hq')
+    panel('nbs-website')
     const link = screen.getByRole('link', { name: 'Visit' })
-    expect(link).toHaveAttribute('href', project('403hq').liveUrl)
+    expect(link).toHaveAttribute('href', project('nbs-website').links![0]!.url)
     expect(link).toHaveAttribute('target', '_blank')
     expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+  })
+
+  it('gives every deployment of a project its own named link', () => {
+    panel('403hq')
+    const links = project('403hq').links!
+    expect(screen.getAllByRole('link')).toHaveLength(links.length)
+    for (const { url, label } of links) {
+      const link = screen.getByRole('link', { name: label })
+      expect(link).toHaveAttribute('href', url)
+      expect(link).toHaveAttribute('target', '_blank')
+      expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+    }
+  })
+
+  it.each(['beacon', 'ruckus'])('says what has been added to %s since it launched', (slug) => {
+    panel(slug)
+    expect(screen.getByText('Since Launch')).toBeInTheDocument()
+    expect(screen.getByText(project(slug).sinceLaunch!)).toBeInTheDocument()
   })
 
   it('shows the placard of a project that has one, with the old placard wording', () => {
@@ -107,6 +125,7 @@ describe('project panel', () => {
     expect(screen.queryAllByRole('link')).toHaveLength(0)
     expect(screen.queryByText('Problem')).toBeNull()
     expect(screen.queryByText('Outcome')).toBeNull()
+    expect(screen.queryByText('Since Launch')).toBeNull()
     expect(within(container).queryByRole('button')).toBeNull()
   })
 })

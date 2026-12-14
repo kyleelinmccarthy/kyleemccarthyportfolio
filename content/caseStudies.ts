@@ -39,7 +39,7 @@ export interface CaseStudy {
 export const caseStudies: CaseStudy[] = [
   {
     slug: 'ruckus',
-    whatItIs: 'Ten browser-based multiplayer games, with live polls and quizzes, for a fully remote company.',
+    whatItIs: 'Eleven browser-based multiplayer games, with live polls and quizzes, for a fully remote company.',
     problem:
       'The company was paying for AhaSlides — low adoption, shared logins, and nothing employees found compelling.',
     whyBuiltThisWay:

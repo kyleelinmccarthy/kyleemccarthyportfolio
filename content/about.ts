@@ -58,7 +58,7 @@ export const build = {
     'Six of these run AI in production, and every one of them has to survive an audit. Documents go in as native PDF and image blocks and come back through forced tool-use against a JSON schema, so what I get is structured data rather than prose I have to pick apart. Every extraction carries a confidence score, and the score decides whether the work posts, waits for a person, or gets thrown out. I like that part — the whole trick is deciding what the machine is allowed to be sure about.',
   figures: [
     { value: '10 of 14', label: 'enterprise platforms I built myself' },
-    { value: '7 of 10', label: 'of those in production by the end of 2026' },
+    { value: '7 of 10', label: 'of those live in production, and I still maintain them' },
     { value: '15+', label: 'sites running AURA at no extra cost' },
     { value: '6 weeks', label: 'kickoff to a production-ready client portal that kept the contract' },
   ],

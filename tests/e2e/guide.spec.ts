@@ -58,7 +58,7 @@ test.describe('the guide', () => {
     drivesTheCanvas()
     await page.goto('/places/ruckus')
     await arrived(page, 'ruckus')
-    await expect(said(page)).toContainText('Ten multiplayer games')
+    await expect(said(page)).toContainText(guide.places.ruckus)
     // Announced: in the page, not hidden, not inside the bubble that moves and hides while the camera flies.
     expect(await said(page).evaluate((el) => getComputedStyle(el).visibility !== 'hidden' && getComputedStyle(el).display !== 'none' && !el.closest('#guide-bubble'))).toBe(true)
   })
@@ -110,7 +110,7 @@ test.describe('the guide', () => {
     await expect(show).toBeVisible()
     await expect(said(page)).toHaveText('')
     await show.click()
-    await expect(said(page)).toContainText('Ten multiplayer games')
+    await expect(said(page)).toContainText(guide.places.ruckus)
   })
 })
 

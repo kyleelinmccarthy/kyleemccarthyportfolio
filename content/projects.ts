@@ -12,18 +12,23 @@ export const projects: Project[] = [
     slug: '403hq',
     name: '403HQ',
     descriptor: 'Client Portal · Two Deployments · ~10,000 Employees Each',
-    status: 'releasing',
+    status: 'production',
     headline: 'A client put their contract out to bid. I had the portal production-ready in six weeks and kept them.',
     problem:
       'A high-value client posted their contract for bid. No online portal existed that met their needs, and the timeline was weeks, not months.',
     built:
       'A client portal built from scratch: five user role personas, multi-factor authentication, user-managed content and a security architecture built for an employer expecting enterprise quality. A second deployment followed for another client with its own branding, plan rules and customizations.',
     outcome:
-      'Production-ready in six weeks, and the client stayed. Go-live then waited on the client’s own timing and on rounds of feature testing between their team and our business users; both deployments, roughly 10,000 employees each, are releasing now. The codebase became reusable infrastructure rather than a one-off rescue.',
-    liveUrl: 'https://403hq.nbsbenefits.com',
-    autoCapture: true,
+      'Production-ready in six weeks, and the client stayed. Go-live then waited on the client’s own timing and on rounds of feature testing between their team and our business users. Both deployments, roughly 10,000 employees each, are live now. The codebase became reusable infrastructure rather than a one-off rescue.',
+    links: [
+      { url: 'https://uh403hq.nbsbenefits.com', label: 'UH portal', capture: 'hero' },
+      { url: 'https://hidoe403hq.nbsbenefits.com', label: 'DoE portal', capture: 'hawaii-doe' },
+    ],
     media: {
-      hero: { src: '/media/403hq/hero.jpg', alt: 'The 403HQ client portal sign-in screen' },
+      hero: { src: '/media/403hq/hero.jpg', alt: 'The University of Hawaiʻi’s 403HQ home page, under the heading “403(b) Retirement Savings”' },
+      gallery: [
+        { src: '/media/403hq/hawaii-doe.jpg', alt: 'The same portal as the Hawaiʻi Department of Education has it, with the department’s seal' },
+      ],
     },
     stack: ['.NET', 'C#', 'Azure', 'Entra External ID', 'Step-up MFA'],
     isPersonal: false,
@@ -63,6 +68,8 @@ export const projects: Project[] = [
       'One project model spanning all three systems. Beacon shapes work before it starts, reviews every pull request against our engineering standards with AI, and feeds the results into performance scorecards. It also carries the technology asset inventory with dependency mapping and compliance scoring, generates SOC audit evidence packs per project, and scans every site for ADA compliance.',
     outcome:
       'Retired the project tracker subscription and gave the department one source of truth. A model writing the first draft never means less scrutiny than a person writing it.',
+    sinceLaunch:
+      'I still maintain it, and it gets regular updates. Recent ones went into cybersecurity and SOC audit management for IT, roadmaps, project management, asset management and the pull request pipeline.',
     media: {
       hero: {
         src: '/media/beacon/hero.jpg',
@@ -75,14 +82,16 @@ export const projects: Project[] = [
   {
     slug: 'ruckus',
     name: 'Ruckus',
-    descriptor: 'Remote Engagement Platform · Ten Multiplayer Games',
+    descriptor: 'Remote Engagement Platform · Eleven Multiplayer Games',
     status: 'production',
-    headline: 'Replaced the engagement tool nobody liked with ten games people actually play.',
+    headline: 'Replaced the engagement tool nobody liked with games people actually play.',
     problem:
       'A fully remote company was paying for AhaSlides — low adoption, shared logins, and nothing employees found compelling.',
     built:
-      'Ten browser-based multiplayer games with live polls and quizzes over SignalR, behind Microsoft SSO so access follows the identity infrastructure already in place. Built in weeks.',
+      'Eleven browser-based multiplayer games with live polls and quizzes over SignalR, behind Microsoft SSO so access follows the identity infrastructure already in place. The first version was built in weeks.',
     outcome: 'Retired the vendor, raised adoption, and removed shared-login access management entirely.',
+    sinceLaunch:
+      'I still maintain it, and it keeps growing. A Halloween game and a Christmas game both came in as requests, and each was built, tested and rolled out in two weeks or less.',
     media: {
       hero: {
         src: '/media/ruckus/hero.jpg',
@@ -116,7 +125,7 @@ export const projects: Project[] = [
     slug: 'nbs-website',
     name: 'NBS Website',
     descriptor: 'Company Site · 66 Pages Rebuilt',
-    status: 'releasing',
+    status: 'production',
     headline: 'A dated WordPress site rebuilt around the people who actually use it.',
     problem:
       "The public site was dated WordPress that didn't reflect the product or the brand, and marketing couldn't change a word without a developer.",
@@ -124,8 +133,7 @@ export const projects: Project[] = [
       'A full replacement in Next.js and .NET across 66 pages, restructured around participants, sponsors and advisors, with the CMS marketing had been asking for for years.',
     outcome:
       'Content ownership went back to the people closest to the message. AURA runs here too — this is one of the places to see it live.',
-    liveUrl: 'https://nbswebsite-release-bwftcbgub8c3hzfm.westus2-01.azurewebsites.net/',
-    autoCapture: true,
+    links: [{ url: 'https://www.nbsbenefits.com', capture: 'hero' }],
     media: {
       hero: { src: '/media/nbs-website/hero.jpg', alt: 'The rebuilt National Benefit Services home page' },
     },
@@ -189,7 +197,7 @@ export const projects: Project[] = [
     built:
       "A hub tracking a full week per child. Parents set each student's subjects, link their curriculum sites and build custom assignments; kids work through them on a timer that persists across tabs and devices, and earn rewards for staying on task. Finishing quests earns minutes in the Realm, a low-poly 3D world inside the app, where each deed raises a building in the hero’s village and there is a lost crown to win back.",
     outcome: 'In beta, invite-only.',
-    liveUrl: 'https://www.kingdomsandcrowns.com',
+    links: [{ url: 'https://www.kingdomsandcrowns.com' }],
     media: {
       hero: { src: '/media/kingdoms-and-crowns/hero.jpg', alt: "A child's quest log listing today's lessons with start timers and XP rewards" },
       gallery: [
@@ -285,8 +293,7 @@ export const projects: Project[] = [
     headline: 'The front door for the game.',
     built:
       'A single page covering the games, the powerups, the players and the screenshots, with a downloadable press kit. A static Astro site on Cloudflare with a strict content security policy and no cookies or trackers.',
-    liveUrl: 'https://eliminatedgame.com/',
-    autoCapture: true,
+    links: [{ url: 'https://eliminatedgame.com/', capture: 'hero' }],
     media: {
       hero: {
         src: '/media/eliminated-site/hero.jpg',
@@ -328,8 +335,7 @@ export const projects: Project[] = [
     headline: 'One dev. All the frenzy.',
     built:
       'The home of my one-person game studio: both games, a mailing list for playtest invites, a contact form and a private admin with its own newsletter editor.',
-    liveUrl: 'https://tinyfrenzygames.com/',
-    autoCapture: true,
+    links: [{ url: 'https://tinyfrenzygames.com/', capture: 'hero' }],
     captureScheme: 'dark',
     media: {
       hero: {
@@ -351,8 +357,7 @@ export const projects: Project[] = [
     built:
       'A studio site with booking, artist profiles, a gallery and aftercare, all editable through a CMS.',
     outcome: 'The builder instinct does not clock out.',
-    liveUrl: 'https://ember-tattoo-web.vercel.app',
-    autoCapture: true,
+    links: [{ url: 'https://ember-tattoo-web.vercel.app', capture: 'hero' }],
     media: { hero: { src: '/media/ember-tattoo/hero.jpg', alt: 'The Ember Tattoo & Piercing studio home page' } },
     stack: ['Next.js', 'CMS', 'Vercel'],
     isPersonal: true,
@@ -368,9 +373,9 @@ export const projects: Project[] = [
     built:
       'A budgeting app organised by pay period instead, covering accounts, expenses, debts and school funds.',
     outcome: 'The public demo runs on made-up data and resets every Monday.',
-    liveUrl: 'https://the-budget-demo.kyleelinmccarthy.workers.dev/login',
-    liveLabel: 'Try the demo',
-    autoCapture: true,
+    links: [
+      { url: 'https://the-budget-demo.kyleelinmccarthy.workers.dev/login', label: 'Try the demo', capture: 'hero' },
+    ],
     captureClick: 'Explore as Person 1',
     media: {
       hero: {
@@ -393,7 +398,7 @@ export const projects: Project[] = [
     built:
       'A browser app where Pip helps on every page, the way each player learns best: show me, tell me, let me read, let me try. Players build a legal level-1 hero from the free 5e rules, then play practice adventures that teach checks, talking and turn-by-turn combat. Dungeon Masters can load a campaign pack so players only see the options that fit their game.',
     outcome: 'In beta, invite-only.',
-    liveUrl: 'https://dnd4noobs.com',
+    links: [{ url: 'https://dnd4noobs.com' }],
     stack: ['Next.js', 'Cloudflare Workers', 'D1', 'Drizzle', 'Better Auth', 'Stripe'],
     // DRAFT: Kylee's review
     media: {
