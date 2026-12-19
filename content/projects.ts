@@ -13,13 +13,13 @@ export const projects: Project[] = [
     name: '403HQ',
     descriptor: 'Client Portal · Two Deployments · ~10,000 Employees Each',
     status: 'production',
-    headline: 'A client put their contract out to bid. I had the portal production-ready in six weeks and kept them.',
+    headline: 'A big client put their contract out to bid, so I built them a portal in six weeks. They stayed.',
     problem:
-      'A high-value client posted their contract for bid. No online portal existed that met their needs, and the timeline was weeks, not months.',
+      'One of our biggest clients put their contract out for bid. Nothing out there did what they needed, and we only had a few weeks to fix that.',
     built:
-      'A client portal built from scratch: five user role personas, multi-factor authentication, user-managed content and a security architecture built for an employer expecting enterprise quality. A second deployment followed for another client with its own branding, plan rules and customizations.',
+      'I built the portal from scratch: five kinds of users, multi-factor sign-in, content the client can update themselves, and the kind of security a big employer expects. Then a second client wanted one too, so I gave it their own branding, plan rules and tweaks.',
     outcome:
-      'Production-ready in six weeks, and the client stayed. Go-live then waited on the client’s own timing and on rounds of feature testing between their team and our business users. Both deployments, roughly 10,000 employees each, are live now. The codebase became reusable infrastructure rather than a one-off rescue.',
+      'It was production-ready in six weeks, and we kept the client. Going live took a little longer, since it waited on the client’s schedule and a few rounds of testing between their team and ours. Both portals are live now, with about 10,000 employees each, and the next client who wants one gets a head start.',
     links: [
       { url: 'https://uh403hq.nbsbenefits.com', label: 'UH portal', capture: 'hero' },
       { url: 'https://hidoe403hq.nbsbenefits.com', label: 'DoE portal', capture: 'hawaii-doe' },
@@ -36,21 +36,21 @@ export const projects: Project[] = [
   {
     slug: 'aura',
     name: 'AURA',
-    descriptor: 'Accessibility Compliance · One Script Tag',
+    descriptor: 'Accessibility Toolbar · One Script Tag',
     status: 'production',
-    headline: 'Built the accessibility layer once, then deployed it everywhere for nothing.',
+    headline: 'We were paying for an accessibility plugin on every site, so I built our own.',
     problem:
-      'The company licensed accessiBe at $800 a year per site. Two sites at the time, with more coming — a model that got more expensive with every new web property.',
+      'We paid accessiBe $800 a year for each site. We only had two sites back then, but more were coming, and the bill would grow with every one.',
     built:
-      'A proprietary accessibility platform that drops into any site as a single script tag. Built once, deployed everywhere.',
+      'AURA is an accessibility toolbar that works on any of our sites with one script tag. Visitors pick a profile, like seizure safe, ADHD friendly or keyboard navigation, and the page adjusts to fit them.',
     outcome:
-      'Replaced the vendor licence outright. Now running on 15+ sites at no additional cost, and the economics improve with every property added.',
+      'We cancelled the accessiBe licence. AURA runs on more than 15 sites now, and adding another one costs us nothing.',
     embedNote:
-      'AURA is embedded rather than standalone. See it running on 403HQ or the NBS website.',
+      'AURA lives inside other sites, so it has no page of its own. You can try it on 403HQ or the NBS website.',
     media: {
       hero: {
         src: '/media/aura/hero.jpg',
-        alt: 'The AURA accessibility panel open on the National Benefit Services site, with the ADHD Friendly Profile switched on',
+        alt: 'The National Benefit Services home page with the AURA accessibility panel open down the right side and the Cognitive Disability Profile switched on: the page’s headings, links and buttons are boxed and underlined, and its text is set in a plainer, more widely spaced font',
       },
     },
     stack: ['TypeScript', 'WCAG 2.1 AA'],
@@ -61,15 +61,15 @@ export const projects: Project[] = [
     name: 'Beacon',
     descriptor: 'Engineering Operations Platform · Replaced Azure DevOps',
     status: 'production',
-    headline: 'One platform replaced the stack the department ran on — and it reviews our pull requests.',
+    headline: 'I got tired of tracking our work in three different tools, so I built one that does it all.',
     problem:
-      'Work lived in Azure DevOps, GitHub Enterprise and ServiceDesk Plus at once. Context-switching was constant, and leadership had no single source of truth.',
+      'Our work was spread across Azure DevOps, GitHub Enterprise and ServiceDesk Plus. Everyone was constantly jumping between them, and leadership couldn’t get a clear picture of what was going on.',
     built:
-      'One project model spanning all three systems. Beacon shapes work before it starts, reviews every pull request against our engineering standards with AI, and feeds the results into performance scorecards. It also carries the technology asset inventory with dependency mapping and compliance scoring, generates SOC audit evidence packs per project, and scans every site for ADA compliance.',
+      'Beacon pulls all three into one place. It helps us plan work before it starts, uses AI to check every pull request against our engineering standards, and feeds those reviews into performance scorecards. It also keeps track of our technology assets and what depends on what, scores compliance, puts together SOC audit evidence for each project, and checks every site for ADA compliance.',
     outcome:
-      'Retired the project tracker subscription and gave the department one source of truth. A model writing the first draft never means less scrutiny than a person writing it.',
+      'We dropped the project tracker subscription, and now everyone looks in the same place. Code an AI helped write gets reviewed just as hard as code a person wrote.',
     sinceLaunch:
-      'I still maintain it, and it gets regular updates. Recent ones went into cybersecurity and SOC audit management for IT, roadmaps, project management, asset management and the pull request pipeline.',
+      'I still maintain it and keep adding to it. Lately that’s been cybersecurity and SOC audit tools for IT, roadmaps, project and asset management, and the pull request pipeline.',
     media: {
       hero: {
         src: '/media/beacon/hero.jpg',
@@ -84,12 +84,12 @@ export const projects: Project[] = [
     name: 'Ruckus',
     descriptor: 'Remote Engagement Platform · Eleven Multiplayer Games',
     status: 'production',
-    headline: 'Replaced the engagement tool nobody liked with games people actually play.',
+    headline: 'Nobody liked our team engagement tool, so I built eleven games people actually want to play.',
     problem:
-      'A fully remote company was paying for AhaSlides — low adoption, shared logins, and nothing employees found compelling.',
+      'We’re a fully remote company, and we were paying for AhaSlides. Hardly anyone used it, everyone shared one login, and nobody found it fun.',
     built:
       'Eleven browser-based multiplayer games with live polls and quizzes over SignalR, behind Microsoft SSO so access follows the identity infrastructure already in place. The first version was built in weeks.',
-    outcome: 'Retired the vendor, raised adoption, and removed shared-login access management entirely.',
+    outcome: 'We cancelled AhaSlides, more people join in now, and nobody has to share a login anymore.',
     sinceLaunch:
       'I still maintain it, and it keeps growing. A Halloween game and a Christmas game both came in as requests, and each was built, tested and rolled out in two weeks or less.',
     media: {
@@ -111,13 +111,13 @@ export const projects: Project[] = [
     descriptor: 'Technical Assessment · Used in Hiring',
     status: 'production',
     statusLabel: 'In use for hiring',
-    headline: 'A take-home that hands candidates a real ticket in a real-feeling codebase, not a puzzle.',
+    headline: 'Our hiring take-home: candidates get a realistic codebase and a support ticket to work through.',
     problem:
       'Hiring needed a way to tell whether a candidate was ready for the work we actually do: vague reports from users, code they did not write, and data that does not behave.',
     built:
       'A small internal tool, built on the department’s own project template, that syncs regional account exports into a CRM. It comes with seeded data, a working web app and API, tests, and a support queue of forty tickets. The candidate is assigned one of them, written the way users really write them.',
     outcome:
-      'There is no write-up to send. Candidates walk us through it on a call: what they found, what they changed, and how they convinced themselves it worked. AI coding agents are welcome; what we assess is the result and the reasoning.',
+      'There’s no write-up to send. Candidates walk us through it on a call: what they found, what they changed, and how they made sure it worked. They’re welcome to use AI coding agents. We care about what they found and how they got there.',
     stack: ['.NET', 'Next.js', 'EF Core'],
     isPersonal: false,
   },
@@ -126,13 +126,13 @@ export const projects: Project[] = [
     name: 'NBS Website',
     descriptor: 'Company Site · 66 Pages Rebuilt',
     status: 'production',
-    headline: 'A dated WordPress site rebuilt around the people who actually use it.',
+    headline: 'I rebuilt our company’s 66-page website and set it up so marketing can edit it themselves.',
     problem:
       "The public site was dated WordPress that didn't reflect the product or the brand, and marketing couldn't change a word without a developer.",
     built:
       'A full replacement in Next.js and .NET across 66 pages, restructured around participants, sponsors and advisors, with the CMS marketing had been asking for for years.',
     outcome:
-      'Content ownership went back to the people closest to the message. AURA runs here too — this is one of the places to see it live.',
+      'Marketing updates the site on their own now. AURA runs here too, if you want to see it in action.',
     links: [{ url: 'https://www.nbsbenefits.com', capture: 'hero' }],
     media: {
       hero: { src: '/media/nbs-website/hero.jpg', alt: 'The rebuilt National Benefit Services home page' },
@@ -145,7 +145,7 @@ export const projects: Project[] = [
     name: 'Paragon',
     descriptor: 'Recordkeeping Platform · Replacing FIS Relius',
     status: 'building',
-    headline: 'Replacing the recordkeeping platform the business runs on.',
+    headline: 'I’m replacing the recordkeeping system our whole business runs on.',
     problem:
       'FIS Relius is a licensed vendor platform sitting underneath 403(b), 457 and FICA Alternative administration.',
     built:
@@ -165,7 +165,7 @@ export const projects: Project[] = [
     name: 'Onboarding',
     descriptor: 'Client Onboarding · Multi-Tenant Service',
     status: 'building',
-    headline: 'Client onboarding built once, as a shared service.',
+    headline: 'One onboarding service that every app can use, so we only build it once.',
     problem:
       'Client onboarding was heading toward separate implementations in the website and in Paragon.',
     built:
@@ -178,7 +178,7 @@ export const projects: Project[] = [
     name: 'Arc Modules',
     descriptor: 'Plan Administration · Independently Deployable Services',
     status: 'building',
-    headline: 'Plan administration rebuilt as small services that each stand on their own.',
+    headline: 'Plan administration, split into small services any of our apps can use.',
     problem:
       'FIS Relius, the licensed platform behind Non-ERISA plan administration, is being retired, and whatever replaces it has to serve every NBS application rather than just one.',
     built:
@@ -189,13 +189,13 @@ export const projects: Project[] = [
   {
     slug: 'kingdoms-and-crowns',
     name: 'Kingdoms & Crowns',
-    descriptor: 'Homeschool Platform · With a 3D World Inside',
+    descriptor: 'Homeschool Planner · With a 3D Game Built In',
     status: 'beta',
-    headline: 'A homeschool hub with a 3D world inside it.',
+    headline: 'I homeschool my kids, so I built us a planner where finishing schoolwork unlocks a 3D game.',
     problem:
-      'Homeschool planning is fragmented across curriculum sites and paper, and none of it is built for the person actually doing the work: the kid.',
+      'Our homeschool plans were scattered across curriculum sites and paper, and none of it was made for the kids actually doing the work.',
     built:
-      "A hub tracking a full week per child. Parents set each student's subjects, link their curriculum sites and build custom assignments; kids work through them on a timer that persists across tabs and devices, and earn rewards for staying on task. Finishing quests earns minutes in the Realm, a low-poly 3D world inside the app, where each deed raises a building in the hero’s village and there is a lost crown to win back.",
+      'It plans out a full week for each kid. Parents set the subjects, link their curriculum sites and add their own assignments. Kids work through them on a timer that keeps going across tabs and devices, and earn rewards for staying on task. Finished quests earn time in the Realm, a low-poly 3D world inside the app, where every deed builds something new in the hero’s village and there’s a lost crown to win back.',
     outcome: 'In beta, invite-only.',
     links: [{ url: 'https://www.kingdomsandcrowns.com' }],
     media: {
@@ -315,14 +315,9 @@ export const projects: Project[] = [
     media: {
       hero: {
         src: '/media/jimothy-and-pidge/hero.jpg',
-        alt: 'Key art for Jimothy & Pidge: Shenanigans in Seattle: a fluffy round raccoon with a pigeon perched on its head stands before a brick Seattle storefront, beside the hand-lettered title',
+        size: [1232, 706],
+        alt: 'Key art for Jimothy & Pidge: Shenanigans in Seattle: a fluffy round raccoon with a pigeon perched on its head stands by a green dumpster in front of a brick Seattle storefront, beside the hand-lettered title, with a small raccoon on the shop sign and a pigeon on the title banner',
       },
-      gallery: [
-        {
-          src: '/media/jimothy-and-pidge/main.jpg',
-          alt: 'The wider key art: the fluffy raccoon with its pigeon pal beside a green dumpster, a small raccoon on the shop sign above and a pigeon on the title banner',
-        },
-      ],
     },
     stack: ['Unity 6', 'URP', 'C#'],
     isPersonal: true,
@@ -351,12 +346,12 @@ export const projects: Project[] = [
     name: 'Ember Tattoo & Piercing',
     descriptor: 'Studio Site · Booking, Artists, Gallery',
     status: 'production',
-    headline: "A friend's studio had a site that didn't match the work. Nobody hired me; I saw the gap.",
+    headline: 'My friend’s tattoo studio needed a website as good as their work, so I built one.',
     problem:
-      "A friend owns a tattoo studio whose website didn't reflect the quality of the work coming out of it.",
+      'A friend of mine owns a tattoo studio, and their old website didn’t show off how good their work is.',
     built:
-      'A studio site with booking, artist profiles, a gallery and aftercare, all editable through a CMS.',
-    outcome: 'The builder instinct does not clock out.',
+      'A new site with booking, artist profiles, a gallery and aftercare info. It all runs on a CMS, so they can keep it up to date themselves.',
+    outcome: 'Nobody asked me to. I just wanted to help a friend.',
     links: [{ url: 'https://ember-tattoo-web.vercel.app', capture: 'hero' }],
     media: { hero: { src: '/media/ember-tattoo/hero.jpg', alt: 'The Ember Tattoo & Piercing studio home page' } },
     stack: ['Next.js', 'CMS', 'Vercel'],
@@ -365,14 +360,14 @@ export const projects: Project[] = [
   {
     slug: 'the-budget',
     name: 'The Budget',
-    descriptor: 'Budgeting by Pay Period, Not by Month',
+    descriptor: 'Budgeting App · Planned Around Paydays',
     status: 'production',
-    headline: 'Every budgeting app assumes you get paid on the first. We do not.',
+    headline: 'We don’t get paid on the first of the month, so I built a budget that plans around paydays.',
     problem:
-      'Budgeting tools are built around the calendar month, which is not when money actually arrives.',
+      'Every budgeting app I tried was built around the calendar month, and that’s not when our money comes in.',
     built:
-      'A budgeting app organised by pay period instead, covering accounts, expenses, debts and school funds.',
-    outcome: 'The public demo runs on made-up data and resets every Monday.',
+      'So I built one that works by pay period. It covers cash flow, accounts, expenses, debts and school funds, plus a gift planner, shopping and meals.',
+    outcome: 'There’s a public demo you can try. Everything in it is made up, and it resets every Monday.',
     links: [
       { url: 'https://the-budget-demo.kyleelinmccarthy.workers.dev/login', label: 'Try the demo', capture: 'hero' },
     ],
@@ -380,7 +375,7 @@ export const projects: Project[] = [
     media: {
       hero: {
         src: '/media/the-budget/hero.jpg',
-        alt: 'The Budget’s demo dashboard, under a banner saying the demo’s figures are made up: a four-week projection of income, expenses and surplus, quick actions, and counts of cash flow, accounts, expenses and debts beneath',
+        alt: 'The Budget’s demo in dark mode on its Cash Flow page: a timeline with one column per paycheck, each listing the bills that paycheck covers, such as rent, gas, internet and a car loan, with totals at the foot',
       },
     },
     stack: ['Next.js', 'TypeScript'],
@@ -404,20 +399,20 @@ export const projects: Project[] = [
     media: {
       hero: {
         src: '/media/dnd4noobs/hero.jpg',
-        alt: 'The dnd4noobs home page: Pip, a green goblin bard in a purple hat with a lute, beside “Learn to play tabletop role-playing games.” and a Get started button, with a speech box where Pip offers a quick look around',
+        alt: 'The dnd4noobs home page in dark mode: Pip, a green goblin bard in a purple hat with a lute, beside “Learn to play tabletop role-playing games.” and a Get started button, with cards for choosing to play or run the game below and a speech box where Pip offers a quick look around',
       },
       gallery: [
         {
           src: '/media/dnd4noobs/learn.jpg',
-          alt: 'The “Meet the d20” lesson: a short passage about a hero reaching for a ledge, a Roll 1d20 button with a 4 already rolled beneath it, and Pip in the corner',
+          alt: 'The “Meet the d20” lesson in dark mode: a short passage about a hero reaching for a ledge, and a Roll 1d20 button with the rolled number beneath it, with Pip in the corner',
         },
         {
           src: '/media/dnd4noobs/create.jpg',
-          alt: 'The hero builder on its Name step, with its rules and detail settings above, the first seven of nine steps ticked off and “Demo Player” typed as the hero name',
+          alt: 'The hero builder in dark mode on its Name step, with its rules and detail settings above, the first seven of nine steps ticked off and “Demo Player” typed as the hero name',
         },
         {
           src: '/media/dnd4noobs/adventure.jpg',
-          alt: 'The practice adventure The Lost Lute: Pip, mid-stride with a lute, says this is a choice and neither path is wrong; the elf druid Alyseira’s card sits beside two paths, into the woods or down the old well',
+          alt: 'The practice adventure The Lost Lute in dark mode: Pip explains an ability check, a d20 roll plus the Perception bonus, above the elf druid Alyseira’s card; the story shows a trail of muddy prints running from the tavern’s fireplace to the kitchen door, with a Roll Wisdom (perception) button',
         },
       ],
     },

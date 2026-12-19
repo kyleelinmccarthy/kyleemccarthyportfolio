@@ -1,6 +1,7 @@
-import { atLandingView, drivesTheCanvas, expect, expectThePageHeld, pageAt, recordRigModes, rig, rigView, scaleRender, test, touchOf, type Page } from './canvas'
+import { atLandingView, drivesTheCanvas, expect, expectThePageHeld, headerControl, pageAt, recordRigModes, rig, rigView, scaleRender, test, touchOf, type Page } from './canvas'
 // Relative imports: Playwright does not know the `@/` alias.
 import { hero } from '../../content/about'
+import { site } from '../../content/site'
 import { placeById, places } from '../../content/world'
 import { formatCoord } from '../../lib/world/geo'
 import { SHEET_HANDLE_NAME as SHEET_HANDLE } from '../../lib/world/sheet'
@@ -21,7 +22,7 @@ test('the home page names her and lists every place', async ({ page }) => {
   await hydrated(page)
   await expect(page.getByRole('heading', { level: 1, name: 'Kylee McCarthy', exact: true })).toBeVisible()
   await expect(page.locator('header').getByText(hero.headline)).toBeVisible()
-  await page.getByRole('button', { name: 'Navigation' }).click()
+  await (await headerControl(page, 'button', site.indexLabel)).click()
   await expect(page.locator('#index')).toBeVisible()
   await expect(page.locator('#index a')).toHaveCount(places.length)
 })
@@ -29,7 +30,7 @@ test('the home page names her and lists every place', async ({ page }) => {
 test('a place opens from the index, has its own heading, and the back button returns', async ({ page }) => {
   await page.goto('/')
   await hydrated(page)
-  await page.getByRole('button', { name: 'Navigation' }).click()
+  await (await headerControl(page, 'button', site.indexLabel)).click()
   await page.getByRole('link', { name: /Beacon/ }).click()
   await expect(page).toHaveURL('/places/beacon')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Beacon')
@@ -41,7 +42,7 @@ test('a place opens from the index, has its own heading, and the back button ret
 test('the Navigation link on a place page opens the index on the home page', async ({ page }) => {
   await page.goto('/places/beacon')
   await hydrated(page)
-  await page.getByRole('link', { name: 'Navigation' }).click()
+  await (await headerControl(page, 'link', site.indexLabel)).click()
   await expect(page).toHaveURL('/#index')
   await expect(page.locator('#index')).toBeVisible()
 })
@@ -85,7 +86,7 @@ test('the sky and the greeting follow the visitor’s clock, and the button over
   await page.goto('/')
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'night')
   await expect(page.getByText('Up late? So am I.')).toBeVisible()
-  await page.getByRole('button', { name: 'Switch to day' }).click()
+  await (await headerControl(page, 'button', 'Switch to day')).click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'day')
   await page.goto('/places/beacon')
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'day')

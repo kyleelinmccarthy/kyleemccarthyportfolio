@@ -20,6 +20,8 @@ export const site = {
   github: 'https://github.com/kyleelinmccarthy',
   // The control that opens the list of every place, in the header.
   indexLabel: 'Navigation',
+  // The control that starts the tour, in the header.
+  tourLabel: 'Take the tour',
   resumePath: '/Kylee-McCarthy-Resume.pdf',
   portraitAlt: 'Portrait of Kylee McCarthy',
 } as const

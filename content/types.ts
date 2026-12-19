@@ -7,6 +7,11 @@ export interface MediaItem {
   /** Required — axe runs in CI, so an empty alt fails the build. */
   alt: string
   caption?: string
+  /**
+   * Its size in pixels, as the file stores them (tested), for a picture that is not a 16:10 screenshot (key art, a
+   * capsule): the panel then shows it at its own shape, uncropped. Without it, a hero is framed at 16:10.
+   */
+  size?: [number, number]
 }
 
 export type ProjectStatus =

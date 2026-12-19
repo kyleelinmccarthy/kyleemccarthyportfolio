@@ -10,6 +10,6 @@ describe('contact panel', () => {
     expect(screen.getByLabelText('Name')).toBeInTheDocument()
     expect(screen.getByLabelText('Email')).toBeInTheDocument()
     expect(screen.getByLabelText('Message')).toBeInTheDocument()
-    expect(screen.getByText('It goes straight to my inbox and I reply myself.')).toBeInTheDocument()
+    expect(screen.getByText('I read every message, and I’ll write back.')).toBeInTheDocument()
   })
 })

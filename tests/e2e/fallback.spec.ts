@@ -1,5 +1,6 @@
+import { site } from '../../content/site'
 import { places } from '../../content/world'
-import { expect, scaleRender, test, type Page } from './canvas'
+import { expect, headerControl, scaleRender, test, type Page } from './canvas'
 
 /** See world.spec.ts: Vercel's scripts are missing off Vercel, and nothing else is excused. */
 const offVercel = (text: string) => text.includes('/_vercel/')
@@ -54,7 +55,7 @@ test('losing the graphics context mid-visit falls back to the picture', async ({
   await page.evaluate(() => document.querySelector('[data-quality] canvas')!.dispatchEvent(new Event('webglcontextlost')))
   await expect(page.getByTestId('world-poster')).toBeVisible()
   await expect(page.locator('[data-quality] canvas')).toHaveCount(0)
-  await page.getByRole('button', { name: 'Navigation' }).click()
+  await (await headerControl(page, 'button', site.indexLabel)).click()
   await expect(page.locator('#index a')).toHaveCount(places.length)
   await expect(page.locator('#index')).toBeVisible()
 })
@@ -126,7 +127,7 @@ test('the stand-in picture follows the theme toggle', async ({ page }) => {
   await hydrated(page)
   const picture = page.getByTestId('world-poster').locator('img')
   await expect(picture).toHaveAttribute('src', /poster-day/)
-  await page.getByRole('button', { name: /night/i }).click()
+  await (await headerControl(page, 'button', 'Switch to night')).click()
   await expect(picture).toHaveAttribute('src', /poster-night/)
 })
 

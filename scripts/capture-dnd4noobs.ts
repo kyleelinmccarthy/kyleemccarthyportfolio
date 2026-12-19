@@ -10,6 +10,9 @@
  *   npm run capture:dnd4noobs [-- http://localhost:3210 [learn,create]]
  *
  * The optional second argument is a comma-separated list of shots to redo.
+ * Every shot is in the app's dark theme unless it names another: the app
+ * follows the device's theme until a visitor picks one, so the browser just
+ * reports a dark (or light) system setting, with no preference cookie set.
  * All four pages work signed out, so no account is needed and nothing from a
  * real profile can show. If that ever changes, a sign-in step would need
  * adding here (credentials from the environment, never a committed file).
@@ -22,15 +25,17 @@
 import { chromium, type Page } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { generateWithFallback, LadderReport } from './lib/imageLadder'
+import { openCapturePage, shoot, VIEWPORT, type ColorScheme } from './lib/capture'
+import { LadderReport } from './lib/imageLadder'
 
 const BASE = process.argv[2] ?? 'http://localhost:3210'
 const ONLY = process.argv[3]?.split(',')
-const VIEWPORT = { width: 1600, height: 1000 }
+/** The theme a shot shows when it does not name one. */
+const DEFAULT_SCHEME: ColorScheme = 'dark'
 /** A made-up hero name; nothing that could be a real child's. */
 const HERO_NAME = 'Demo Player'
 
-type Shot = { name: string; path: string; prepare?: (page: Page) => Promise<void> }
+type Shot = { name: string; path: string; scheme?: ColorScheme; prepare?: (page: Page) => Promise<void> }
 
 /** Builds a Bard through the hero builder and stops on the Name step with the made-up name typed in. */
 async function buildHeroToName(page: Page) {
@@ -155,18 +160,14 @@ async function main() {
     for (const shot of SHOTS) {
       if (ONLY && !ONLY.includes(shot.name)) continue
       // A fresh context each time: no cookies, so no signed-in profile can show.
-      const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 1 })
-      const page = await context.newPage()
+      const { context, page } = await openCapturePage(browser, { scheme: shot.scheme ?? DEFAULT_SCHEME })
       await page.goto(`${BASE}${shot.path}`, { waitUntil: 'load', timeout: 120_000 })
       await page.waitForTimeout(3000)
       // Hide the dev server's own overlay button.
       await page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' })
       if (shot.prepare) await shot.prepare(page)
       await page.mouse.move(VIEWPORT.width - 5, 5)
-      const raw = await page.screenshot({ clip: { x: 0, y: 0, ...VIEWPORT } })
-      const result = await generateWithFallback(raw, outDir, shot.name)
-      report.record(`dnd4noobs/${shot.name}`, result)
-      console.log(`  saved dnd4noobs/${shot.name}`)
+      await shoot(page, outDir, shot.name, report, `dnd4noobs/${shot.name}`)
       await context.close()
     }
   } finally {

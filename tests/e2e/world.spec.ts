@@ -1,6 +1,7 @@
-import { drivesTheCanvas, expect, expectThePageHeld, pageAt, recordRigModes, rig, test, touchOf, type Page } from './canvas'
+import { drivesTheCanvas, expect, expectThePageHeld, headerControl, pageAt, recordRigModes, rig, test, touchOf, type Page } from './canvas'
 import { PerspectiveCamera, type Vector3 } from 'three'
 // Relative imports: Playwright does not know the `@/` alias.
+import { site } from '../../content/site'
 import { districts, places } from '../../content/world'
 import { MODEL_SCALE, orbitPose, overviewDistance } from '../../lib/world/camera'
 import { angleDeg, dirOf } from '../../lib/world/geo'
@@ -118,7 +119,7 @@ test('clicks pass through empty sky to the canvas while the controls still work'
     [Math.round(viewport.width / 2), Math.round(viewport.height / 2)],
   )
   expect(hit).toBe('CANVAS')
-  await page.getByRole('button', { name: 'Navigation' }).click()
+  await (await headerControl(page, 'button', site.indexLabel)).click()
   await expect(page.locator('#index')).toBeVisible()
 })
 

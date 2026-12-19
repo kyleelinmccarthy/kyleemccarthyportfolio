@@ -28,7 +28,7 @@ describe('IndexList', () => {
     expect(nav).toHaveAttribute('id', 'index')
   })
 
-  it('lists each district’s places under its own heading', () => {
+  it('lists each district’s places under its own heading, in tour order', () => {
     render(<IndexList districts={districts} places={places} tourOrder={tourOrder} />)
     const works = screen.getByRole('heading', { level: 2, name: 'Professional Projects' }).closest('section')!
     expect(within(works).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual([
@@ -37,8 +37,8 @@ describe('IndexList', () => {
       '/places/aura',
       '/places/ruckus',
       '/places/nbs-website',
-      '/places/on-the-go',
       '/places/syncbridge',
+      '/places/on-the-go',
     ])
   })
 })

@@ -55,6 +55,8 @@ export const profileCopy = {
   navLabel: 'Profile',
   /** The one button that opens the three where the header has no room for them. */
   menu: 'Profile',
+  /** The same button on a phone, where it holds every header control (the tour, Navigation, the theme) as well. */
+  menuPhone: 'Menu',
   close: 'Close',
   /** The end of a role she still holds, as the résumé writes it. */
   present: 'Present',

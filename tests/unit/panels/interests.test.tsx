@@ -11,7 +11,7 @@ describe('interests panel', () => {
       'Reading and writing',
       'Homeschooling',
       'Outside',
-      'A lot of pets',
+      'Pets',
       'Games',
       'Anime',
       'Concerts',

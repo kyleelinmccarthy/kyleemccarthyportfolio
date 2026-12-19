@@ -4,8 +4,14 @@ import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { profileCopy, profileSections } from '@/content/profile'
+import { site } from '@/content/site'
+import { tourOrder } from '@/content/world'
 import { profileSectionFromPath } from '@/lib/profile'
+import { placeHref } from '@/lib/world/route'
+import { IndexButton } from './IndexDrawer'
 import { OPENER_ATTRIBUTE, profileTrail, type ProfileOpener } from './profileTrail'
+import { StartTourLink } from './StartTourLink'
+import { ThemeToggle } from './ThemeToggle'
 
 /** Whether an element is laid out (not inside something hidden at this width). */
 const shown = (el: Element) => el instanceof HTMLElement && el.getClientRects().length > 0
@@ -19,6 +25,11 @@ const shown = (el: Element) => el instanceof HTMLElement && el.getClientRects().
  * visitor was (`profileTrail`), so closing the panel comes back here and hands
  * focus back to it. On the home page on a phone the menu stands at the top
  * right, beside the name, clear of the controls at the bottom (`home`).
+ *
+ * On a phone that one button is the whole header ("Menu"): it holds the
+ * header's other controls too (`.profile-menu-phone`), which stand on their
+ * own above a phone's width. Away from home that includes the tour's start;
+ * at home the tour keeps its own button at the foot of the screen.
  */
 export function ProfileNav({ home, compact = '' }: { home: boolean; compact?: string }) {
   const pathname = usePathname()
@@ -68,6 +79,9 @@ export function ProfileNav({ home, compact = '' }: { home: boolean; compact?: st
       </Link>
     ))
 
+  // The drawer closes after this menu has: focus goes back to the menu's own button.
+  const summary = () => menu.current?.querySelector('summary') ?? null
+
   return (
     <>
       <div ref={group} role="group" aria-label={profileCopy.navLabel} className="profile-links glass">
@@ -87,12 +101,36 @@ export function ProfileNav({ home, compact = '' }: { home: boolean; compact?: st
         className={`profile-menu ${home ? 'profile-menu-home' : ''}`}
       >
         <summary {...{ [OPENER_ATTRIBUTE]: 'menu' }} className={`hud-btn glass ${compact}`}>
-          {profileCopy.menu}
+          <span className="profile-menu-wide">{profileCopy.menu}</span>
+          <span className="profile-menu-narrow">{profileCopy.menuPhone}</span>
           <span aria-hidden className="profile-menu-chevron">
             ▾
           </span>
         </summary>
-        <div className="profile-menu-list glass">{links(true)}</div>
+        <div
+          className="profile-menu-list glass"
+          onClick={(e) => {
+            // Whatever is chosen, the menu closes behind it.
+            if ((e.target as Element).closest('a, button') && menu.current) menu.current.open = false
+          }}
+        >
+          <div className="profile-menu-phone">
+            {home ? null : (
+              <StartTourLink href={placeHref(tourOrder[0]!)} className="profile-menu-link">
+                {site.tourLabel} <span aria-hidden>→</span>
+              </StartTourLink>
+            )}
+            {home ? (
+              <IndexButton className="profile-menu-link" returnFocus={summary} />
+            ) : (
+              <Link href="/#index" className="profile-menu-link">
+                {site.indexLabel}
+              </Link>
+            )}
+            <ThemeToggle bare className="profile-menu-link" />
+          </div>
+          {links(true)}
+        </div>
       </details>
     </>
   )

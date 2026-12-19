@@ -2,6 +2,7 @@ import { test as base, expect, type BrowserContext, type Page } from '@playwrigh
 import { PerspectiveCamera, type Vector3 } from 'three'
 // Relative imports: Playwright does not know the `@/` alias.
 import { DEFAULT_GUEST } from '../../content/characters'
+import { guide } from '../../content/guide'
 import { districts, placeById, places } from '../../content/world'
 import { guestLook } from '../../lib/guests'
 import { CAMERA_FOV, MODEL_SCALE } from '../../lib/world/camera'
@@ -65,6 +66,20 @@ export const test = base.extend<{ renderScale: void; arrivalSeen: boolean; arriv
 
 export { expect }
 export type { Page }
+
+/** Her greeting, whichever the visitor's clock calls for: the usual one, or her late one. */
+export const greeting = new RegExp([guide.greeting.usual, guide.greeting.late].map((line) => line.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'))
+
+/**
+ * A control in the header by its role and name. On a phone the header folds its controls into the one menu
+ * (ProfileNav's `.profile-menu-phone`), so there the menu is opened first and the control found inside it.
+ */
+export async function headerControl(page: Page, role: 'button' | 'link', name: string) {
+  const nav = page.getByRole('navigation', { name: 'Main' })
+  if ((page.viewportSize()?.width ?? Infinity) > PHONE_WIDTH) return nav.getByRole(role, { name, exact: true })
+  await nav.locator('summary').click()
+  return nav.locator('.profile-menu-phone').getByRole(role, { name, exact: true })
+}
 
 /**
  * For a test that drives the canvas or waits on the rig. Headless Chromium renders in software at a few frames a second,

@@ -1,5 +1,6 @@
 import { arrivalCopy, hero, proof } from '../../content/about'
-import { drivesTheCanvas, expect, test, type Page } from './canvas'
+import { site } from '../../content/site'
+import { drivesTheCanvas, expect, headerControl, test, type Page } from './canvas'
 
 /*
  * The arrival: on the home page's first load in a visit, the statement lands,
@@ -58,9 +59,8 @@ test('its Skip control skips it', async ({ page }) => {
 test('the header’s links and buttons work while it plays', async ({ page }) => {
   await page.goto('/')
   expect(await playing(page)).toBe(true)
-  const index = page.getByRole('button', { name: 'Navigation' })
-  await index.click()
-  await expect(index).toHaveAttribute('aria-expanded', 'true')
+  await (await headerControl(page, 'button', site.indexLabel)).click()
+  await expect(page.locator('#index')).toHaveAttribute('data-open', 'true')
   await page.keyboard.press('Escape')
 
   await page.goto('/')

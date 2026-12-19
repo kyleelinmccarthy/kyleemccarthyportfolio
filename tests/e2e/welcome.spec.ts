@@ -1,4 +1,4 @@
-import { drivesTheCanvas, expect, test, type Page } from './canvas'
+import { drivesTheCanvas, expect, greeting, test, type Page } from './canvas'
 // Relative imports: Playwright does not know the `@/` alias.
 import { guide } from '../../content/guide'
 
@@ -18,7 +18,7 @@ test.describe('the welcome pair', () => {
     const errors: string[] = []
     page.on('pageerror', (e) => errors.push(e.message))
     await page.goto('/')
-    await expect(said(page)).toContainText('Hi, I’m Kylee.', { timeout: 60_000 })
+    await expect(said(page)).toContainText(greeting, { timeout: 60_000 })
     await expect(pair(page)).toBeVisible()
     await expect(pair(page).locator('canvas')).toHaveCount(1, { timeout: 30_000 })
     // Decorative: only the button is exposed.
@@ -70,7 +70,7 @@ test.describe('the welcome pair', () => {
     drivesTheCanvas()
     await page.goto('/')
     await expect(you(page)).toBeVisible({ timeout: 60_000 })
-    await page.locator('#guide-bubble').getByRole('link', { name: /Start the tour/ }).click()
+    await page.locator('#guide-bubble').getByRole('link', { name: new RegExp(guide.tour.start) }).click()
     await expect(page).toHaveURL('/places/home')
     // Software rendering draws the world slowly while the camera flies: allow it time.
     await expect(pair(page)).toHaveCount(0, { timeout: 15_000 })
@@ -155,7 +155,7 @@ test.describe('on a phone too short for the pair', () => {
   test('her greeting comes without it, clear of the header, with the bubble’s own character control', async ({ page }) => {
     drivesTheCanvas()
     await page.goto('/')
-    await expect(said(page)).toContainText('Hi, I’m Kylee.', { timeout: 60_000 })
+    await expect(said(page)).toContainText(greeting, { timeout: 60_000 })
     const bubble = page.locator('#guide-bubble')
     await expect(bubble.getByRole('button', { name: guide.controls.change })).toBeVisible()
     await expect(pair(page)).toHaveCount(0)

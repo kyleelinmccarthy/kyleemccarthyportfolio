@@ -1,12 +1,19 @@
 import { afterEach, describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { act, render, screen, fireEvent } from '@testing-library/react'
 import { TourBar } from '@/components/hud/TourBar'
+import { tourPlayer } from '@/components/hud/tourPlayer'
+import { guide } from '@/content/guide'
 import { places } from '@/content/world'
+import { tourDwellMs } from '@/lib/world/tour'
 
 const push = vi.fn()
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }))
 
-afterEach(() => push.mockClear())
+afterEach(() => {
+  push.mockClear()
+  act(() => tourPlayer.pause())
+  vi.useRealTimers()
+})
 
 describe('TourBar', () => {
   it('shows where you are and links both ways, wrapping at the ends', () => {
@@ -89,5 +96,73 @@ describe('TourBar', () => {
     fireEvent.keyDown(document.body, { key: 'ArrowLeft', altKey: true })
     fireEvent.keyDown(document.body, { key: 'ArrowRight', metaKey: true })
     expect(push).not.toHaveBeenCalled()
+  })
+
+  describe('playing', () => {
+    // The clock measures a pause with performance.now(), so the fake clock must move it too.
+    const fakeClock = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'Date'] })
+
+    it('steps on by itself once its time at the stop is up', () => {
+      fakeClock()
+      render(<TourBar placeId="beacon" />)
+      act(() => tourPlayer.play())
+      expect(screen.getByRole('button', { name: guide.tour.pause })).toBeInTheDocument()
+      act(() => vi.advanceTimersByTime(tourDwellMs('beacon') - 1))
+      expect(push).not.toHaveBeenCalled()
+      act(() => vi.advanceTimersByTime(1))
+      expect(push).toHaveBeenLastCalledWith('/places/403hq')
+    })
+
+    it('keeps what is left of the time across a pause', () => {
+      fakeClock()
+      render(<TourBar placeId="beacon" />)
+      act(() => tourPlayer.play())
+      act(() => vi.advanceTimersByTime(2000))
+      fireEvent.click(screen.getByRole('button', { name: guide.tour.pause }))
+      act(() => vi.advanceTimersByTime(60_000))
+      expect(push).not.toHaveBeenCalled()
+      fireEvent.click(screen.getByRole('button', { name: guide.tour.play }))
+      act(() => vi.advanceTimersByTime(tourDwellMs('beacon') - 2001))
+      expect(push).not.toHaveBeenCalled()
+      act(() => vi.advanceTimersByTime(1))
+      expect(push).toHaveBeenLastCalledWith('/places/403hq')
+    })
+
+    it('pauses when the visitor starts reading the panel, but not for the tour’s own keys', () => {
+      render(
+        <>
+          <main id="main">
+            <p>Panel</p>
+          </main>
+          <TourBar placeId="beacon" />
+        </>,
+      )
+      act(() => tourPlayer.play())
+      fireEvent.keyDown(screen.getByText('Panel'), { key: 'ArrowRight' })
+      expect(tourPlayer.get()).toBe(true)
+      fireEvent.pointerDown(screen.getByText('Panel'))
+      expect(tourPlayer.get()).toBe(false)
+    })
+
+    it('stops at the last stop, and playing from there starts the tour over', () => {
+      const { rerender } = render(<TourBar placeId="tattoo-designs" />)
+      act(() => tourPlayer.play())
+      rerender(<TourBar placeId="post" />)
+      expect(tourPlayer.get()).toBe(false)
+      fireEvent.click(screen.getByRole('button', { name: guide.tour.play }))
+      expect(push).toHaveBeenLastCalledWith('/places/home')
+      expect(tourPlayer.get()).toBe(true)
+    })
+
+    it('starts playing from the tour’s start, unless motion is reduced', () => {
+      const matchMedia = window.matchMedia
+      for (const reduce of [false, true]) {
+        window.matchMedia = ((q: string) => ({ matches: reduce && q.includes('reduce'), media: q })) as typeof window.matchMedia
+        act(() => tourPlayer.pause())
+        act(() => tourPlayer.start())
+        expect(tourPlayer.get()).toBe(!reduce)
+      }
+      window.matchMedia = matchMedia
+    })
   })
 })

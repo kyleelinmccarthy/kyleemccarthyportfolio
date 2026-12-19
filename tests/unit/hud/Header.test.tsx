@@ -78,15 +78,28 @@ describe('Header', () => {
       'About',
       'Experience',
       'Contact',
-      'Profile▾',
+      'ProfileMenu▾',
       'Switch to night',
     ])
     expect(screen.getByRole('link', { name: /Take the tour/ })).toHaveAttribute('href', '/places/home')
   })
 
+  it('on a phone, folds Navigation, the theme and (away from home) the tour into the menu', () => {
+    for (const home of [true, false]) {
+      const { unmount } = renderHeader(home)
+      const nav = screen.getByRole('navigation', { name: 'Main' })
+      const own = (selector: string) => nav.querySelector(`:scope > ${selector}`)!
+      expect(own('[href="/places/home"]').className.includes('max-[820px]:hidden')).toBe(!home)
+      expect(own(home ? 'button[aria-controls="index"]' : 'a[href="/#index"]').className).toContain('max-[820px]:hidden')
+      expect(own('button[aria-label^="Switch to"]').className).toContain('max-[820px]:hidden')
+      unmount()
+    }
+  })
+
   it('on the home page, Navigation is a button that opens the drawer', async () => {
     renderHeader(true)
-    const button = screen.getByRole('button', { name: 'Navigation' })
+    // The header's own button; the phone's menu holds another (ProfileNav).
+    const button = screen.getAllByRole('button', { name: 'Navigation' })[0]!
     expect(button).toHaveAttribute('aria-expanded', 'false')
     await userEvent.click(button)
     expect(button).toHaveAttribute('aria-expanded', 'true')
@@ -96,6 +109,6 @@ describe('Header', () => {
   it('on a place page, Navigation is a link to the index on the home page', () => {
     renderHeader(false)
     expect(screen.queryByRole('button', { name: 'Navigation' })).not.toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Navigation' })).toHaveAttribute('href', '/#index')
+    for (const link of screen.getAllByRole('link', { name: 'Navigation' })) expect(link).toHaveAttribute('href', '/#index')
   })
 })

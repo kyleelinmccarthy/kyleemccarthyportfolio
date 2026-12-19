@@ -2,7 +2,7 @@
 export const contact = {
   mailbox: {
     label: 'Send me a letter',
-    hint: 'It goes straight to my inbox and I reply myself.',
+    hint: 'I read every message, and I’ll write back.',
     sent: 'In the post. I’ll write back.',
   },
 } as const

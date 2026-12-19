@@ -7,11 +7,13 @@ import { Greeting } from './Greeting'
 import { IndexButton } from './IndexDrawer'
 import { NameLogo } from './NameLogo'
 import { ProfileNav } from './ProfileNav'
+import { StartTourLink } from './StartTourLink'
 import { Proof } from './Proof'
 import { ThemeToggle } from './ThemeToggle'
 
 /**
- * The name, the role line and the three controls. On the home page the name is
+ * The name, the role line and the controls. On a phone the controls fold into
+ * the one menu (`ProfileNav`), but for the tour's start on the home page. On the home page the name is
  * the page's <h1> and the headline and greeting sit under it; on a place page
  * the place is the <h1> and the name is a link home. The Navigation control (`site.indexLabel`) is a
  * button on the home page (it opens the drawer) and a link to /#index elsewhere.
@@ -19,14 +21,16 @@ import { ThemeToggle } from './ThemeToggle'
 export function Header({ home }: { home: boolean }) {
   // The signature's hands run small for their size, so it is set larger than the print it replaced.
   const wordmark = `m-0 block text-ink no-underline ${home ? 'text-[46px] max-[820px]:text-[34px]' : 'text-[46px] max-[820px]:text-[22px]'}`
-  // A place page's second row is cramped on a phone, so its controls shrink.
-  const compact = home ? '' : 'max-[820px]:px-2 max-[820px]:py-2 max-[820px]:text-[10px] max-[820px]:tracking-[0.06em]'
+  // A place page's row is cramped on a phone, so its control shrinks.
+  const compact = home ? '' : 'max-[820px]:px-2.5 max-[820px]:py-2.5 max-[820px]:text-[10px] max-[820px]:tracking-[0.08em]'
+  // On a phone these live in the menu instead.
+  const inMenuOnPhone = 'max-[820px]:hidden'
 
   return (
     <header>
       <div
         className={`fixed left-10 top-9 z-[5] max-w-[440px] max-[820px]:max-w-[250px] ${
-          home ? 'max-[820px]:left-[26px] max-[820px]:top-[26px]' : 'max-[820px]:left-3.5 max-[820px]:top-[68px]'
+          home ? 'max-[820px]:left-[26px] max-[820px]:top-[26px]' : 'max-[820px]:left-3.5 max-[820px]:top-3.5'
         }`}
       >
         {/*
@@ -72,22 +76,22 @@ export function Header({ home }: { home: boolean }) {
         className={`fixed right-10 top-9 z-[5] flex gap-2 max-[820px]:flex-wrap max-[820px]:justify-end ${
           home
             ? 'hud-nav-home max-[820px]:bottom-[26px] max-[820px]:right-[26px] max-[820px]:top-auto'
-            : 'hud-nav-place max-[820px]:right-3.5 max-[820px]:top-[68px] max-[820px]:max-w-[calc(100vw-170px)] max-[820px]:gap-1.5'
+            : 'hud-nav-place max-[820px]:right-3.5 max-[820px]:top-3.5'
         }`}
       >
-        <Link href={placeHref(tourOrder[0]!)} className={`hud-btn hud-btn-primary glass ${compact}`}>
-          Take the tour <span aria-hidden>→</span>
-        </Link>
+        <StartTourLink href={placeHref(tourOrder[0]!)} className={`hud-btn hud-btn-primary glass ${home ? '' : inMenuOnPhone}`}>
+          {site.tourLabel} <span aria-hidden>→</span>
+        </StartTourLink>
         {home ? (
-          <IndexButton className={`hud-btn glass ${compact}`} />
+          <IndexButton className={`hud-btn glass ${inMenuOnPhone}`} />
         ) : (
-          <Link href="/#index" className={`hud-btn glass ${compact}`}>
+          <Link href="/#index" className={`hud-btn glass ${inMenuOnPhone}`}>
             {site.indexLabel}
           </Link>
         )}
-        {/* About, Experience and Contact: the profile, one press from every page. */}
+        {/* About, Experience and Contact: the profile, one press from every page. On a phone, the whole menu. */}
         <ProfileNav home={home} compact={compact} />
-        <ThemeToggle className={compact} />
+        <ThemeToggle className={inMenuOnPhone} />
       </nav>
     </header>
   )

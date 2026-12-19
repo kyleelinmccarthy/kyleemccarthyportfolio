@@ -68,7 +68,7 @@ const arcHead = (r: number, w: number, a: number): Point2[] => [polar(a - 0.04, 
  * The emblems, one for each of the three principles (`content/principles.ts`),
  * plain shapes with no words or letters, round each flag's middle:
  * - Keep moving: an arrow pointing on, an object in motion.
- * - Nothing is sacred: two arrows chasing each other round a circle, scrap it
+ * - Anything can change: two arrows chasing each other round a circle, scrap it
  *   and go round again.
  * - AI is a tool: a spanner, a tool on the belt.
  */

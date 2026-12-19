@@ -2,6 +2,7 @@ import { afterEach, describe, it, expect, vi } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { ProfilePanel } from '@/components/hud/ProfilePanel'
 import { ProfileNav } from '@/components/hud/ProfileNav'
+import { ThemeProvider } from '@/components/hud/ThemeProvider'
 import { profileTrail } from '@/components/hud/profileTrail'
 import { ProfileAbout } from '@/components/profile/ProfileAbout'
 import { ProfileContact } from '@/components/profile/ProfileContact'
@@ -109,22 +110,51 @@ describe('the sections', () => {
   })
 })
 
+/** The header's profile controls, inside the theme they switch (the phone's menu holds the switch). */
+const nav = (home: boolean) =>
+  render(
+    <ThemeProvider>
+      <ProfileNav home={home} />
+    </ThemeProvider>,
+  )
+
 describe('ProfileNav', () => {
   it('links each section, marks the open one, and has the menu that holds them for narrow screens', () => {
     pathname = '/contact'
-    render(<ProfileNav home={false} />)
+    nav(false)
     const group = screen.getByRole('group', { name: 'Profile' })
     const links = within(group).getAllByRole('link')
     expect(links.map((l) => l.getAttribute('href'))).toEqual(['/about', '/experience', '/contact'])
     expect(within(group).getByRole('link', { name: 'Contact' })).toHaveAttribute('aria-current', 'page')
     const menu = document.querySelector('details.profile-menu')!
-    expect(within(menu as HTMLElement).getAllByRole('link').map((l) => l.getAttribute('href'))).toEqual(['/about', '/experience', '/contact'])
+    const sections = [...menu.querySelectorAll(':scope > .profile-menu-list > a')]
+    expect(sections.map((l) => l.getAttribute('href'))).toEqual(['/about', '/experience', '/contact'])
+  })
+
+  it('on a phone, the menu holds the header’s other controls too: the tour away from home, Navigation and the theme', () => {
+    pathname = '/places/beacon'
+    nav(false)
+    const phone = document.querySelector('.profile-menu-phone') as HTMLElement
+    expect(within(phone).getByRole('link', { name: new RegExp(site.tourLabel) })).toHaveAttribute('href', '/places/home')
+    expect(within(phone).getByRole('link', { name: site.indexLabel })).toHaveAttribute('href', '/#index')
+    expect(within(phone).getByRole('button', { name: /Switch to/ })).toBeInTheDocument()
+  })
+
+  it('at home, the menu’s Navigation opens the drawer and the menu closes behind it; the tour keeps its own button', () => {
+    pathname = '/'
+    nav(true)
+    const menu = document.querySelector('details.profile-menu') as HTMLDetailsElement
+    menu.open = true
+    const phone = menu.querySelector('.profile-menu-phone') as HTMLElement
+    expect(within(phone).queryByRole('link', { name: new RegExp(site.tourLabel) })).not.toBeInTheDocument()
+    fireEvent.click(within(phone).getByRole('button', { name: site.indexLabel }))
+    expect(menu.open).toBe(false)
   })
 
   it('remembers where the visitor was when they open the profile', () => {
     pathname = '/places/beacon'
     window.history.replaceState(null, '', '/places/beacon')
-    render(<ProfileNav home={false} />)
+    nav(false)
     const link = within(screen.getByRole('group', { name: 'Profile' })).getByRole('link', { name: 'Experience' })
     link.addEventListener('click', (e) => e.preventDefault())
     fireEvent.click(link)
@@ -135,7 +165,7 @@ describe('ProfileNav', () => {
   it('gives focus back to the control that opened the profile once it closes', () => {
     profileTrail.open('/', 'experience', false)
     profileTrail.close()
-    render(<ProfileNav home />)
+    nav(true)
     // jsdom lays nothing out, so no control counts as shown; the test is that nothing throws and the request is used up.
     expect(profileTrail.takeFocusBack()).toBeNull()
   })

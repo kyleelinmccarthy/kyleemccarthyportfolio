@@ -1,3 +1,4 @@
+import { guide } from '@/content/guide'
 import { tourOrder } from '@/content/world'
 
 /** Position of a place on the tour, or -1 if it is not a stop. */
@@ -11,4 +12,29 @@ export function tourStep(id: string | null, delta: 1 | -1): string {
   if (i < 0) return tourOrder[0]!
   const n = tourOrder.length
   return tourOrder[(i + delta + n) % n]!
+}
+
+/** Whether a place is the tour's last stop, where playing stops. */
+export function isLastStop(id: string): boolean {
+  return tourIndex(id) === tourOrder.length - 1
+}
+
+/**
+ * How long the playing tour stays at each stop: time for the camera to arrive,
+ * then time to read the guide's line at a slow reading pace, held between a
+ * floor and a ceiling. A visitor who wants longer pauses it.
+ */
+export const TOUR_DWELL = {
+  /** The camera's flight in, and a moment to take the place in before reading. */
+  arriveMs: 3500,
+  /** Per character of the guide's line (about 200 words a minute). */
+  perCharMs: 55,
+  minMs: 7000,
+  maxMs: 14000,
+} as const
+
+/** How long the playing tour stays at a place, in milliseconds. */
+export function tourDwellMs(id: string, lines: Record<string, string> = guide.places): number {
+  const reading = (lines[id]?.length ?? 0) * TOUR_DWELL.perCharMs
+  return Math.round(Math.min(TOUR_DWELL.maxMs, Math.max(TOUR_DWELL.minMs, TOUR_DWELL.arriveMs + reading)))
 }

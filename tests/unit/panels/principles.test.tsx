@@ -7,7 +7,7 @@ import { placeById } from '@/content/world'
 describe('principles panel', () => {
   it('shows the three principles with their text', () => {
     render(<PlacePanelBody place={placeById('three-things')!} />)
-    for (const title of ['Keep moving', 'Nothing is sacred', 'AI is a tool, not the problem']) {
+    for (const title of ['Keep moving', 'Anything can change', 'AI is a tool']) {
       expect(screen.getByRole('heading', { name: title })).toBeInTheDocument()
     }
     expect(principles.items).toHaveLength(3)

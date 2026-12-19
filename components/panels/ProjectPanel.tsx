@@ -75,7 +75,10 @@ export function ProjectPanel({ project, study }: { project: Project; study?: Cas
     <>
       <Kind>{project.descriptor}</Kind>
       {hero && (
-        <div className="relative mb-[17px] aspect-[16/10] overflow-hidden rounded-[3px] [box-shadow:var(--shadow)]">
+        <div
+          className="relative mb-[17px] aspect-[16/10] overflow-hidden rounded-[3px] [box-shadow:var(--shadow)]"
+          style={hero.size ? { aspectRatio: `${hero.size[0]} / ${hero.size[1]}` } : undefined}
+        >
           <Image src={hero.src} alt={hero.alt} fill sizes="356px" className="object-cover object-top" />
         </div>
       )}

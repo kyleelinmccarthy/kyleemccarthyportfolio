@@ -108,7 +108,7 @@ function Cone({ at, colour }: { at: Vec3; colour: Colours }) {
 }
 
 /**
- * Also on the go. It is the work still under way, three projects in
+ * Currently building. It is the work still under way, three projects in
  * progress, so its landmark is a building site: an unfinished building in its
  * concrete frame with scaffolding up the front, and a tower crane slowly
  * swinging its jib over it with a load of steel hanging from the hook.

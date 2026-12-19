@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { jpegSize } from './jpeg'
 import { projects } from '@/content/projects'
-import { districts, places, tourFinale, tourOrder, placeById } from '@/content/world'
+import { districts, places, tourFinale, tourOrder, tourStops, placeById } from '@/content/world'
 import { looks, greetings, constellations, welcome, dayHours } from '@/content/sky'
 import { onTheGo } from '@/content/onTheGo'
 import { BEE_CONSTELLATION } from '@/content/eggs'
@@ -39,6 +39,15 @@ describe('world content', () => {
     const run = tourOrder.slice(0, -1).map((id) => placeById(id)!.district).filter((d, i, all) => d !== all[i - 1])
     expect(run).toEqual(['home', 'works', 'hours', 'frenzy', 'studio'])
   })
+  it('lists each tour stop under its own district, and never the finale', () => {
+    for (const [district, ids] of Object.entries(tourStops)) {
+      for (const id of ids) expect(placeById(id)?.district, id).toBe(district)
+      expect(ids).not.toContain(tourFinale)
+    }
+  })
+  it('tours SyncBridge before the work still under construction', () => {
+    expect(tourOrder.indexOf('syncbridge')).toBeLessThan(tourOrder.indexOf('on-the-go'))
+  })
   it('gives every poster a file on disk and its size in pixels, as the file stores them', () => {
     const withPosters = places.filter((p) => p.poster)
     expect(withPosters.length).toBeGreaterThan(0)
@@ -48,6 +57,11 @@ describe('world content', () => {
       expect(existsSync(file), p.id).toBe(true)
       expect(p.posterSize, p.id).toEqual(jpegSize(file))
     }
+  })
+  it('gives a picture that states its size the size its file stores', () => {
+    const sized = projects.flatMap((p) => [p.media?.hero, ...(p.media?.gallery ?? [])]).filter((m) => m?.size)
+    expect(sized.length).toBeGreaterThan(0)
+    for (const m of sized) expect(m!.size, m!.src).toEqual(jpegSize(resolve(__dirname, '../../../public', `.${m!.src}`)))
   })
   it('looks places up by id', () => {
     expect(placeById('beacon')?.model).toBe('lighthouse')

@@ -39,9 +39,9 @@ The kit makes the better result the easy one; these rules keep it that way.
 | Beacon (`beacon`) | 1.26 | half the gap to NBS Website |
 | 403HQ (`403hq`) | 1.30 | the full footprint |
 | AURA (`aura`) | 1.30 | the full footprint |
-| Ruckus (`ruckus`) | 1.27 | half the gap to Also on the go |
+| Ruckus (`ruckus`) | 1.27 | half the gap to Currently building |
 | NBS Website (`nbs-website`) | 1.26 | half the gap to Beacon |
-| Also on the go (`on-the-go`) | 1.27 | half the gap to Ruckus |
+| Currently building (`on-the-go`) | 1.27 | half the gap to Ruckus |
 | Tiny Frenzy Games (`tiny-frenzy-games`) | 1.30 | the full footprint |
 | Eliminated (`eliminated`) | 1.30 | the full footprint |
 | Eliminated — the website (`eliminated-site`) | 1.30 | the full footprint |

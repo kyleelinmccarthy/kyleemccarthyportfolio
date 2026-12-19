@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { tourIndex, tourStep } from '@/lib/world/tour'
+import { isLastStop, TOUR_DWELL, tourDwellMs, tourIndex, tourStep } from '@/lib/world/tour'
 import { tourOrder } from '@/content/world'
 
 describe('tour', () => {
@@ -31,5 +31,23 @@ describe('tour', () => {
     for (let i = 0; i < tourOrder.length; i++) seen.push((id = tourStep(id, 1)))
     expect(seen).toEqual(tourOrder)
     for (let i = tourOrder.length - 1; i > 0; i--) expect(tourStep(tourOrder[i]!, -1)).toBe(tourOrder[i - 1])
+  })
+
+  it('knows the last stop', () => {
+    expect(isLastStop('post')).toBe(true)
+    expect(isLastStop('home')).toBe(false)
+    expect(isLastStop('nope')).toBe(false)
+  })
+
+  it('stays longer where there is more to read, between the floor and the ceiling', () => {
+    const lines = { short: 'Hi.', mid: 'x'.repeat(100), long: 'x'.repeat(1000) }
+    expect(tourDwellMs('short', lines)).toBe(TOUR_DWELL.minMs)
+    expect(tourDwellMs('mid', lines)).toBe(TOUR_DWELL.arriveMs + 100 * TOUR_DWELL.perCharMs)
+    expect(tourDwellMs('long', lines)).toBe(TOUR_DWELL.maxMs)
+    expect(tourDwellMs('nowhere', lines)).toBe(TOUR_DWELL.minMs)
+    for (const id of tourOrder) {
+      expect(tourDwellMs(id)).toBeGreaterThanOrEqual(TOUR_DWELL.minMs)
+      expect(tourDwellMs(id)).toBeLessThanOrEqual(TOUR_DWELL.maxMs)
+    }
   })
 })

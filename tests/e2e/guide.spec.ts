@@ -1,4 +1,4 @@
-import { drivesTheCanvas, expect, rig, test, type Page } from './canvas'
+import { drivesTheCanvas, expect, greeting, rig, test, type Page } from './canvas'
 // Relative imports: Playwright does not know the `@/` alias.
 import { DEFAULT_GUEST, guestOptions } from '../../content/characters'
 import { guide } from '../../content/guide'
@@ -27,15 +27,15 @@ test.describe('the guide', () => {
   test('greets a first-time visitor over the planet, and her "start the tour" link goes to the first stop', async ({ page }) => {
     drivesTheCanvas()
     await page.goto('/')
-    await expect(said(page)).toContainText('Hi, I’m Kylee.', { timeout: 60_000 })
-    const start = bubble(page).getByRole('link', { name: /Start the tour/ })
+    await expect(said(page)).toContainText(greeting, { timeout: 60_000 })
+    const start = bubble(page).getByRole('link', { name: new RegExp(guide.tour.start) })
     await expect(start).toHaveAttribute('href', '/places/home')
     await start.click()
     await expect(page).toHaveURL('/places/home')
     await expect(said(page)).toContainText('mind the koi')
     // The greeting is given once a visit: back over the planet she says something else.
     await page.goto('/')
-    await expect(said(page)).not.toContainText('Want the tour', { timeout: 60_000 })
+    await expect(said(page)).not.toContainText(greeting, { timeout: 60_000 })
   })
 
   test('at a place says that place’s line, and her tour links step along the tour', async ({ page }) => {
@@ -100,7 +100,7 @@ test.describe('the guide', () => {
   test('hidden hints stay hidden for the visit, and come back from the HUD', async ({ page }) => {
     drivesTheCanvas()
     await page.goto('/places/aura')
-    await expect(said(page)).toContainText('script tag', { timeout: 60_000 })
+    await expect(said(page)).toContainText(guide.places.aura!, { timeout: 60_000 })
     await arrived(page, 'aura')
     await page.getByRole('button', { name: 'Hide guide hints' }).click()
     await expect(said(page)).toHaveText('')

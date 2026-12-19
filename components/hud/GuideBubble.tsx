@@ -10,6 +10,7 @@ import { guideSays, type GuideAction, type GuideRoute, type GuideSays } from '@/
 import { GUIDE_FACE } from '@/lib/guests'
 import { WELCOME_NO_ROOM, greetingOpen, welcomeShows } from '@/lib/world/welcome'
 import { ChangeCharacter } from './ChangeCharacter'
+import { StartTourLink } from './StartTourLink'
 import { companions, useCompanions } from './companionStore'
 import { useTheme } from './ThemeProvider'
 import { Welcome } from './Welcome'
@@ -72,13 +73,15 @@ function Action({ action, onAlone }: { action: GuideAction; onAlone(): void }) {
       </button>
     )
   }
+  // The tour's first stop starts it playing (`StartTourLink`); every other step is a plain link.
+  const Go = action.kind === 'start' ? StartTourLink : Link
   return (
-    <Link href={action.href} prefetch={false} className={`guide-action${action.kind === 'start' || action.kind === 'next' ? ' guide-action-primary' : ''}`}>
+    <Go href={action.href} prefetch={false} className={`guide-action${action.kind === 'start' || action.kind === 'next' ? ' guide-action-primary' : ''}`}>
       {action.kind === 'back' && <span aria-hidden>{arrow}</span>}
       {action.label}
       {action.detail && <span className="sr-only">: {action.detail}</span>}
       {(action.kind === 'next' || action.kind === 'start') && <span aria-hidden>{arrow}</span>}
-    </Link>
+    </Go>
   )
 }
 

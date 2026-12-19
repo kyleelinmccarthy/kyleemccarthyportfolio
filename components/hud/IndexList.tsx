@@ -59,6 +59,7 @@ export function IndexList({
           <ol className="m-0 list-none p-0">
             {places
               .filter((place) => place.district === district.id)
+              .sort((a, b) => tourOrder.indexOf(a.id) - tourOrder.indexOf(b.id))
               .map((place) => (
                 <li key={place.id}>
                   <Link
