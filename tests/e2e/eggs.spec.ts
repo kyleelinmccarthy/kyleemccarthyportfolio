@@ -17,11 +17,20 @@ import { BUGS_STORAGE_KEY } from '../../lib/eggs/bugCount'
 const BUG_AT = { lat: 4, lon: -20 }
 /** Where the dragon die's loop is asked to start (and where it holds under reduced motion): straight ahead of the overview, high enough to clear the planet's middle on a phone. */
 const DRAGON_AT = { lat: 14, lon: -15 }
+/**
+ * Where the reduced-motion tests ask for them, where each holds still: clear of every label on a wide screen and on
+ * a phone, whose district tags sit over the spots above since the home line joined its header.
+ */
+const BUG_STILL_AT = { lat: 18, lon: -5 }
+const DRAGON_STILL_AT = { lat: 14, lon: -8 }
 
 const said = (page: Page) => page.locator('#egg-said')
 
-/** The planet, as an already-greeted visitor sees it, in `theme`, with the bug out (by day) if `bug` and the dragon die if `dragon`. */
-async function planet(page: Page, theme: 'day' | 'night', { bug = false, dragon = false } = {}) {
+/**
+ * The planet, as an already-greeted visitor sees it, in `theme`, with the bug out (by day) if `bug` and the dragon die
+ * if `dragon`, at `bugAt` and `dragonAt`.
+ */
+async function planet(page: Page, theme: 'day' | 'night', { bug = false, dragon = false, bugAt = BUG_AT, dragonAt = DRAGON_AT } = {}) {
   await page.addInitScript(
     ({ theme, bug, dragon, at, dragonAt }) => {
       sessionStorage.setItem('kym-guide-greeted', '1')
@@ -29,7 +38,7 @@ async function planet(page: Page, theme: 'day' | 'night', { bug = false, dragon 
       if (bug) Object.assign(window, { __eggBug: { at } })
       if (dragon) Object.assign(window, { __eggDragon: { at: dragonAt } })
     },
-    { theme, bug, dragon, at: BUG_AT, dragonAt: DRAGON_AT },
+    { theme, bug, dragon, at: bugAt, dragonAt },
   )
   await page.goto('/')
   await expect(rig(page)).toHaveAttribute('data-rig-mode', 'orbit', { timeout: 60_000 })
@@ -302,7 +311,7 @@ test.describe('with reduced motion', () => {
 
   test('the dragon die holds still, and pressed it rolls', async ({ page }) => {
     drivesTheCanvas()
-    await planet(page, 'day', { dragon: true })
+    await planet(page, 'day', { dragon: true, dragonAt: DRAGON_STILL_AT })
     await page.waitForTimeout(2000)
     const first = await dragonOnScreen(page)
     await page.waitForTimeout(1500)
@@ -329,7 +338,7 @@ test.describe('with reduced motion', () => {
 
   test('the bug stands still, and caught it shows its words with no confetti', async ({ page }) => {
     drivesTheCanvas()
-    await planet(page, 'day', { bug: true })
+    await planet(page, 'day', { bug: true, bugAt: BUG_STILL_AT })
     // Once the view has settled, it stays where it stands.
     await page.waitForTimeout(2000)
     const first = await bugOnScreen(page)
