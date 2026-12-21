@@ -1,0 +1,77 @@
+/*
+ * The classic site's look, "Planet night". Colours are variables, day under
+ * [data-site='classic'] and night under the planet's own [data-theme='night']
+ * (set on <html>). lib/classic/tokens.ts holds the same values; a test checks
+ * they agree and that every pairing reaches WCAG AA contrast.
+ */
+
+[data-site='classic'] {
+  --c-bg: #F4F7FF;
+  --c-surface: #FFFFFF;
+  --c-raised: #EAF0FF;
+  --c-ink: #16193A;
+  --c-muted: #1E274B;
+  --c-gold: #8A5A0B;
+  --c-on-gold: #FFFFFF;
+  --c-tint-works: #2F57D6;
+  --c-tint-frenzy: #C2185B;
+  --c-tint-hours: #A84B00;
+  --c-tint-studio: #6A4BD8;
+  --c-tint-home: #0A7A70;
+
+  min-height: 100vh;
+  color: var(--c-ink);
+  background-color: var(--c-bg);
+  /* A faint gold glow and an indigo one over the page colour. */
+  background-image:
+    radial-gradient(60rem 40rem at 85% -10%, color-mix(in srgb, var(--c-gold) 12%, transparent), transparent 70%),
+    radial-gradient(50rem 36rem at 0% 20%, color-mix(in srgb, #5B5BD6 10%, transparent), transparent 70%);
+  background-repeat: no-repeat;
+}
+
+[data-theme='night'] [data-site='classic'] {
+  --c-bg: #070B22;
+  --c-surface: #111845;
+  --c-raised: #1A2260;
+  --c-ink: #F2F0FF;
+  --c-muted: #BAC1EE;
+  --c-gold: #F2C14E;
+  --c-on-gold: #12163A;
+  --c-tint-works: #4C7DFF;
+  --c-tint-frenzy: #FF6FA3;
+  --c-tint-hours: #FF9B54;
+  --c-tint-studio: #8B6CFF;
+  --c-tint-home: #2EC4B6;
+}
+
+/* Scroll reveals: hidden only once the script has run, so no-JS visitors see everything. */
+html[data-js] [data-reveal]:not([data-shown]) {
+  opacity: 0;
+  transform: translateY(16px);
+}
+
+[data-site='classic'] [data-reveal] {
+  transition: opacity 0.7s cubic-bezier(0.22, 1, 0.36, 1), transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Cards lift a little under a real pointer, never on touch. */
+@media (hover: hover) {
+  [data-site='classic'] .c-card {
+    transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s;
+  }
+  [data-site='classic'] .c-card:hover {
+    transform: translateY(-2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-site='classic'],
+  [data-site='classic'] * {
+    transform: none !important;
+    transition: none !important;
+    animation: none !important;
+  }
+  html[data-js] [data-reveal]:not([data-shown]) {
+    opacity: 1;
+  }
+}

@@ -57,6 +57,12 @@
     overscroll-behavior: none;
   }
 
+  /* The classic site is an ordinary scrolling page. */
+  html:has([data-site='classic']),
+  html:has([data-site='classic']) body {
+    overscroll-behavior: auto;
+  }
+
   body {
     background-color: var(--on-ink);
     color: var(--ink);

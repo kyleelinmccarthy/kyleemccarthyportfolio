@@ -27,6 +27,14 @@ const config: Config = {
         edge: 'var(--edge)',
         line: 'var(--line)',
         accent,
+        // The classic site's palette (components/classic/classic.css).
+        'c-bg': 'var(--c-bg)',
+        'c-surface': 'var(--c-surface)',
+        'c-raised': 'var(--c-raised)',
+        'c-ink': 'var(--c-ink)',
+        'c-muted': 'var(--c-muted)',
+        'c-gold': 'var(--c-gold)',
+        'c-on-gold': 'var(--c-on-gold)',
       },
       fontFamily: {
         // Wired by next/font in app/layout.tsx -> CSS variables
