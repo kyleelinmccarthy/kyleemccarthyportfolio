@@ -70,3 +70,18 @@ export function clientPackages(entry: string): Map<string, string[]> {
 export function threePackages(found: Map<string, string[]>): string[] {
   return [...found.entries()].filter(([pkg]) => /^(three|@react-three\/fiber)(\/|$)/.test(pkg)).map(([pkg, chain]) => `${pkg} via ${chain.join(' > ')}`)
 }
+
+/** Every project file reachable from `entry` (relative to the project), as paths relative to it, `entry` included. */
+export function reachableFiles(entry: string): string[] {
+  const seen = new Set<string>()
+  const visit = (file: string) => {
+    if (seen.has(file)) return
+    seen.add(file)
+    for (const spec of importsOf(readFileSync(file, 'utf8'))) {
+      const to = resolve(file, spec)
+      if (to && 'file' in to) visit(to.file)
+    }
+  }
+  visit(join(ROOT, entry))
+  return [...seen].map((f) => relative(ROOT, f).replace(/\\/g, '/'))
+}

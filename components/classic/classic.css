@@ -64,9 +64,20 @@ html[data-js] [data-reveal]:not([data-shown]) {
   }
 }
 
+/* The way-back pop-up slides in from the right. */
+@keyframes c-popup-in {
+  from { opacity: 0; transform: translateX(24px); }
+  to { opacity: 1; transform: none; }
+}
+[data-site='classic'] .c-popup {
+  animation: c-popup-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   [data-site='classic'],
-  [data-site='classic'] * {
+  [data-site='classic'] *,
+  [data-site='classic'] *::before,
+  [data-site='classic'] *::after {
     transform: none !important;
     transition: none !important;
     animation: none !important;
