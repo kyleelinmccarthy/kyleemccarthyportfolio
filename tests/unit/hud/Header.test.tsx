@@ -54,6 +54,27 @@ describe('Header', () => {
     expect(row.closest('[data-covers-labels]')).not.toBeNull()
   })
 
+  it('on the home page, the way to the classic site stands under the proof row and gives way with it', () => {
+    renderHeader(true)
+    const here = screen.getByRole('link', { name: 'here' })
+    expect(here).toHaveAttribute('href', '/classic')
+    const line = here.closest('p')!
+    expect(line).toHaveTextContent('Prefer a more traditional website? View that here.')
+    expect(line.previousElementSibling?.tagName).toBe('UL')
+    expect(line.closest('[data-gives-way]')).not.toBeNull()
+  })
+
+  it('on a place page, the header has no entry line of its own (the frame carries it)', () => {
+    renderHeader(false)
+    expect(screen.queryByRole('link', { name: 'here' })).not.toBeInTheDocument()
+  })
+
+  it('the phone menu carries the way to the classic site, with the other folded controls', () => {
+    renderHeader(false)
+    const item = screen.getByRole('link', { name: 'Prefer a more traditional website? View that here.' })
+    expect(item.closest('.profile-menu-phone')).not.toBeNull()
+  })
+
   it('on a place page, has no proof row', () => {
     renderHeader(false)
     expect(screen.queryByText(proof[0].label)).not.toBeInTheDocument()

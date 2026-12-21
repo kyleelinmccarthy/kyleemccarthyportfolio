@@ -3,6 +3,7 @@ import { hero } from '@/content/about'
 import { site } from '@/content/site'
 import { tourOrder } from '@/content/world'
 import { placeHref } from '@/lib/world/route'
+import { ClassicLink } from './ClassicLink'
 import { Greeting } from './Greeting'
 import { IndexButton } from './IndexDrawer'
 import { NameLogo } from './NameLogo'
@@ -64,6 +65,8 @@ export function Header({ home }: { home: boolean }) {
                 {hero.headline}
               </p>
               <Proof />
+              {/* The way into the classic site. On a phone the menu carries it instead. */}
+              <ClassicLink variant="header" />
               <Greeting className="hud-hello" />
             </>
           ) : null}

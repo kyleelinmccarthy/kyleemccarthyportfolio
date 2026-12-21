@@ -36,6 +36,8 @@ export default defineConfig({
   use: {
     baseURL,
     trace: 'on-first-retry',
+    // Every browser runs muted: the planet has sounds, and a test run should never play them.
+    launchOptions: { args: ['--mute-audio'] },
   },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },

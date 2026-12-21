@@ -3,6 +3,7 @@
 import { Component, Suspense, useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import dynamic from 'next/dynamic'
+import { ClassicLink } from '@/components/hud/ClassicLink'
 import type { District, Place } from '@/content/types'
 import { pickQuality, type Quality } from '@/lib/world/quality'
 import { Poster } from './Poster'
@@ -115,6 +116,8 @@ export function WorldLoader({ districts, places }: { districts: District[]; plac
   return (
     <>
       {status === 'running' ? null : <Poster />}
+      {/* No world to explore: the classic site is offered over the picture, where it cannot be missed. */}
+      {status === 'failed' ? <ClassicLink variant="poster" /> : null}
       {status === 'loading' || status === 'running' ? (
         <WorldBoundary onError={fail}>
           {/* The canvas reads the query string; the boundary keeps that from taking the pages out of static rendering. */}

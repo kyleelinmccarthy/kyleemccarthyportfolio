@@ -1,5 +1,7 @@
 import { test, expect, type Page } from './canvas'
 import AxeBuilder from '@axe-core/playwright'
+// Relative import: Playwright does not know the `@/` alias.
+import { classic } from '../../content/classic'
 
 const ROUTES = [
   '/',
@@ -15,6 +17,18 @@ const ROUTES = [
   '/contact',
 ]
 
+/** The classic site: every page, a project page with everything, and the one with the longest name. */
+const CLASSIC_ROUTES = [
+  '/classic',
+  '/classic/projects',
+  '/classic/projects/beacon',
+  '/classic/projects/jimothy-and-pidge',
+  '/classic/experience',
+  '/classic/about',
+  '/classic/art',
+  '/classic/contact',
+]
+
 /**
  * The page as a visitor sees it once the world has drawn: the map labels are part of it, and are added only after the
  * canvas's first frame, so a scan before then would leave them unchecked.
@@ -22,6 +36,15 @@ const ROUTES = [
 async function settled(page: Page, theme: 'day' | 'night') {
   await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
   await expect(page.locator('#labels')).toBeAttached({ timeout: 30_000 })
+}
+
+/**
+ * A classic page as a visitor sees it: it has no world and no map labels, so the theme is enough. It also waits for
+ * the pop-up back to the planet, so the scan covers it.
+ */
+async function classicSettled(page: Page, theme: 'day' | 'night') {
+  await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+  await expect(page.getByRole('link', { name: classic.returnPopup.link, exact: true })).toBeVisible()
 }
 
 /** Violations only: where a gradient sits behind text axe reports "incomplete", which is not a failure. */
@@ -54,6 +77,25 @@ test.describe('axe sweep', () => {
       }
 
       expect(failures, `axe violations by route (${theme} mode):\n${failures.join('\n')}`).toEqual([])
+    })
+  }
+
+  for (const theme of ['day', 'night'] as const) {
+    test(`no axe violations on the classic site in ${theme} mode`, async ({ page }) => {
+      test.setTimeout(test.info().timeout + CLASSIC_ROUTES.length * 5_000)
+      await page.addInitScript((t) => sessionStorage.setItem('kym-theme', t), theme)
+      // Reduced motion shows every reveal at once, below the fold too, so axe checks the whole page and not only what is in view.
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+
+      const failures: string[] = []
+      for (const route of CLASSIC_ROUTES) {
+        await page.goto(route)
+        await classicSettled(page, theme)
+        const found = await violationsOn(page)
+        if (found) failures.push(`${route}: ${found}`)
+      }
+
+      expect(failures, `axe violations by route (classic, ${theme} mode):\n${failures.join('\n')}`).toEqual([])
     })
   }
 

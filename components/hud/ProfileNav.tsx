@@ -8,6 +8,7 @@ import { site } from '@/content/site'
 import { tourOrder } from '@/content/world'
 import { profileSectionFromPath } from '@/lib/profile'
 import { placeHref } from '@/lib/world/route'
+import { ClassicLink } from './ClassicLink'
 import { IndexButton } from './IndexDrawer'
 import { OPENER_ATTRIBUTE, profileTrail, type ProfileOpener } from './profileTrail'
 import { StartTourLink } from './StartTourLink'
@@ -128,6 +129,7 @@ export function ProfileNav({ home, compact = '' }: { home: boolean; compact?: st
               </Link>
             )}
             <ThemeToggle bare className="profile-menu-link" />
+            <ClassicLink variant="menu" />
           </div>
           {links(true)}
         </div>
