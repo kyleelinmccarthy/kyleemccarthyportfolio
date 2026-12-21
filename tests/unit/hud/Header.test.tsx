@@ -62,6 +62,8 @@ describe('Header', () => {
     expect(line).toHaveTextContent('Prefer a more traditional website? View that here.')
     expect(line.previousElementSibling?.tagName).toBe('UL')
     expect(line.closest('[data-gives-way]')).not.toBeNull()
+    // A phone shows it too: neither the line nor anything holding it is hidden at the phone breakpoint.
+    for (let el: HTMLElement | null = line; el; el = el.parentElement) expect(el.className).not.toMatch(/max-\[820px\]:hidden/)
   })
 
   it('on a place page, the header has no entry line of its own (the frame carries it)', () => {

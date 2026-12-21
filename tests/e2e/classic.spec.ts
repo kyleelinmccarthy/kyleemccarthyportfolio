@@ -153,7 +153,6 @@ test.describe('between the planet and the classic site', () => {
   })
 
   test('on the home page the line stands under the headline and leads to the classic home', async ({ page }) => {
-    test.skip(isPhone(page), 'On a phone the menu carries the line; the place test covers it.')
     await page.goto('/')
     const here = page.getByRole('link', { name: classic.entry.link, exact: true })
     await expect(here).toBeVisible()
@@ -161,6 +160,36 @@ test.describe('between the planet and the classic site', () => {
     await expect(here).toHaveAttribute('href', '/classic')
     // The home page has no corner line: the header's is the only one.
     await expect(page.getByRole('link', { name: classic.entry.link, exact: true })).toHaveCount(1)
+  })
+
+  test('on a phone the home line shows too, clear of the controls and the greeting', async ({ page }, info) => {
+    test.skip(info.project.name !== 'mobile', 'The phone layout.')
+    // The device's own size, then the narrowest phone the site is laid out for.
+    for (const size of [null, { width: 360, height: 780 }]) {
+      if (size) await page.setViewportSize(size)
+      await page.goto('/')
+      const here = page.getByRole('link', { name: classic.entry.link, exact: true })
+      await expect(here).toBeVisible()
+      const line = here.locator('xpath=..')
+      await expect(line).toHaveText(LINE)
+      await expect(here).toHaveAttribute('href', '/classic')
+
+      const where = size ? `${size.width}px wide` : 'device size'
+      const problems = await line.evaluate((el) => {
+        const mine = el.getBoundingClientRect()
+        const found: string[] = []
+        if (mine.left < 0 || mine.right > window.innerWidth) found.push('off the screen')
+        for (const selector of ['nav[aria-label="Main"]', '.hud-hello']) {
+          for (const other of document.querySelectorAll(selector)) {
+            const r = other.getBoundingClientRect()
+            if (r.width === 0 || r.height === 0) continue
+            if (r.left < mine.right && mine.left < r.right && r.top < mine.bottom && mine.top < r.bottom) found.push(selector)
+          }
+        }
+        return found
+      })
+      expect(problems, where).toEqual([])
+    }
   })
 
   test('without WebGL the line is offered over the picture', async ({ page }) => {

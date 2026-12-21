@@ -25,6 +25,14 @@ describe('ClassicLink', () => {
     expect(`${classic.entry.before}${classic.entry.link}${classic.entry.after}`).toBe(LINE)
   })
 
+  it('the header line stays on a phone, kept to the proof row\'s width there', () => {
+    pathname = '/'
+    render(<ClassicLink variant="header" />)
+    const line = screen.getByRole('link').closest('p')!
+    expect(line.className).not.toMatch(/max-\[820px\]:hidden/)
+    expect(line).toHaveClass('max-[820px]:w-[min(calc(100vw-52px),270px)]')
+  })
+
   it('the corner line points at the classic twin of the page it is on', () => {
     pathname = '/about'
     render(<ClassicLink variant="corner" />)

@@ -65,7 +65,7 @@ export function Header({ home }: { home: boolean }) {
                 {hero.headline}
               </p>
               <Proof />
-              {/* The way into the classic site. On a phone the menu carries it instead. */}
+              {/* The way into the classic site, on a phone too (where the menu also carries it). */}
               <ClassicLink variant="header" />
               <Greeting className="hud-hello" />
             </>
