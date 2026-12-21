@@ -31,13 +31,15 @@ const contentSecurityPolicyHeader = Object.entries(contentSecurityPolicy)
   .join('; ')
 
 /**
- * The pages of the retired house, sent to where their content lives now. /about is a page again (the profile's About),
+ * Old addresses, sent to where their content lives now: the pages of the retired house, and places since renamed. /about is a page again (the profile's About),
  * and the old contact page goes to the profile's Contact, which leads on to the letter box.
  */
 const retiredPages = [
   { source: '/connect', destination: '/contact' },
   { source: '/room', destination: '/places/art' },
   { source: '/work', destination: '/#index' },
+  // The principles' place, renamed from "Three things" to "Work philosophy".
+  { source: '/places/three-things', destination: '/places/work-philosophy' },
 ]
 
 /**

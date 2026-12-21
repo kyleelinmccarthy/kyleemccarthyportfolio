@@ -1,23 +1,24 @@
 import type { Principle } from './types'
 
-/** Her three principles. Rewritten in her voice on 2026-12-18, at her request. */
+/**
+ * Her work philosophy: three ideas, from her own originals, in plain words. Rewritten on 2026-12-21 at her request
+ * (the place was "Three things" until then).
+ */
 export const principles: { eyebrow: string; heading: string; items: Principle[] } = {
-  eyebrow: 'How I work',
-  heading: 'Three things',
-  // No lede. There was one, and it was a summary of the three principles
-  // sitting directly beneath it — saying the same thing twice, badly.
+  eyebrow: 'How I approach the job',
+  heading: 'Work philosophy',
   items: [
     {
       title: 'Keep moving',
-      body: 'When I get stuck, I write. Real pencil, real paper, whatever’s in my head. Or I go find someone and talk it through. Once it’s out of my head, the block usually breaks.',
+      body: 'When I’m stuck, I write down whatever I’m thinking with a pencil and paper, or I talk it through with someone. Getting it out of my head is usually what gets me going again.',
     },
     {
-      title: 'Anything can change',
-      body: 'I don’t buy “if it isn’t broke, don’t fix it.” There’s almost always a better way to do something. The real question is whether it’s the most important thing to work on right now. If it is, I’m happy to scrap what we have and start over.',
+      title: 'Look for a better way',
+      body: 'I don’t agree with “if it isn’t broke, don’t fix it.” Almost anything can be improved. Whether we change something depends on whether it’s the top priority right now. If it is, I’m comfortable replacing what we have.',
     },
     {
-      title: 'AI is a tool',
-      body: 'AI itself doesn’t worry me much. People using it greedily or carelessly do. I see it the way people once saw computers, the internet and Google: something really useful. In the hands of people who use it well and honestly, it helps them do more, and it doesn’t have to replace anyone.',
+      title: 'Use AI as a tool',
+      body: 'I don’t think AI itself is the problem. People using it greedily or carelessly are. Like computers and the internet before it, it’s a useful tool, and people who use it well and honestly can get more done without it replacing anyone.',
     },
   ],
 }

@@ -63,7 +63,7 @@ test('a place URL loads directly and the tour steps from it', async ({ page }) =
   await hydrated(page)
   await atStop(page, 'home')
   await page.getByRole('link', { name: 'Next place' }).click()
-  await atStop(page, 'three-things')
+  await atStop(page, 'work-philosophy')
   await page.keyboard.press('ArrowLeft')
   await atStop(page, 'home')
   await page.keyboard.press('Escape')
@@ -118,7 +118,7 @@ test('on a phone the panel leaves the tour controls reachable', async ({ page })
 })
 
 test('a place with a project hero and a place without one both have a share image', async ({ page }) => {
-  for (const path of ['/places/three-things', '/places/eliminated']) {
+  for (const path of ['/places/work-philosophy', '/places/eliminated']) {
     await page.goto(path)
     await expect(page.locator('meta[property="og:image"]').first()).toHaveAttribute('content', /\S/)
   }
@@ -132,7 +132,7 @@ test('every place has a share image, and a project place shows its own hero', as
   }
   const hero = (await (await request.get('/places/eliminated')).text()).match(/property="og:image" content="([^"]+)"/)
   expect(hero?.[1]).toContain('/media/eliminated/')
-  const fallback = (await (await request.get('/places/three-things')).text()).match(/property="og:image" content="([^"]+)"/)
+  const fallback = (await (await request.get('/places/work-philosophy')).text()).match(/property="og:image" content="([^"]+)"/)
   expect(fallback?.[1]).toContain('/opengraph-image')
 })
 

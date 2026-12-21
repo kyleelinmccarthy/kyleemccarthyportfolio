@@ -20,7 +20,7 @@
  */
 export const hero = {
   headline: 'There’s always a better way, and I enjoy trying to find it.',
-  why: 'Full-stack, with design as the specialty — I’ll write the schema and then spend just as long getting the screen right. Some of it is my job: benefits portals, an accessibility platform. The rest is games, art, and apps for my kids.',
+  why: 'I’m a full-stack developer, and design is my specialty. I build the database and the screens people use. At work that means benefits portals and internal tools. At home it’s games, art and apps for my family.',
 } as const
 
 // Written as Kylee talking about herself, not as a résumé with
@@ -39,9 +39,9 @@ export const about = {
 
 export const lead = {
   eyebrow: 'The day job',
-  statement: 'Most of what I do now is clear the way for twenty other people.',
+  statement: 'I lead a twenty-person technology department.',
   context:
-    'My team delivers about five times what it used to, and there are fewer of us every year. Help desk volume is the lowest we have on record and satisfaction is the highest. Those numbers are the team’s — what I changed is how the work moves through us.',
+    'My team delivers about five times what it used to, and there are fewer of us every year. Help desk volume is the lowest we have on record and satisfaction is the highest. Those numbers belong to the team. My part was changing how work moves through the department.',
   figures: [
     { value: '200', label: 'backlog items my team delivers a year, up from about 40' },
     { value: '20', label: 'people in the department I lead' },
@@ -53,9 +53,9 @@ export const build = {
   eyebrow: 'Still building',
   // Directing a department has not stopped her writing the code — that is the
   // point of this block, and the figures underneath are the evidence.
-  statement: 'I never stopped building the things I ask other people to build.',
+  statement: 'I still write production code.',
   context:
-    'Six of these run AI in production, and every one of them has to survive an audit. Documents go in as native PDF and image blocks and come back through forced tool-use against a JSON schema, so what I get is structured data rather than prose I have to pick apart. Every extraction carries a confidence score, and the score decides whether the work posts, waits for a person, or gets thrown out. I like that part — the whole trick is deciding what the machine is allowed to be sure about.',
+    'Six of these use AI in production, and all of them have to pass audits. Documents go in as PDFs and images and come back as structured data that matches a set schema. Each result has a confidence score, which decides whether it posts on its own, waits for a person to check it, or gets rejected.',
   figures: [
     { value: '10 of 14', label: 'enterprise platforms I built myself' },
     { value: '7 of 10', label: 'of those live in production, and I still maintain them' },

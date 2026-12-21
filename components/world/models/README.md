@@ -35,7 +35,7 @@ The kit makes the better result the easy one; these rules keep it that way.
 | Place | Allowed radius | Why |
 | --- | --- | --- |
 | Home (`home`) | 1.14 | half the gap to Send me a letter |
-| Three things (`three-things`) | 1.19 | half the gap to Home |
+| Work philosophy (`work-philosophy`) | 1.19 | half the gap to Home |
 | Beacon (`beacon`) | 1.26 | half the gap to NBS Website |
 | 403HQ (`403hq`) | 1.30 | the full footprint |
 | AURA (`aura`) | 1.30 | the full footprint |

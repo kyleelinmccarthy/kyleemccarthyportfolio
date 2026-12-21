@@ -60,35 +60,47 @@ interface Fall {
 }
 
 /**
- * The locks round the sides and the back, her left side (+X) the fuller, as
- * in her portrait.
+ * Which side of her face the long sweep from the parting falls on, as the sign
+ * of x: her left (+X), the viewer's right. Her portrait photo is mirrored, so
+ * it shows everything here the other way round (Kylee, 2026-12-21).
  */
+export const SWEEP_SIDE = 1
+
+/** The locks round the sides and the back, the side away from the sweep (her right, -X) the fuller. */
 const FALLS: Fall[] = [
-  { azimuth: -1.2, long: 0.9 },
-  { azimuth: -1.65, long: 0.97 },
-  { azimuth: -2.1, long: 1.02 },
-  { azimuth: -2.55 },
-  { azimuth: -2.95, long: 1.04 },
-  { azimuth: 2.95, long: 1.02 },
+  { azimuth: 1.2, long: 0.9 },
+  { azimuth: 1.65, long: 0.97 },
+  { azimuth: 2.1, long: 1.02 },
   { azimuth: 2.55 },
-  { azimuth: 2.1, long: 1.03, wide: 1.1 },
-  { azimuth: 1.65, long: 0.98, wide: 1.1 },
-  { azimuth: 1.2, long: 0.92, wide: 1.1 },
+  { azimuth: 2.95, long: 1.04 },
+  { azimuth: -2.95, long: 1.02 },
+  { azimuth: -2.55 },
+  { azimuth: -2.1, long: 1.03, wide: 1.1 },
+  { azimuth: -1.65, long: 0.98, wide: 1.1 },
+  { azimuth: -1.2, long: 0.92, wide: 1.1 },
 ]
 
 /**
- * The two locks from the parting (a little to her left of the top of her
- * head) down each side of her face and on in front of the shoulder, as points
- * [across, up, forward] in shares of the head's height. Below the chin
+ * The two locks from the parting (a little to the side away from the sweep,
+ * at the top of her head) down each side of her face and on in front of the
+ * shoulder, as points [across, up, forward] in shares of the head's height,
+ * drawn for a sweep on +X and mirrored by `SWEEP_SIDE`. Below the chin
  * `longWaves` lays them in front of the shoulders.
  */
-const PARTING: Vec3 = [0.07, 0.5, 0.24]
-const FRAME: Record<'right' | 'left', Vec3[]> = {
-  // Her right (the viewer's left): the long sweep across the brow.
-  right: [PARTING, [-0.15, 0.46, 0.3], [-0.31, 0.29, 0.31], [-0.4, 0.04, 0.29]],
-  // Her left: the short fall from the parting.
-  left: [PARTING, [0.24, 0.43, 0.27], [0.37, 0.26, 0.29], [0.43, 0.03, 0.28]],
+const PARTING: Vec3 = [-0.07, 0.5, 0.24]
+const FRAME: Record<'sweep' | 'fall', Vec3[]> = {
+  // The long sweep across the brow.
+  sweep: [PARTING, [0.15, 0.46, 0.3], [0.31, 0.29, 0.31], [0.4, 0.04, 0.29]],
+  // The short fall from the parting, on the other side.
+  fall: [PARTING, [-0.24, 0.43, 0.27], [-0.37, 0.26, 0.29], [-0.43, 0.03, 0.28]],
 }
+
+/**
+ * The blonde piece tucked under on the side away from the sweep: it shows
+ * only through the lengths, from this far down the framing lock below the
+ * chin, peeking out from under the lock's outer edge.
+ */
+const TUCKED = { from: 0.3, out: [0.07, 0.16] as Point2, back: 0.02, slim: 0.3 } as const
 
 /** How far the hair reaches, in the head's frame: the shoulders' height, its end at the elbows, and how far out it must stand to clear the shoulder (at the sides) and the chest (in front and behind). */
 function reach(f: Figure) {
@@ -128,7 +140,7 @@ export function longWaves(f: Figure): Lock[] {
 
   // A framing lock: from the parting down the side of the face, then in front of the shoulder in waves to the hair's end.
   const frame = (side: -1 | 1, phase: number, streak: boolean, slim = 1, lift = 0): Lock => {
-    const face = FRAME[side < 0 ? 'right' : 'left'].map(([x, y, z]): Vec3 => [x * hh + side * lift, y * hh, z * hh + lift])
+    const face = FRAME[side === SWEEP_SIDE ? 'sweep' : 'fall'].map(([x, y, z]): Vec3 => [x * SWEEP_SIDE * hh + side * lift, y * hh, z * hh + lift])
     const from = face[face.length - 1]
     const steps = 8
     const below = Array.from({ length: steps }, (_, k): Vec3 => {
@@ -148,12 +160,27 @@ export function longWaves(f: Figure): Lock[] {
     return { path, widths, facing: [side * 0.45, 0.1, 1], streak, outline: slim >= 1 }
   }
 
+  // The tucked-under blonde: the lower lengths of the fall's framing lock, a little behind it and out past its edge, from slim to its point.
+  const tucked = (side: -1 | 1, phase: number): Lock => {
+    const under = frame(side, phase, true).path
+    const path = under.slice(Math.round(under.length * TUCKED.from)).map(([x, y, z], k, all): Vec3 => {
+      const t = k / (all.length - 1)
+      return [x + side * hh * (TUCKED.out[0] + (TUCKED.out[1] - TUCKED.out[0]) * t), y, z - hh * TUCKED.back]
+    })
+    const widths = path.map((_, i): Point2 => {
+      const k = taper(0.15 + 0.85 * (i / (path.length - 1)))
+      return [lock.wide * TUCKED.slim * k, lock.thick * 0.6 * Math.min(1, k * 1.3)]
+    })
+    return { path, widths, facing: [side * 0.45, 0.1, 1], streak: true, outline: false }
+  }
+
+  const fallSide = -SWEEP_SIDE as -1 | 1
   return [
-    ...FALLS.map(fall),
-    // The blonde: a broad streak down the lock on the right of her face, and a slim one through the lengths on her left.
-    frame(-1, 0.6, false),
-    frame(-1, 0.6, true, 0.62, hh * 0.04),
-    frame(1, 3.4, false),
-    frame(1, 3.4, true, 0.3, hh * 0.04),
+    ...FALLS.map(({ azimuth, ...rest }) => fall({ azimuth: azimuth * SWEEP_SIDE, ...rest })),
+    // The blonde: a broad streak from the parting down the sweep, and a slim piece tucked under the lengths on the other side.
+    frame(SWEEP_SIDE, 0.6, false),
+    frame(SWEEP_SIDE, 0.6, true, 0.48, hh * 0.04),
+    frame(fallSide, 3.4, false),
+    tucked(fallSide, 3.4),
   ]
 }

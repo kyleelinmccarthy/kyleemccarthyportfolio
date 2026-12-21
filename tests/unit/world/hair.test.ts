@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { Vector3 } from 'three'
 import { guideLook } from '@/content/characters'
 import { figureOf } from '@/lib/world/figure'
-import { CROWN, WAVES, longWaves } from '@/lib/world/hair'
+import { CROWN, SWEEP_SIDE, WAVES, longWaves } from '@/lib/world/hair'
 import { SWEPT, sweptMesh, type Point2, type Vec3 } from '@/lib/world/kit'
 
 const at = (values: Float32Array, i: number) => new Vector3(values[i * 3], values[i * 3 + 1], values[i * 3 + 2])
@@ -99,12 +99,12 @@ describe('long wavy hair', () => {
     }
   })
 
-  it('falls from the crown past the shoulders to about the elbows, each lock ending in a point', () => {
+  it('falls from the crown past the shoulders to about the elbows, each lock ending in a point (the tucked-under blonde from below the chin)', () => {
     const crownTop = hh * (CROWN.up + CROWN.size[1] / 2)
     for (const lock of locks) {
       const [first, last] = [lock.path[0], lock.path[lock.path.length - 1]]
       expect(first[1]).toBeLessThan(crownTop)
-      expect(first[1]).toBeGreaterThan(0)
+      if (lock.outline || lock.path[0][0] * SWEEP_SIDE > 0) expect(first[1]).toBeGreaterThan(0)
       expect(last[1]).toBeLessThan(f.shoulder.y - f.head.at[1] - hh * 0.2)
       expect(last[1]).toBeGreaterThan(elbows - hh * 0.25)
       expect(lock.widths[lock.widths.length - 1]).toEqual([0, 0])
@@ -135,20 +135,27 @@ describe('long wavy hair', () => {
     }
   })
 
-  it('stands clear of the shoulders and wider than the head, and is fuller on her left', () => {
+  it('stands clear of the shoulders and wider than the head, and is fuller on the side away from the sweep (her right)', () => {
     const widest = Math.max(...locks.flatMap((l) => l.path.map(([x]) => Math.abs(x))))
     expect(widest).toBeGreaterThan(f.shoulder.x + f.arm.shoulder)
     expect(widest).toBeGreaterThan(hw * 0.6)
     const broad = (side: number) => locks.filter((l) => l.outline && l.facing[0] * side > 0.5).reduce((sum, l) => sum + Math.max(...l.widths.map(([w]) => w)), 0)
-    expect(broad(1)).toBeGreaterThan(broad(-1))
+    expect(SWEEP_SIDE).toBe(1)
+    expect(broad(-SWEEP_SIDE)).toBeGreaterThan(broad(SWEEP_SIDE))
   })
 
-  it('carries the blonde at the front: a broad streak on her right, a slim one on her left', () => {
+  it('carries the blonde as Kylee wears it: a broad streak from the parting down the front on her left, and a slim piece tucked under the lengths on her right', () => {
     const streaks = locks.filter((l) => l.streak)
     expect(streaks).toHaveLength(2)
-    const [right, left] = [streaks.find((l) => l.facing[0] < 0)!, streaks.find((l) => l.facing[0] > 0)!]
+    const [front, tucked] = [streaks.find((l) => l.facing[0] * SWEEP_SIDE > 0)!, streaks.find((l) => l.facing[0] * SWEEP_SIDE < 0)!]
     const broadest = (l: (typeof locks)[number]) => Math.max(...l.widths.map(([w]) => w))
-    expect(broadest(right)).toBeGreaterThan(broadest(left) * 1.5)
+    expect(broadest(front)).toBeGreaterThan(broadest(tucked) * 1.5)
+    // The front streak starts at the parting, at the top of the head; the tucked piece shows only below the chin.
+    expect(front.path[0][1]).toBeGreaterThan(hh * 0.4)
+    expect(Math.max(...tucked.path.map(([, y]) => y))).toBeLessThan(0)
+    // Each on its own side, at the front of the body.
+    expect(front.path.slice(2).every(([x]) => x * SWEEP_SIDE > 0)).toBe(true)
+    expect(tucked.path.every(([x]) => x * SWEEP_SIDE < 0)).toBe(true)
     for (const l of streaks) expect(Math.max(...l.path.map(([, , z]) => z))).toBeGreaterThan(0)
   })
 })

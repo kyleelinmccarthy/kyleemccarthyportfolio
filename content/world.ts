@@ -12,26 +12,26 @@ export const districts: District[] = [
 /** Every place. The tour's order is `tourOrder`, below. */
 export const places: Place[] = [
   { id: 'home', district: 'home', name: 'Home', descriptor: 'About me', at: { lat: -31, lon: 160 }, model: 'house', height: 1.2, content: { kind: 'about' } },
-  { id: 'three-things', district: 'home', name: 'Three things', descriptor: 'How I work', at: { lat: -27, lon: 173 }, model: 'flags', height: 1.3, content: { kind: 'principles' } },
+  { id: 'work-philosophy', district: 'home', name: 'Work philosophy', descriptor: 'How I approach the job', at: { lat: -27, lon: 173 }, model: 'flags', height: 1.3, content: { kind: 'principles' } },
   { id: 'beacon', district: 'works', name: 'Beacon', descriptor: 'Engineering operations platform', at: { lat: 33, lon: -40 }, model: 'lighthouse', height: 2.4, content: { kind: 'project', slug: 'beacon' } },
-  { id: '403hq', district: 'works', name: '403HQ', descriptor: 'Client portal', at: { lat: 24, lon: -12 }, model: 'towers', height: 2.3, content: { kind: 'project', slug: '403hq' } },
-  { id: 'aura', district: 'works', name: 'AURA', descriptor: 'Accessibility, one script tag', at: { lat: 11, lon: -30 }, model: 'signal-mast', height: 2.2, content: { kind: 'project', slug: 'aura' } },
+  { id: '403hq', district: 'works', name: '403HQ', descriptor: 'Retirement plan portal', at: { lat: 24, lon: -12 }, model: 'towers', height: 2.3, content: { kind: 'project', slug: '403hq' } },
+  { id: 'aura', district: 'works', name: 'AURA', descriptor: 'Accessibility toolbar', at: { lat: 11, lon: -30 }, model: 'signal-mast', height: 2.2, content: { kind: 'project', slug: 'aura' } },
   { id: 'ruckus', district: 'works', name: 'Ruckus', descriptor: 'Eleven multiplayer games', at: { lat: 9, lon: -9 }, model: 'big-top', height: 1.5, content: { kind: 'project', slug: 'ruckus' } },
-  { id: 'nbs-website', district: 'works', name: 'NBS Website', descriptor: 'Company site, 66 pages rebuilt', at: { lat: 27, lon: -27 }, model: 'civic', height: 1.1, content: { kind: 'project', slug: 'nbs-website' } },
+  { id: 'nbs-website', district: 'works', name: 'NBS Website', descriptor: 'Company website', at: { lat: 27, lon: -27 }, model: 'civic', height: 1.1, content: { kind: 'project', slug: 'nbs-website' } },
   { id: 'on-the-go', district: 'works', name: 'Currently building', descriptor: 'Projects underway at work', at: { lat: 16, lon: 2 }, model: 'construction', height: 2.2, content: { kind: 'collection', items: onTheGo } },
   { id: 'tiny-frenzy-games', district: 'frenzy', name: 'Tiny Frenzy Games', descriptor: 'Studio site', at: { lat: -1, lon: 60 }, model: 'studio', height: 1.5, content: { kind: 'project', slug: 'tiny-frenzy-games' } },
   { id: 'eliminated', district: 'frenzy', name: 'Eliminated', descriptor: 'Party game, 4–16 players', at: { lat: -13, lon: 53 }, model: 'playground', height: 1.9, content: { kind: 'project', slug: 'eliminated' } },
   { id: 'eliminated-site', district: 'frenzy', name: 'Eliminated — the website', descriptor: 'Marketing site and press kit', at: { lat: -19, lon: 67 }, model: 'billboard', height: 1.7, content: { kind: 'project', slug: 'eliminated-site' }, poster: '/media/eliminated/hero.jpg', posterSize: [920, 430] },
   { id: 'jimothy-and-pidge', district: 'frenzy', name: 'Jimothy & Pidge', descriptor: 'Shenanigans in Seattle', at: { lat: -5, lon: 74 }, model: 'alley', height: 2.5, content: { kind: 'project', slug: 'jimothy-and-pidge' }, weather: 'rain', poster: '/media/jimothy-and-pidge/hero.jpg', posterSize: [1232, 706] },
   { id: 'kingdoms-and-crowns', district: 'hours', name: 'Kingdoms & Crowns', descriptor: 'Homeschool planner with a 3D game', at: { lat: -24, lon: -96 }, model: 'castle', height: 2.3, content: { kind: 'project', slug: 'kingdoms-and-crowns' } },
-  { id: 'the-budget', district: 'hours', name: 'The Budget', descriptor: 'Budgeting around paydays', at: { lat: -34, lon: -104 }, model: 'piggy-bank', height: 1.4, content: { kind: 'project', slug: 'the-budget' } },
-  { id: 'ember-tattoo', district: 'hours', name: 'Ember Tattoo', descriptor: 'Studio site', at: { lat: -36, lon: -80 }, model: 'tattoo-shop', height: 1.5, content: { kind: 'project', slug: 'ember-tattoo' } },
+  { id: 'the-budget', district: 'hours', name: 'The Budget', descriptor: 'Budgeting by paycheck', at: { lat: -34, lon: -104 }, model: 'piggy-bank', height: 1.4, content: { kind: 'project', slug: 'the-budget' } },
+  { id: 'ember-tattoo', district: 'hours', name: 'Ember Tattoo', descriptor: 'Website for a tattoo studio', at: { lat: -36, lon: -80 }, model: 'tattoo-shop', height: 1.5, content: { kind: 'project', slug: 'ember-tattoo' } },
   { id: 'art', district: 'studio', name: 'Art', descriptor: 'Digital, pencil, ink and paint', at: { lat: 47, lon: 116 }, model: 'easel', height: 1.6, content: { kind: 'gallery', set: 'art' }, poster: '/media/art/arcanevi.jpg', posterSize: [1600, 1013] },
   { id: 'tattoo-designs', district: 'studio', name: 'Tattoo designs', descriptor: 'Drawn for people who got them', at: { lat: 40, lon: 130 }, model: 'drafting-table', height: 1.4, content: { kind: 'gallery', set: 'tattoo' }, poster: '/media/tattoo/wrench-and-daisies.jpg', posterSize: [1600, 2009] },
   { id: 'off-the-clock', district: 'home', name: 'Off the clock', descriptor: 'What I do for fun', at: { lat: -44, lon: -177 }, model: 'mountain', height: 1.9, content: { kind: 'interests' } },
   { id: 'post', district: 'home', name: 'Send me a letter', descriptor: 'Contact', at: { lat: -41, lon: 153 }, model: 'postbox', height: 1.0, content: { kind: 'contact' } },
   { id: 'dnd4noobs', district: 'hours', name: 'dnd4noobs', descriptor: 'Learn to play D&D, with Pip', at: { lat: -14, lon: -84 }, model: 'tavern', height: 1.7, content: { kind: 'project', slug: 'dnd4noobs' } },
-  { id: 'syncbridge', district: 'works', name: 'SyncBridge', descriptor: 'The hiring take-home', at: { lat: -2, lon: -21 }, model: 'bridge', height: 1.1, content: { kind: 'project', slug: 'syncbridge' } },
+  { id: 'syncbridge', district: 'works', name: 'SyncBridge', descriptor: 'Take-home for job candidates', at: { lat: -2, lon: -21 }, model: 'bridge', height: 1.1, content: { kind: 'project', slug: 'syncbridge' } },
 ]
 
 /**
@@ -52,7 +52,7 @@ export const tourFinale = 'post'
  * order is fixed by the scenery. Every place but the finale appears once, in its own district (tested).
  */
 export const tourStops: Record<DistrictId, string[]> = {
-  home: ['home', 'three-things', 'off-the-clock'],
+  home: ['home', 'work-philosophy', 'off-the-clock'],
   works: ['beacon', '403hq', 'aura', 'ruckus', 'nbs-website', 'syncbridge', 'on-the-go'],
   hours: ['kingdoms-and-crowns', 'the-budget', 'ember-tattoo', 'dnd4noobs'],
   frenzy: ['tiny-frenzy-games', 'eliminated', 'eliminated-site', 'jimothy-and-pidge'],

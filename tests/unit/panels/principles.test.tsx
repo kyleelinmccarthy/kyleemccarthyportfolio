@@ -6,11 +6,11 @@ import { placeById } from '@/content/world'
 
 describe('principles panel', () => {
   it('shows the three principles with their text', () => {
-    render(<PlacePanelBody place={placeById('three-things')!} />)
-    for (const title of ['Keep moving', 'Anything can change', 'AI is a tool']) {
-      expect(screen.getByRole('heading', { name: title })).toBeInTheDocument()
-    }
+    render(<PlacePanelBody place={placeById('work-philosophy')!} />)
     expect(principles.items).toHaveLength(3)
-    for (const p of principles.items) expect(screen.getByText(p.body)).toBeInTheDocument()
+    for (const p of principles.items) {
+      expect(screen.getByRole('heading', { name: p.title })).toBeInTheDocument()
+      expect(screen.getByText(p.body)).toBeInTheDocument()
+    }
   })
 })

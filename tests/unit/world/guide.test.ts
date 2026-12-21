@@ -79,7 +79,7 @@ describe('what the guide says at a place', () => {
 
   it('names where each link goes, for a screen reader', () => {
     const actions = at('home')!.actions
-    expect(actions).toEqual([{ kind: 'next', label: guide.tour.next, href: '/places/three-things', detail: 'Three things' }])
+    expect(actions).toEqual([{ kind: 'next', label: guide.tour.next, href: '/places/work-philosophy', detail: 'Work philosophy' }])
   })
 
   it('at the last stop says the tour is over and offers the way back to the planet', () => {

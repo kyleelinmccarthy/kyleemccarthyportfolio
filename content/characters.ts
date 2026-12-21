@@ -83,8 +83,10 @@ export interface Look {
 }
 
 /**
- * Kylee, from her 8-bit portrait: long, wavy brown hair with blonde streaks at
- * the front, parted to one side and falling past her shoulders; dark navy
+ * Kylee, from her 8-bit portrait: long, wavy brown hair parted to one side and
+ * falling past her shoulders, with a broad blonde streak from the parting down
+ * the front on her left and a slim blonde piece tucked under the lengths on her
+ * right (`lib/world/hair.ts`, as she described it on 2026-12-21); dark navy
  * rectangular glasses; a small nose ring; a navy button-up shirt with a
  * pattern of small white bows, its sleeves pushed up to the forearm, one hand
  * in a pocket; a black belt with a silver buckle; slim black trousers; black
@@ -301,7 +303,7 @@ export const standAt: Partial<Record<string, Partial<Stand>>> = {
   // A little further in, where the neighbour is near and the footprint is smaller.
   'kingdoms-and-crowns': { guest: { at: [0.78, 0.78] } },
   'the-budget': { guest: { at: [0.78, 0.78] } },
-  'three-things': { guest: { at: [0.78, 0.76] } },
+  'work-philosophy': { guest: { at: [0.78, 0.76] } },
   // The mountain stands at the island's edge, the sea in front of it to the right: they stand to its left, on the grass.
   'off-the-clock': { guide: { at: [-0.4, 1.0] }, guest: { at: [-0.66, 0.96] } },
   // Clear of the shop's pavement edge, and of the beach to its right.

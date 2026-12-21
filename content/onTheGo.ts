@@ -7,6 +7,6 @@ export const onTheGo: CollectionItem[] = [
   { project: 'arc-modules' },
   {
     name: 'Tech Processes',
-    summary: 'CI/CD automation, SDLC SOPs, automations, KPI management, dashboard automation and more.',
+    summary: 'Build and release automation, written procedures for how we develop software, KPI tracking and automated dashboards.',
   },
 ]

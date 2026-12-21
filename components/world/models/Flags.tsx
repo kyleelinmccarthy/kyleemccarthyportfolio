@@ -105,7 +105,7 @@ function Pole({ at, height, colour }: { at: Vec3; height: number; colour: Colour
 }
 
 /**
- * Three things: how the owner works, her three principles, one flag each.
+ * Work philosophy: how the owner works, her three principles, one flag each.
  * Three flagpoles of different heights on a small stepped stone plinth, each
  * flag a colour of its own with a plain emblem echoing its principle, waving
  * in the same wind. No words: what the principles say is in the panel.

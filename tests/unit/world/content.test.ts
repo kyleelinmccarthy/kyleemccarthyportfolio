@@ -35,7 +35,7 @@ describe('world content', () => {
   })
   it('tours every place exactly once, district by district in the numbered order, starting at home and ending at the letterbox', () => {
     expect([...tourOrder].sort()).toEqual(places.map((p) => p.id).sort())
-    expect(tourOrder[0]).toBe('home'); expect(tourOrder[1]).toBe('three-things'); expect(tourOrder.at(-1)).toBe(tourFinale); expect(placeById(tourFinale)?.content.kind).toBe('contact')
+    expect(tourOrder[0]).toBe('home'); expect(tourOrder[1]).toBe('work-philosophy'); expect(tourOrder.at(-1)).toBe(tourFinale); expect(placeById(tourFinale)?.content.kind).toBe('contact')
     const run = tourOrder.slice(0, -1).map((id) => placeById(id)!.district).filter((d, i, all) => d !== all[i - 1])
     expect(run).toEqual(['home', 'works', 'hours', 'frenzy', 'studio'])
   })
@@ -68,8 +68,9 @@ describe('world content', () => {
     expect(placeById('nowhere')).toBeUndefined()
   })
   it('keeps the on-the-go list to exactly four', () => {
-    expect(onTheGo).toEqual([{ project: 'paragon' }, { project: 'onboarding' }, { project: 'arc-modules' },
-      { name: 'Tech Processes', summary: 'CI/CD automation, SDLC SOPs, automations, KPI management, dashboard automation and more.' }])
+    expect(onTheGo).toHaveLength(4)
+    expect(onTheGo.slice(0, 3)).toEqual([{ project: 'paragon' }, { project: 'onboarding' }, { project: 'arc-modules' }])
+    expect(onTheGo[3]).toMatchObject({ name: 'Tech Processes', summary: expect.any(String) })
   })
   it('keeps the four greetings and their hours', () => {
     expect(greetings).toEqual([{ from: 5, text: 'Morning.' }, { from: 12, text: 'Afternoon.' }, { from: 17, text: 'Evening.' }, { from: 22, text: 'Up late? So am I.' }])

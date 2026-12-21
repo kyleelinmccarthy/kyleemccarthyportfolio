@@ -32,7 +32,7 @@ test.describe('the guide', () => {
     await expect(start).toHaveAttribute('href', '/places/home')
     await start.click()
     await expect(page).toHaveURL('/places/home')
-    await expect(said(page)).toContainText('mind the koi')
+    await expect(said(page)).toContainText(guide.places.home!)
     // The greeting is given once a visit: back over the planet she says something else.
     await page.goto('/')
     await expect(said(page)).not.toContainText(greeting, { timeout: 60_000 })

@@ -19,7 +19,7 @@ describe('TourBar', () => {
   it('shows where you are and links both ways, wrapping at the ends', () => {
     render(<TourBar placeId="home" />)
     expect(screen.getByText(`01 / ${places.length} · Home`)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Next place' })).toHaveAttribute('href', '/places/three-things')
+    expect(screen.getByRole('link', { name: 'Next place' })).toHaveAttribute('href', '/places/work-philosophy')
     expect(screen.getByRole('link', { name: 'Previous place' })).toHaveAttribute('href', '/places/post')
   })
 
@@ -47,9 +47,9 @@ describe('TourBar', () => {
   it('steps on from the last stop asked for when the keys come faster than the pages', () => {
     const { rerender } = render(<TourBar placeId="home" />)
     for (let i = 0; i < 3; i++) fireEvent.keyDown(document.body, { key: 'ArrowRight' })
-    expect(push.mock.calls.map(([href]) => href)).toEqual(['/places/three-things', '/places/off-the-clock', '/places/beacon'])
+    expect(push.mock.calls.map(([href]) => href)).toEqual(['/places/work-philosophy', '/places/off-the-clock', '/places/beacon'])
     // A stop on the way arrives: the run carries on from the last one asked for.
-    rerender(<TourBar placeId="three-things" />)
+    rerender(<TourBar placeId="work-philosophy" />)
     fireEvent.keyDown(document.body, { key: 'ArrowRight' })
     expect(push).toHaveBeenLastCalledWith('/places/403hq')
     // The last one arrives: the next press steps from where the page now is.

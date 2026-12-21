@@ -4,7 +4,8 @@
  * voice and from what the site already says. Edit freely: no code reads these
  * words, only the keys.
  *
- * DRAFT for Kylee's review: written for her from the existing copy.
+ * Plain and specific: what each place is, and why it was worth building (her
+ * direction, 2026-12-21). No punchlines, slogans or em-dashes.
  */
 export const guide = {
   /**
@@ -13,8 +14,8 @@ export const guide = {
    * whichever of day and night the site is showing.
    */
   greeting: {
-    usual: 'Hi, I’m Kylee! This little planet holds pretty much everything I’ve made. Want me to show you around, or explore on your own?',
-    late: 'Hi, I’m Kylee! Up late too? This little planet holds pretty much everything I’ve made. Want a tour, or explore on your own?',
+    usual: 'Hi, I’m Kylee. This planet holds my work projects, apps, games and art. Want a tour, or would you rather explore?',
+    late: 'Hi, I’m Kylee. Up late too? This planet holds my work projects, apps, games and art. Want a tour, or would you rather explore?',
   },
 
   /** Before the place's own line, the first time a visitor lands straight on a place rather than the planet. */
@@ -22,27 +23,27 @@ export const guide = {
 
   /** One line at each place, by its id (`content/world.ts`). */
   places: {
-    home: 'Home: the background behind the work. Say hi to the dogs and the cats on your way in, and mind the koi.',
-    'three-things': 'These three flags are the things I try to live by at work. Come read them.',
-    beacon: 'My whole department plans, tracks and reviews its work in Beacon. Its dashboard is called the Lighthouse, hence the lighthouse.',
-    '403hq': 'A big client put their contract out to bid, so I built them this portal in six weeks. They stayed.',
-    aura: 'AURA adds accessibility tools to any of our sites with one line of code. It’s on more than 15 of them now.',
-    ruckus: 'Eleven multiplayer games, built to replace an engagement tool nobody liked. The striped ball does turn, slowly.',
-    'nbs-website': 'I rebuilt all 66 pages of our company website. Marketing can edit it themselves now, and AURA runs here too.',
-    'on-the-go': 'This is what I’m building at work right now: Paragon, Onboarding, the Arc modules, and the processes that keep it all running.',
+    home: 'This is home: my background, my career and my résumé. My dogs and cats live here too, and there’s a koi pond out front.',
+    'work-philosophy': 'Each of these flags is one of the ideas I try to work by. They’re written out in the panel.',
+    beacon: 'My department plans, tracks and reviews its work in Beacon. It replaced three separate tools, and its dashboard is called the Lighthouse.',
+    '403hq': '403HQ is a retirement plan portal we built in six weeks for one of our biggest clients. It helped us keep their contract.',
+    aura: 'AURA is an accessibility toolbar I built to replace a paid plugin. It runs on more than 15 of our sites at no extra cost.',
+    ruckus: 'Ruckus has eleven multiplayer games for our remote team. It replaced a paid tool that hardly anyone used.',
+    'nbs-website': 'I rebuilt all 66 pages of our company website. Marketing can update it on their own now, and AURA runs on it too.',
+    'on-the-go': 'These are the projects I’m building at work right now: Paragon, Onboarding and the Arc modules, plus our department processes.',
     'tiny-frenzy-games': 'My one-person game studio. One dev, all the frenzy. Yes, the joystick on the roof wiggles.',
     eliminated: 'A wholesome party game where everyone dies. Lose, and you’re boxed up with a little pink bow.',
     'eliminated-site': 'The front door for the game: one page, a press kit, and no cookies or trackers.',
     'jimothy-and-pidge': 'A round raccoon and his pigeon pal take Seattle back from the Terrible Trapper. It’s always raining here.',
-    'kingdoms-and-crowns': 'My homeschool planner. Finishing schoolwork earns time in the Realm, a 3D world where every quest builds up your village.',
-    'the-budget': 'We don’t get paid on the first of the month, so I built a budget that plans around paydays.',
+    'kingdoms-and-crowns': 'A homeschool planner I built for my kids. Finishing schoolwork earns them time in a 3D game inside the app.',
+    'the-budget': 'A budgeting app organized by paycheck. Our paydays don’t fall on the first of the month, so monthly budgets never worked for us.',
     // DRAFT: Kylee's review
     dnd4noobs: 'Pip plays at the tavern door. She teaches new players to play D&D, one roll at a time.',
-    syncbridge: 'My hiring take-home: a real-feeling internal tool and one vague ticket. Candidates walk us through what they found.',
-    'ember-tattoo': 'My friend’s tattoo studio needed a website as good as their work, so I built them one.',
+    syncbridge: 'SyncBridge is our take-home for engineering candidates: a small working app and one support ticket to solve.',
+    'ember-tattoo': 'A website I built for my friend’s tattoo studio, with booking, artist profiles and a gallery they update themselves.',
     art: 'Digital, pencil, ink and paint. Anime turns up in my art whether I plan it or not.',
     'tattoo-designs': 'Designs I drew for people who got them. Scroll or pinch to zoom in on the board.',
-    'off-the-clock': 'Here’s what I’m up to when I log off: reading, hiking, games, D&D and concerts. Press [ and ] to walk around the mountain.',
+    'off-the-clock': 'This is what I do outside of work: reading, writing, hiking, games, D&D and concerts. Press [ and ] to walk around the mountain.',
     post: 'Want to say hello back? Drop me a letter: the form is in the panel.',
   } as Record<string, string>,
 

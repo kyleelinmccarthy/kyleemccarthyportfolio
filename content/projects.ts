@@ -4,22 +4,22 @@ export const workIntro = {
   label: 'Work',
   heading: "What I've Built",
   subheading:
-    'Fourteen enterprise platforms since 2023, ten of them built by me, while leading the twenty-person department that ships the rest.',
+    'Fourteen enterprise platforms since 2023. I built ten of them myself while leading the twenty-person department that built the rest.',
 } as const
 
 export const projects: Project[] = [
   {
     slug: '403hq',
     name: '403HQ',
-    descriptor: 'Client Portal · Two Deployments · ~10,000 Employees Each',
+    descriptor: 'Retirement Plan Portal · Two Clients · About 10,000 Employees Each',
     status: 'production',
-    headline: 'A big client put their contract out to bid, so I built them a portal in six weeks. They stayed.',
+    headline: 'A retirement plan portal for two large employers, with about 10,000 employees each. Getting it production-ready in six weeks kept one of our biggest clients with us.',
     problem:
-      'One of our biggest clients put their contract out for bid. Nothing out there did what they needed, and we only had a few weeks to fix that.',
+      'One of our biggest clients put their contract out for bid. Nothing on the market did what they needed, and we had six weeks to give them something ready for production.',
     built:
-      'I built the portal from scratch: five kinds of users, multi-factor sign-in, content the client can update themselves, and the kind of security a big employer expects. Then a second client wanted one too, so I gave it their own branding, plan rules and tweaks.',
+      'Two of us built the portal from scratch: five types of users, multi-factor sign-in, content the client can edit themselves, and the security a large employer expects. A second client asked for one, so a second copy now runs with their branding and plan rules.',
     outcome:
-      'It was production-ready in six weeks, and we kept the client. Going live took a little longer, since it waited on the client’s schedule and a few rounds of testing between their team and ours. Both portals are live now, with about 10,000 employees each, and the next client who wants one gets a head start.',
+      'It was production-ready in six weeks, and we kept the client. Launch came a little later, on the client’s schedule and after a few rounds of testing between their team and ours. Both portals are live now, and the next client who asks for one starts from a working product.',
     links: [
       { url: 'https://uh403hq.nbsbenefits.com', label: 'UH portal', capture: 'hero' },
       { url: 'https://hidoe403hq.nbsbenefits.com', label: 'DoE portal', capture: 'hawaii-doe' },
@@ -36,15 +36,15 @@ export const projects: Project[] = [
   {
     slug: 'aura',
     name: 'AURA',
-    descriptor: 'Accessibility Toolbar · One Script Tag',
+    descriptor: 'Accessibility Toolbar · Runs on 15+ Sites',
     status: 'production',
-    headline: 'We were paying for an accessibility plugin on every site, so I built our own.',
+    headline: 'An accessibility toolbar any of our websites can add with one line of code. It replaced a plugin we paid for per site.',
     problem:
-      'We paid accessiBe $800 a year for each site. We only had two sites back then, but more were coming, and the bill would grow with every one.',
+      'We paid accessiBe $800 a year for each site. We had two sites then and more planned, so the cost would grow with every new one.',
     built:
-      'AURA is an accessibility toolbar that works on any of our sites with one script tag. Visitors pick a profile, like seizure safe, ADHD friendly or keyboard navigation, and the page adjusts to fit them.',
+      'A toolbar that loads from one script tag, whatever the site is built with. Visitors choose a profile, such as seizure safe, ADHD friendly or keyboard navigation, and the page changes to suit them.',
     outcome:
-      'We cancelled the accessiBe licence. AURA runs on more than 15 sites now, and adding another one costs us nothing.',
+      'We cancelled accessiBe. AURA runs on more than 15 sites now, and adding another one costs nothing.',
     embedNote:
       'AURA lives inside other sites, so it has no page of its own. You can try it on 403HQ or the NBS website.',
     media: {
@@ -61,15 +61,15 @@ export const projects: Project[] = [
     name: 'Beacon',
     descriptor: 'Engineering Operations Platform · Replaced Azure DevOps',
     status: 'production',
-    headline: 'I got tired of tracking our work in three different tools, so I built one that does it all.',
+    headline: 'The app my department uses to plan, track and review its work. It replaced three separate tools and gave leadership one place to see what’s happening.',
     problem:
-      'Our work was spread across Azure DevOps, GitHub Enterprise and ServiceDesk Plus. Everyone was constantly jumping between them, and leadership couldn’t get a clear picture of what was going on.',
+      'Our work was split across Azure DevOps, GitHub Enterprise and ServiceDesk Plus. People lost time switching between them, and leadership couldn’t see everything in one place.',
     built:
-      'Beacon pulls all three into one place. It helps us plan work before it starts, uses AI to check every pull request against our engineering standards, and feeds those reviews into performance scorecards. It also keeps track of our technology assets and what depends on what, scores compliance, puts together SOC audit evidence for each project, and checks every site for ADA compliance.',
+      'Beacon brings all three together. It covers planning before work starts, AI review of every pull request against our engineering standards, and scorecards built from those reviews. It also tracks our technology assets and what depends on what, scores compliance, collects SOC audit evidence for each project, and checks every site for ADA compliance.',
     outcome:
-      'We dropped the project tracker subscription, and now everyone looks in the same place. Code an AI helped write gets reviewed just as hard as code a person wrote.',
+      'We dropped the Azure DevOps subscription, and the whole department works from one place. Code written with help from AI gets the same review as everything else.',
     sinceLaunch:
-      'I still maintain it and keep adding to it. Lately that’s been cybersecurity and SOC audit tools for IT, roadmaps, project and asset management, and the pull request pipeline.',
+      'I still maintain it and add to it. Recent additions are cybersecurity and SOC audit tools for IT, roadmaps, project and asset management, and updates to the pull request pipeline.',
     media: {
       hero: {
         src: '/media/beacon/hero.jpg',
@@ -82,16 +82,16 @@ export const projects: Project[] = [
   {
     slug: 'ruckus',
     name: 'Ruckus',
-    descriptor: 'Remote Engagement Platform · Eleven Multiplayer Games',
+    descriptor: 'Team Engagement Platform · Eleven Multiplayer Games',
     status: 'production',
-    headline: 'Nobody liked our team engagement tool, so I built eleven games people actually want to play.',
+    headline: 'Eleven multiplayer games, plus live polls and quizzes, for team events at a fully remote company. It replaced a paid tool that hardly anyone used.',
     problem:
-      'We’re a fully remote company, and we were paying for AhaSlides. Hardly anyone used it, everyone shared one login, and nobody found it fun.',
+      'We’re a fully remote company, and we paid for AhaSlides. Few people used it, everyone shared one login, and the activities weren’t much fun.',
     built:
-      'Eleven browser-based multiplayer games with live polls and quizzes over SignalR, behind Microsoft SSO so access follows the identity infrastructure already in place. The first version was built in weeks.',
-    outcome: 'We cancelled AhaSlides, more people join in now, and nobody has to share a login anymore.',
+      'Eleven browser games with live polls and quizzes, running in real time over SignalR. Everyone signs in with their Microsoft work account. The first version took a few weeks.',
+    outcome: 'We cancelled AhaSlides, more people take part, and nobody shares a login anymore.',
     sinceLaunch:
-      'I still maintain it, and it keeps growing. A Halloween game and a Christmas game both came in as requests, and each was built, tested and rolled out in two weeks or less.',
+      'I still maintain it, and people ask for new games. A Halloween game and a Christmas game were each built, tested and released within two weeks of the request.',
     media: {
       hero: {
         src: '/media/ruckus/hero.jpg',
@@ -111,28 +111,28 @@ export const projects: Project[] = [
     descriptor: 'Technical Assessment · Used in Hiring',
     status: 'production',
     statusLabel: 'In use for hiring',
-    headline: 'Our hiring take-home: candidates get a realistic codebase and a support ticket to work through.',
+    headline: 'Our take-home assessment for engineering candidates: a small working codebase and one support ticket. It shows us how someone handles the kind of work we do every day.',
     problem:
-      'Hiring needed a way to tell whether a candidate was ready for the work we actually do: vague reports from users, code they did not write, and data that does not behave.',
+      'We needed a better way to tell whether a candidate was ready for our day-to-day work: vague reports from users, code someone else wrote, and data that doesn’t behave.',
     built:
-      'A small internal tool, built on the department’s own project template, that syncs regional account exports into a CRM. It comes with seeded data, a working web app and API, tests, and a support queue of forty tickets. The candidate is assigned one of them, written the way users really write them.',
+      'A small internal tool that syncs regional account exports into a CRM, built on our department’s project template. It comes with seeded data, a working web app and API, tests, and forty support tickets. Each candidate gets one ticket, written the way users really write them.',
     outcome:
-      'There’s no write-up to send. Candidates walk us through it on a call: what they found, what they changed, and how they made sure it worked. They’re welcome to use AI coding agents. We care about what they found and how they got there.',
+      'Candidates don’t send a write-up. They walk us through their work on a call: what they found, what they changed and how they checked it. They’re welcome to use AI coding tools. We want to see how they work through the problem.',
     stack: ['.NET', 'Next.js', 'EF Core'],
     isPersonal: false,
   },
   {
     slug: 'nbs-website',
     name: 'NBS Website',
-    descriptor: 'Company Site · 66 Pages Rebuilt',
+    descriptor: 'Company Website · 66 Pages',
     status: 'production',
-    headline: 'I rebuilt our company’s 66-page website and set it up so marketing can edit it themselves.',
+    headline: 'Our company’s public website, rebuilt across all 66 pages. Marketing can now update it without waiting on a developer.',
     problem:
-      "The public site was dated WordPress that didn't reflect the product or the brand, and marketing couldn't change a word without a developer.",
+      'The old site ran on dated WordPress, didn’t match the product or the brand, and every text change needed a developer. Clients had been asking for a new site for years.',
     built:
-      'A full replacement in Next.js and .NET across 66 pages, restructured around participants, sponsors and advisors, with the CMS marketing had been asking for for years.',
+      'A full rebuild in Next.js and .NET, organized around the three groups who use it: participants, plan sponsors and advisors. It has the content editor marketing had wanted for years, and a secure document upload built into the site.',
     outcome:
-      'Marketing updates the site on their own now. AURA runs here too, if you want to see it in action.',
+      'Marketing makes their own updates now, and visitors can upload documents without leaving the site. AURA runs here too, if you want to try it.',
     links: [{ url: 'https://www.nbsbenefits.com', capture: 'hero' }],
     media: {
       hero: { src: '/media/nbs-website/hero.jpg', alt: 'The rebuilt National Benefit Services home page' },
@@ -145,11 +145,11 @@ export const projects: Project[] = [
     name: 'Paragon',
     descriptor: 'Recordkeeping Platform · Replacing FIS Relius',
     status: 'building',
-    headline: 'I’m replacing the recordkeeping system our whole business runs on.',
+    headline: 'An in-house replacement for FIS Relius, the licensed recordkeeping system our plan administration runs on.',
     problem:
-      'FIS Relius is a licensed vendor platform sitting underneath 403(b), 457 and FICA Alternative administration.',
+      'FIS Relius is a licensed vendor platform underneath our 403(b), 457 and FICA Alternative plan administration, and it’s being retired.',
     built:
-      'An in-house replacement spanning 616 endpoints and 194 entities, sharing the headless forms, upload and onboarding packages rather than duplicating them.',
+      'A replacement with 616 endpoints and 194 entities. It shares the forms, upload and onboarding packages with our other apps, so none of that gets built twice.',
     media: {
       hero: { src: '/media/paragon/hero.jpg', alt: 'The Paragon recordkeeping platform' },
       gallery: [
@@ -165,11 +165,11 @@ export const projects: Project[] = [
     name: 'Onboarding',
     descriptor: 'Client Onboarding · Multi-Tenant Service',
     status: 'building',
-    headline: 'One onboarding service that every app can use, so we only build it once.',
+    headline: 'One client onboarding service that all of our apps share, so the website and Paragon don’t each need their own.',
     problem:
-      'Client onboarding was heading toward separate implementations in the website and in Paragon.',
+      'The website and Paragon were each headed toward their own version of client onboarding.',
     built:
-      'A multi-tenant onboarding service published as a headless package, so every consumer shares one implementation.',
+      'An onboarding service that handles many clients at once, published as a package any of our apps can use.',
     stack: ['.NET', 'Clean Architecture', 'Multi-tenancy'],
     isPersonal: false,
   },
@@ -178,24 +178,24 @@ export const projects: Project[] = [
     name: 'Arc Modules',
     descriptor: 'Plan Administration · Independently Deployable Services',
     status: 'building',
-    headline: 'Plan administration, split into small services any of our apps can use.',
+    headline: 'Plan administration split into small services that any of our apps can call.',
     problem:
-      'FIS Relius, the licensed platform behind Non-ERISA plan administration, is being retired, and whatever replaces it has to serve every NBS application rather than just one.',
+      'FIS Relius, the licensed platform behind our non-ERISA plan administration, is being retired. Whatever replaces it has to serve every NBS app.',
     built:
-      'A set of independently deployable services (authorization, plan administration, a CRM adapter over Dynamics, and a staff portal), each owning its own data and reachable by any NBS application through one gateway. Every API contract is written and reviewed before the code, and the build fails when the code drifts from it.',
+      'Separate services for authorization, plan administration, a CRM connection to Dynamics, and a staff portal. Each one owns its own data, and any NBS app can reach them through one gateway. Every API contract is written and reviewed before the code, and the build fails if the code stops matching it.',
     stack: ['.NET', 'Next.js', 'Azure Service Bus', 'API Management', 'Dynamics 365'],
     isPersonal: false,
   },
   {
     slug: 'kingdoms-and-crowns',
     name: 'Kingdoms & Crowns',
-    descriptor: 'Homeschool Planner · With a 3D Game Built In',
+    descriptor: 'Homeschool Planner · Built-In 3D Game',
     status: 'beta',
-    headline: 'I homeschool my kids, so I built us a planner where finishing schoolwork unlocks a 3D game.',
+    headline: 'A homeschool planner I built for my kids. Finishing schoolwork earns time in a 3D game inside the app, which gives them a reason to stay on task.',
     problem:
-      'Our homeschool plans were scattered across curriculum sites and paper, and none of it was made for the kids actually doing the work.',
+      'Our homeschool plans were spread across curriculum websites and paper, and none of it was designed for the kids doing the work.',
     built:
-      'It plans out a full week for each kid. Parents set the subjects, link their curriculum sites and add their own assignments. Kids work through them on a timer that keeps going across tabs and devices, and earn rewards for staying on task. Finished quests earn time in the Realm, a low-poly 3D world inside the app, where every deed builds something new in the hero’s village and there’s a lost crown to win back.',
+      'It lays out a full week for each child. Parents set the subjects, link curriculum sites and add assignments. Kids work through them on a timer that carries across tabs and devices, and they earn rewards for staying on task. Finished work earns time in the Realm, a low-poly 3D world where each quest adds to the hero’s village, with a lost crown to win back.',
     outcome: 'In beta, invite-only.',
     links: [{ url: 'https://www.kingdomsandcrowns.com' }],
     media: {
@@ -346,12 +346,12 @@ export const projects: Project[] = [
     name: 'Ember Tattoo & Piercing',
     descriptor: 'Studio Site · Booking, Artists, Gallery',
     status: 'production',
-    headline: 'My friend’s tattoo studio needed a website as good as their work, so I built one.',
+    headline: 'A website for my friend’s tattoo and piercing studio, with booking, artist profiles and a gallery the studio keeps up to date themselves.',
     problem:
-      'A friend of mine owns a tattoo studio, and their old website didn’t show off how good their work is.',
+      'A friend of mine owns a tattoo studio, and their old website didn’t show how good their work is.',
     built:
-      'A new site with booking, artist profiles, a gallery and aftercare info. It all runs on a CMS, so they can keep it up to date themselves.',
-    outcome: 'Nobody asked me to. I just wanted to help a friend.',
+      'A new site with online booking, artist profiles, a gallery and aftercare instructions. Everything runs through a content editor, so the studio can update it without me.',
+    outcome: 'I made it to help a friend’s business. They add new work and artists on their own now.',
     links: [{ url: 'https://ember-tattoo-web.vercel.app', capture: 'hero' }],
     media: { hero: { src: '/media/ember-tattoo/hero.jpg', alt: 'The Ember Tattoo & Piercing studio home page' } },
     stack: ['Next.js', 'CMS', 'Vercel'],
@@ -360,14 +360,14 @@ export const projects: Project[] = [
   {
     slug: 'the-budget',
     name: 'The Budget',
-    descriptor: 'Budgeting App · Planned Around Paydays',
+    descriptor: 'Budgeting App · Organized by Paycheck',
     status: 'production',
-    headline: 'We don’t get paid on the first of the month, so I built a budget that plans around paydays.',
+    headline: 'A budgeting app that plans each paycheck separately. Our paydays don’t line up with the calendar month, and every other app I tried assumed they did.',
     problem:
-      'Every budgeting app I tried was built around the calendar month, and that’s not when our money comes in.',
+      'Every budgeting app I tried was built around the calendar month, and our paydays don’t follow it.',
     built:
-      'So I built one that works by pay period. It covers cash flow, accounts, expenses, debts and school funds, plus a gift planner, shopping and meals.',
-    outcome: 'There’s a public demo you can try. Everything in it is made up, and it resets every Monday.',
+      'A budget planned by pay period. It covers cash flow, accounts, expenses, debts and school funds, plus a gift planner, shopping lists and meal planning.',
+    outcome: 'You can try the public demo. All of its data is made up, and it resets every Monday.',
     links: [
       { url: 'https://the-budget-demo.kyleelinmccarthy.workers.dev/login', label: 'Try the demo', capture: 'hero' },
     ],

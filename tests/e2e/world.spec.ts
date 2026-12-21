@@ -2,7 +2,7 @@ import { drivesTheCanvas, expect, expectThePageHeld, headerControl, pageAt, reco
 import { PerspectiveCamera, type Vector3 } from 'three'
 // Relative imports: Playwright does not know the `@/` alias.
 import { site } from '../../content/site'
-import { districts, places } from '../../content/world'
+import { districts, placeById, places } from '../../content/world'
 import { MODEL_SCALE, orbitPose, overviewDistance } from '../../lib/world/camera'
 import { angleDeg, dirOf } from '../../lib/world/geo'
 import { ORBIT_NEAREST, orbitRotateSpeed } from '../../lib/world/gestures'
@@ -298,7 +298,7 @@ test.describe('on a wide screen, at a place', () => {
     await expect(beacon).toHaveAttribute('href', '/places/beacon')
     await expect(beacon).toBeHidden()
     // A neighbour is named the same way, and can be seen.
-    await expect(labels.getByRole('link', { name: 'NBS Website Company site, 66 pages rebuilt', exact: true })).toBeVisible()
+    await expect(labels.getByRole('link', { name: `NBS Website ${placeById('nbs-website')!.descriptor}`, exact: true })).toBeVisible()
     const inWorks = String(places.filter((p) => p.district === 'works').length).padStart(2, '0')
     await expect(
       labels.getByRole('link', { name: `Professional Projects ${inWorks} places · What I build for a living`, exact: true, includeHidden: true }),

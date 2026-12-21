@@ -6,7 +6,7 @@ const ROUTES = [
   '/places/beacon',
   '/places/on-the-go',
   '/places/home',
-  '/places/three-things',
+  '/places/work-philosophy',
   '/places/art',
   '/places/off-the-clock',
   '/places/post',
