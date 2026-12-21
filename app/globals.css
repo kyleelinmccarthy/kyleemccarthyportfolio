@@ -1155,7 +1155,7 @@
   }
   /*
    * A phone without the height for everything at once (under 790px): while her greeting is open the header's own
-   * greeting line and the legend step aside, her bubble stands where the legend was, and the pair takes the height
+   * greeting line, its way to the classic site (the menu still has it) and the legend step aside, her bubble stands where the legend was, and the pair takes the height
    * that is left: the screen less the header down to its numbers, the bubble, the controls under it and the gaps
    * (534px in all). Under 622px none is left, and the pair is not shown (WELCOME_NO_ROOM, lib/world/welcome.ts).
    */
@@ -1163,7 +1163,7 @@
     .welcome {
       --welcome-height: clamp(88px, 100dvh - 534px, 176px);
     }
-    body:has(.guide-bubble[data-greeting]) :is(.hud-hello, .legend-dock) {
+    body:has(.guide-bubble[data-greeting]) :is(.hud-hello, .hud-classic, .legend-dock) {
       display: none;
     }
     .guide-dock[data-where='overview']:has(> .guide-bubble[data-greeting]) {

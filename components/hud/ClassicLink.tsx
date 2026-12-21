@@ -16,7 +16,9 @@ const HERE = 'text-ink underline decoration-accent decoration-2 underline-offset
  * this one does (a place's project lands on that project's page).
  *
  * - `header`: on the home page, under the proof figures, on a phone too (smaller there, and no
- *   wider than the proof row); it gives way with the headline.
+ *   wider than the proof row); it gives way with the headline. On a phone short of height it
+ *   steps aside while the guide's greeting is open (`.hud-classic`, globals.css), as the
+ *   header's greeting line does; the menu carries it meanwhile.
  * - `corner`: a quiet line low in the frame's bottom right, on every other page: under the
  *   view readout, and below the tour bar, which it shares the foot of the screen with on a
  *   narrow window (so its line box is kept to 14px). The home page has the header one, and
@@ -75,7 +77,7 @@ export function ClassicLink({ variant }: { variant: Variant }) {
   }
 
   return (
-    <p className="mb-0 mt-3 text-[13px] leading-[1.45] text-muted max-[820px]:w-[min(calc(100vw-52px),270px)] max-[820px]:text-[12px]">
+    <p className="hud-classic mb-0 mt-3 text-[13px] leading-[1.45] text-muted max-[820px]:w-[min(calc(100vw-52px),270px)] max-[820px]:text-[12px]">
       {line}
     </p>
   )

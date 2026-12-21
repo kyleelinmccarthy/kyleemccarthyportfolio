@@ -33,6 +33,14 @@ describe('ClassicLink', () => {
     expect(line).toHaveClass('max-[820px]:w-[min(calc(100vw-52px),270px)]')
   })
 
+  it('the header line steps aside with the header greeting while her greeting is open on a short phone', () => {
+    pathname = '/'
+    render(<ClassicLink variant="header" />)
+    expect(screen.getByRole('link').closest('p')).toHaveClass('hud-classic')
+    const css = readFileSync('app/globals.css', 'utf8')
+    expect(css).toMatch(/body:has\(\.guide-bubble\[data-greeting\]\) :is\([^)]*\.hud-classic[^)]*\)\s*\{\s*display: none;/)
+  })
+
   it('the corner line points at the classic twin of the page it is on', () => {
     pathname = '/about'
     render(<ClassicLink variant="corner" />)

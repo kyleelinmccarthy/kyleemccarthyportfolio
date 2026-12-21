@@ -164,6 +164,8 @@ test.describe('between the planet and the classic site', () => {
 
   test('on a phone the home line shows too, clear of the controls and the greeting', async ({ page }, info) => {
     test.skip(info.project.name !== 'mobile', 'The phone layout.')
+    // Already greeted this visit: on a short phone the line steps aside while her greeting is open (welcome.spec covers that room).
+    await page.addInitScript(() => sessionStorage.setItem('kym-guide-greeted', '1'))
     // The device's own size, then the narrowest phone the site is laid out for.
     for (const size of [null, { width: 360, height: 780 }]) {
       if (size) await page.setViewportSize(size)
