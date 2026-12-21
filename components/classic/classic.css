@@ -73,16 +73,25 @@ html[data-js] [data-reveal]:not([data-shown]) {
   animation: c-popup-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+/*
+ * Reduced motion: no transition or animation anywhere, and no transform on the
+ * ones this site adds for motion. Transforms used for layout (the signature's
+ * nudge, a skip link's hiding) are left alone.
+ */
 @media (prefers-reduced-motion: reduce) {
   [data-site='classic'],
   [data-site='classic'] *,
   [data-site='classic'] *::before,
   [data-site='classic'] *::after {
-    transform: none !important;
     transition: none !important;
     animation: none !important;
   }
   html[data-js] [data-reveal]:not([data-shown]) {
     opacity: 1;
+    transform: none;
+  }
+  [data-site='classic'] .c-card:hover,
+  [data-site='classic'] .c-popup {
+    transform: none !important;
   }
 }

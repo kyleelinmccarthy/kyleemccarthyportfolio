@@ -229,3 +229,25 @@ describe('plain anchors to the planet', () => {
     expect(importsOf(readFileSync(`components/classic/${name}.tsx`, 'utf8'))).not.toContain('next/link')
   })
 })
+
+describe('reduced motion', () => {
+  const css = readFileSync('components/classic/classic.css', 'utf8')
+  const block = css.slice(css.indexOf('@media (prefers-reduced-motion'))
+
+  it('does not blanket-cancel transforms, which layout relies on', () => {
+    const wildcard = block.split('}').filter((rule) => /\[data-site='classic'\] \*[\s,{]/.test(rule + ' '))
+    expect(wildcard.length).toBeGreaterThan(0)
+    expect(wildcard.some((rule) => /transform/.test(rule))).toBe(false)
+  })
+
+  it('still turns off the transforms the site adds for motion', () => {
+    expect(block).toMatch(/\.c-card:hover[^}]*transform: none/)
+    expect(block).toMatch(/\.c-popup[^}]*transform: none/)
+    expect(block).toMatch(/\[data-reveal\]:not\(\[data-shown\]\)[^}]*transform: none/)
+  })
+
+  it('hides the skip link without a transform', () => {
+    const source = readFileSync('components/classic/ClassicShell.tsx', 'utf8')
+    expect(source).not.toMatch(/translate/)
+  })
+})

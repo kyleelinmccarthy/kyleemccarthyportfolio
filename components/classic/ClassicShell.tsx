@@ -15,7 +15,7 @@ export function ClassicShell({ children }: { children: ReactNode }) {
     <div data-site="classic" className="flex min-h-screen flex-col font-sans">
       <a
         href="#main"
-        className="fixed left-3 top-3 z-[100] -translate-y-[200%] rounded-full bg-c-gold px-5 py-2.5 font-semibold text-c-on-gold focus:translate-y-0"
+        className="fixed left-3 -top-24 z-[100] rounded-full bg-c-gold px-5 py-2.5 font-semibold text-c-on-gold focus:top-3"
       >
         Skip to content
       </a>
