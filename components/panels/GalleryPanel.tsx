@@ -1,23 +1,13 @@
 import { Gallery } from '@/components/media/Gallery'
-import { artAlt, artIntro, tattooAlt, tattooIntro } from '@/content/art'
-import type { MediaItem, Place, PlaceContent } from '@/content/types'
-import { groupArt } from '@/lib/artGroups'
+import { artIntro, tattooIntro } from '@/content/art'
+import type { Place, PlaceContent } from '@/content/types'
+import { artMedia, tattooMedia } from '@/lib/artGroups'
 import { Kind, Prose, SectionHeading } from './parts'
 
 // Grouped by medium from the filename prefix scripts/import-art.ts bakes into
-// every slug, so a new import needs no change here: drop a file in
-// public/media/art with an artAlt entry and it lands in the right group.
-const artGroups = groupArt(artAlt)
-  .filter((group) => group.items.length > 0)
-  .map((group) => ({
-    label: group.label,
-    items: group.items.map(({ slug, alt }): MediaItem => ({ src: `/media/art/${slug}.jpg`, alt })),
-  }))
-
-const tattooItems: MediaItem[] = Object.entries(tattooAlt).map(([slug, alt]) => ({
-  src: `/media/tattoo/${slug}.jpg`,
-  alt,
-}))
+// every slug (see lib/artGroups.ts).
+const artGroups = artMedia()
+const tattooItems = tattooMedia()
 
 /** The art, a section per medium, or the tattoo designs as one set. Both open the lightbox. */
 export function GalleryPanel({

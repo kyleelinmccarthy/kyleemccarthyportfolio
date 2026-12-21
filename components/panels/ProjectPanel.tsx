@@ -2,16 +2,9 @@ import Image from 'next/image'
 import { Gallery } from '@/components/media/Gallery'
 import { StackChips } from '@/components/primitives/StackChips'
 import { placardCopy, type CaseStudy } from '@/content/caseStudies'
-import type { Project, ProjectLink, ProjectStatus } from '@/content/types'
+import { projectCopy, projectStatusLabel } from '@/content/projects'
+import type { Project, ProjectLink } from '@/content/types'
 import { Kind, Lead, kickerClass } from './parts'
-
-const STATUS_WORD: Record<ProjectStatus, string> = {
-  production: 'In production',
-  releasing: 'Releasing',
-  building: 'Building',
-  beta: 'In beta',
-  concept: 'Concept',
-}
 
 /** A labelled passage: problem, what was built, outcome, what came since. */
 function Passage({ label, children }: { label: string; children: string }) {
@@ -27,7 +20,7 @@ function Passage({ label, children }: { label: string; children: string }) {
 function LiveLink({ link }: { link: ProjectLink }) {
   return (
     <a href={link.url} target="_blank" rel="noopener noreferrer" className="glass hud-btn hud-btn-primary">
-      {link.label ?? 'Visit'}
+      {link.label ?? projectCopy.visit}
       <span aria-hidden="true"> ↗</span>
     </a>
   )
@@ -84,10 +77,10 @@ export function ProjectPanel({ project, study }: { project: Project; study?: Cas
       )}
       <Lead>{project.headline}</Lead>
       <dl className="m-0">
-        {project.problem && <Passage label="Problem">{project.problem}</Passage>}
-        <Passage label="What I Built">{project.built}</Passage>
-        {project.outcome && <Passage label="Outcome">{project.outcome}</Passage>}
-        {project.sinceLaunch && <Passage label="Since Launch">{project.sinceLaunch}</Passage>}
+        {project.problem && <Passage label={projectCopy.problem}>{project.problem}</Passage>}
+        <Passage label={projectCopy.built}>{project.built}</Passage>
+        {project.outcome && <Passage label={projectCopy.outcome}>{project.outcome}</Passage>}
+        {project.sinceLaunch && <Passage label={projectCopy.sinceLaunch}>{project.sinceLaunch}</Passage>}
       </dl>
       {project.facts && project.facts.length > 0 && (
         <dl className="m-0 mb-[17px] border-t border-line text-[13.5px]">
@@ -105,7 +98,7 @@ export function ProjectPanel({ project, study }: { project: Project; study?: Cas
       <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-line pt-[13px]">
         <span className="inline-flex items-center font-mono text-[10.5px] uppercase tracking-[0.13em] text-ink">
           <i aria-hidden="true" className="mr-2 inline-block h-[7px] w-[7px] rounded-full bg-[var(--c)]" />
-          {project.statusLabel ?? STATUS_WORD[project.status]}
+          {projectStatusLabel(project)}
         </span>
         {project.links && (
           <div className="ml-auto flex flex-wrap justify-end gap-2">

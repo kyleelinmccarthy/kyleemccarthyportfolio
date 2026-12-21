@@ -1,4 +1,25 @@
-import type { Project } from './types'
+import type { Project, ProjectStatus } from './types'
+
+/** The fixed words around a project: its status, its passage labels and the link fallback. */
+export const projectCopy = {
+  status: {
+    production: 'In production',
+    releasing: 'Releasing',
+    building: 'Building',
+    beta: 'In beta',
+    concept: 'Concept',
+  } satisfies Record<ProjectStatus, string>,
+  problem: 'Problem',
+  built: 'What I Built',
+  outcome: 'Outcome',
+  sinceLaunch: 'Since Launch',
+  visit: 'Visit',
+} as const
+
+/** The status line for a project: its own wording when it has one, else the word for its status. */
+export function projectStatusLabel(project: Project): string {
+  return project.statusLabel ?? projectCopy.status[project.status]
+}
 
 export const workIntro = {
   label: 'Work',

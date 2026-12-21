@@ -3,7 +3,7 @@ import { render, screen, within } from '@testing-library/react'
 import { PlacePanelBody } from '@/components/panels/registry'
 import { ProjectPanel } from '@/components/panels/ProjectPanel'
 import { caseStudies } from '@/content/caseStudies'
-import { projects } from '@/content/projects'
+import { projectCopy, projectStatusLabel, projects } from '@/content/projects'
 import type { Project } from '@/content/types'
 import { placeById } from '@/content/world'
 
@@ -127,5 +127,16 @@ describe('project panel', () => {
     expect(screen.queryByText('Outcome')).toBeNull()
     expect(screen.queryByText('Since Launch')).toBeNull()
     expect(within(container).queryByRole('button')).toBeNull()
+  })
+})
+
+describe('projectStatusLabel', () => {
+  const base = project('eliminated')
+  it('uses statusLabel when the project has one', () => {
+    expect(projectStatusLabel({ ...base, statusLabel: 'Custom' })).toBe('Custom')
+  })
+  it('falls back to the word for the status', () => {
+    expect(projectStatusLabel({ ...base, statusLabel: undefined, status: 'beta' })).toBe(projectCopy.status.beta)
+    expect(projectCopy.status.beta).toBe('In beta')
   })
 })

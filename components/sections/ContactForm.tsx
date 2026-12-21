@@ -25,11 +25,19 @@ const labelClass = 'block font-mono text-[10.5px] uppercase tracking-[0.13em] te
 const errorClass = 'm-0 border-l-2 border-accent pl-2 font-sans text-[13.5px] font-semibold text-ink'
 
 /**
- * `rows` sizes the message box. The default suits a page that can grow; the
+ * `sentText` is the headline once sent (the planet's mailbox wording by default). `rows` sizes the message box. The default suits a page that can grow; the
  * library's mailbox sits inside a room exactly one viewport tall, where a
  * five-row box pushed Send off the bottom edge.
  */
-export function ContactForm({ rows = 5, onSent }: { rows?: number; onSent?: () => void }) {
+export function ContactForm({
+  rows = 5,
+  onSent,
+  sentText = contact.mailbox.sent,
+}: {
+  rows?: number
+  onSent?: () => void
+  sentText?: string
+}) {
   const [status, setStatus] = useState<Status>('idle')
   const [errors, setErrors] = useState<Errors>({})
   const [serverMessage, setServerMessage] = useState('')
@@ -103,7 +111,7 @@ export function ContactForm({ rows = 5, onSent }: { rows?: number; onSent?: () =
   if (status === 'success') {
     return (
       <div role="status" className="border border-line p-6">
-        <p className="m-0 font-display text-2xl font-extrabold text-ink">{contact.mailbox.sent}</p>
+        <p className="m-0 font-display text-2xl font-extrabold text-ink">{sentText}</p>
         <p className="m-0 mt-2 font-sans text-[14.5px] text-muted">{serverMessage}</p>
       </div>
     )

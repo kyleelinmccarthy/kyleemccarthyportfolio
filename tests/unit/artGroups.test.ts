@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { groupArt } from '@/lib/artGroups'
-import { artAlt } from '@/content/art'
+import { artMedia, groupArt, tattooMedia } from '@/lib/artGroups'
+import { artAlt, tattooAlt } from '@/content/art'
 
 describe('groupArt', () => {
   it('groups by the medium prefix in the required render order', () => {
@@ -56,5 +56,25 @@ describe('groupArt', () => {
     )
     expect(byLabel.get('Digital')?.every((slug) => slug.toLowerCase().startsWith('digital'))).toBe(true)
     expect(byLabel.get('Watercolour')?.every((slug) => slug.toLowerCase().startsWith('w'))).toBe(true)
+  })
+})
+
+describe('artMedia and tattooMedia', () => {
+  it('artMedia has no empty group and points every item at /media/art', () => {
+    const groups = artMedia()
+    expect(groups.length).toBeGreaterThan(0)
+    for (const g of groups) {
+      expect(g.items.length).toBeGreaterThan(0)
+      for (const item of g.items) expect(item.src).toMatch(/^\/media\/art\/.+\.jpg$/)
+    }
+    expect(groups.reduce((n, g) => n + g.items.length, 0)).toBe(Object.keys(artAlt).length)
+  })
+
+  it('tattooMedia has one item per tattooAlt key', () => {
+    const items = tattooMedia()
+    expect(items).toHaveLength(Object.keys(tattooAlt).length)
+    for (const slug of Object.keys(tattooAlt)) {
+      expect(items.find((i) => i.src === `/media/tattoo/${slug}.jpg`)?.alt).toBe(tattooAlt[slug])
+    }
   })
 })

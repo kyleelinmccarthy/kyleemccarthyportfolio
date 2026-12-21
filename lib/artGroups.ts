@@ -1,3 +1,6 @@
+import { artAlt, tattooAlt } from '@/content/art'
+import type { MediaItem } from '@/content/types'
+
 /**
  * Groups the art wall by medium, derived from the slug prefix that
  * scripts/lib/artSlug.ts already bakes into every filename — no per-entry
@@ -45,4 +48,23 @@ export function groupArt(artAlt: Record<string, string>): ArtGroup[] {
   }
 
   return GROUPS.map((g) => ({ label: g.label, items: buckets.get(g.label)! }))
+}
+
+/**
+ * The art as gallery sets, one per medium, empty mediums dropped. A new import
+ * needs no change here: drop a file in public/media/art with an artAlt entry
+ * and it lands in the right group. Shared by the planet and the classic site.
+ */
+export function artMedia(): Array<{ label: string; items: MediaItem[] }> {
+  return groupArt(artAlt)
+    .filter((group) => group.items.length > 0)
+    .map((group) => ({
+      label: group.label,
+      items: group.items.map(({ slug, alt }): MediaItem => ({ src: `/media/art/${slug}.jpg`, alt })),
+    }))
+}
+
+/** The tattoo designs as one gallery set. */
+export function tattooMedia(): MediaItem[] {
+  return Object.entries(tattooAlt).map(([slug, alt]) => ({ src: `/media/tattoo/${slug}.jpg`, alt }))
 }
