@@ -26,6 +26,12 @@ describe('resolveTheme', () => {
     expect(resolveTheme({ stored: null, hour: 23 })).toBe('night')
     expect(resolveTheme({ stored: null, hour: 5 })).toBe('night')
   })
+
+  it('starts the classic site at night unless the visitor chose', () => {
+    expect(resolveTheme({ stored: null, hour: 12, classic: true })).toBe('night')
+    expect(resolveTheme({ stored: 'day', hour: 23, classic: true })).toBe('day')
+    expect(resolveTheme({ stored: null, hour: 12 })).toBe('day')
+  })
 })
 
 describe('themeInitScript', () => {
@@ -78,6 +84,35 @@ describe('themeInitScript', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('themeInitScript on the classic site', () => {
+  function runAt(path: string, stored?: 'day' | 'night'): string | null {
+    window.history.replaceState({}, '', path)
+    if (stored) window.sessionStorage.setItem(THEME_STORAGE_KEY, stored)
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date(2026, 0, 1, 12))
+      new Function(themeInitScript())()
+    } finally {
+      vi.useRealTimers()
+      window.history.replaceState({}, '', '/')
+    }
+    return document.documentElement.getAttribute('data-theme')
+  }
+
+  it.each([
+    ['/classic', 'night'],
+    ['/classic/art', 'night'],
+    ['/classical', 'day'],
+    ['/', 'day'],
+  ])('at noon on %s gives %s', (path, expected) => {
+    expect(runAt(path)).toBe(expected)
+  })
+
+  it('lets a stored day win on /classic', () => {
+    expect(runAt('/classic', 'day')).toBe('day')
   })
 })
 

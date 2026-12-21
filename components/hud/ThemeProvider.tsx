@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { Band, LookKey, Theme } from '@/content/types'
+import { isClassicPath } from '@/lib/classic/paths'
 import { getStoredTheme, persistTheme, resolveTheme } from '@/lib/theme'
 import { bandOf, greetingFor, lookFor } from '@/lib/world/time'
 
@@ -33,7 +34,13 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     // The init script has normally set this before paint; take its word for it.
     const set = root.getAttribute('data-theme')
     const resolved: Theme =
-      set === 'day' || set === 'night' ? set : resolveTheme({ stored: getStoredTheme(), hour })
+      set === 'day' || set === 'night'
+        ? set
+        : resolveTheme({
+            stored: getStoredTheme(),
+            hour,
+            classic: isClassicPath(window.location.pathname),
+          })
     if (set !== resolved) root.setAttribute('data-theme', resolved)
     setThemeState(resolved)
     setBand(bandOf(hour))
