@@ -49,7 +49,7 @@ export function ProjectDetail({ project }: { project: Project }) {
   return (
     <article className="mx-auto w-full max-w-[1000px] px-5 py-12 sm:px-8 sm:py-16">
       <Link href={classicPage('projects').path} className="inline-flex min-h-[44px] items-center font-semibold text-c-ink underline underline-offset-4">
-        ← {copy.backToProjects}
+        <span aria-hidden>←</span> {copy.backToProjects}
       </Link>
       <header className="mt-6">
         {districtName && <Eyebrow tint={tint}>{districtName}</Eyebrow>}
@@ -125,7 +125,9 @@ export function ProjectDetail({ project }: { project: Project }) {
       <StackChips stack={project.stack} className="mt-10" />
 
       {(previous || next) && (
-        <nav aria-label={copy.backToProjects} className="mt-16 grid gap-6 sm:grid-cols-2">
+        <nav aria-label={copy.moreProjects} className="mt-16 grid gap-6 sm:grid-cols-2">
+          {/* Unseen: it puts the cards' h3s under an h2 for a screen reader's outline. */}
+          <h2 className="sr-only">{copy.moreProjects}</h2>
           {previous ? (
             <Reveal>
               <p className="mb-2 font-mono text-[12px] uppercase tracking-[0.16em] text-c-muted">{copy.previous}</p>

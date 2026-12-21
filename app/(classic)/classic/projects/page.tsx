@@ -3,6 +3,7 @@ import { ProjectCard } from '@/components/classic/ProjectCard'
 import { Reveal } from '@/components/classic/Reveal'
 import { Card, Divider, Section } from '@/components/classic/ui'
 import { classicMetadata } from '@/lib/classic/metadata'
+import { classicPage } from '@/lib/classic/paths'
 import { projectGroups } from '@/lib/classic/projects'
 
 export const metadata = classicMetadata('projects')
@@ -13,7 +14,7 @@ export default function ClassicProjects() {
   return (
     <>
       <section className="mx-auto w-full max-w-[1200px] px-5 pb-2 pt-12 sm:px-8 sm:pt-16">
-        <h1 className="font-display text-5xl font-semibold leading-[1.05] text-c-ink sm:text-6xl">Projects</h1>
+        <h1 className="font-display text-5xl font-semibold leading-[1.05] text-c-ink sm:text-6xl">{classicPage('projects').title}</h1>
         <p className="mt-5 max-w-[60ch] text-lg leading-relaxed text-c-muted">{classic.copy.projectsLede}</p>
       </section>
       {groups.map(({ district, sections }, gi) => (

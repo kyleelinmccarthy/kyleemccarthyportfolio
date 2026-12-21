@@ -36,7 +36,8 @@ describe('ClassicNotFound', () => {
     const h1s = screen.getAllByRole('heading', { level: 1 })
     expect(h1s).toHaveLength(1)
     expect(h1s[0].textContent).toBe(classic.copy.notFoundTitle)
-    expect(screen.getByText(classic.copy.notFoundBody)).toBeTruthy()
+    // A colour the classic palette has (an unknown class would leave the body in the inherited colour).
+    expect(screen.getByText(classic.copy.notFoundBody)).toHaveClass('text-c-muted')
     const link = screen.getByRole('link', { name: classic.copy.allProjects })
     expect(link.getAttribute('href')).toBe('/classic/projects')
   })

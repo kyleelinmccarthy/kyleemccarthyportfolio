@@ -5,6 +5,8 @@ import ContactPage from '@/app/(classic)/classic/contact/page'
 import { classic } from '@/content/classic'
 import { site } from '@/content/site'
 import { artMedia, tattooMedia } from '@/lib/artGroups'
+import { artIntro } from '@/content/art'
+import { classicPage } from '@/lib/classic/paths'
 
 function headingLevels(root: HTMLElement): number[] {
   return [...root.querySelectorAll('h1,h2,h3,h4')].map((h) => Number(h.tagName[1]))
@@ -25,9 +27,22 @@ describe('classic art page', () => {
     expect(levels.filter((l) => l === 1).length).toBe(1)
     levels.forEach((l, i) => expect(i === 0 || l <= levels[i - 1]! + 1).toBe(true))
   })
+
+  it('says "Art" once, as the section heading, with no eyebrow repeating it over the h1', () => {
+    render(<ArtPage />)
+    expect(screen.getAllByText(artIntro.heading, { exact: true })).toHaveLength(1)
+    expect(screen.getByText(artIntro.heading, { exact: true }).tagName).toBe('H2')
+  })
 })
 
 describe('classic contact page', () => {
+  it('gives the links section no label that repeats the h1', () => {
+    const { container } = render(<ContactPage />)
+    const title = classicPage('contact').title
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(title)
+    expect(container.querySelectorAll(`[aria-label="${title}"]`)).toHaveLength(0)
+  })
+
   it('links the email, opens other sites safely, and has the form', () => {
     const { container } = render(<ContactPage />)
     expect(container.querySelector(`a[href="mailto:${site.email}"]`)).toBeTruthy()

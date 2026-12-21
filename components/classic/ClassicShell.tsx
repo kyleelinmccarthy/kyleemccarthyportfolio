@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { classic } from '@/content/classic'
 import { ClassicFooter } from './ClassicFooter'
 import { ClassicNav } from './ClassicNav'
 import { ReturnPopup } from './ReturnPopup'
@@ -17,7 +18,7 @@ export function ClassicShell({ children }: { children: ReactNode }) {
         href="#main"
         className="fixed left-3 -top-24 z-[100] rounded-full bg-c-gold px-5 py-2.5 font-semibold text-c-on-gold focus:top-3"
       >
-        Skip to content
+        {classic.copy.skipToContent}
       </a>
       <ClassicNav />
       <main id="main" className="flex-1">

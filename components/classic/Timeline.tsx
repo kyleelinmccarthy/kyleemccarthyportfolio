@@ -1,5 +1,3 @@
-import type { ReactNode } from 'react'
-
 export interface TimelineEntry {
   key: string
   dates: string
@@ -13,9 +11,9 @@ export interface TimelineEntry {
  * A vertical list of roles, newest first, each with its dates, title and
  * points. A line runs down the left with a dot per role. Presentational only.
  */
-export function Timeline({ entries, label }: { entries: readonly TimelineEntry[]; label?: ReactNode }) {
+export function Timeline({ entries }: { entries: readonly TimelineEntry[] }) {
   return (
-    <ol aria-label={typeof label === 'string' ? label : undefined} className="m-0 list-none p-0">
+    <ol className="m-0 list-none p-0">
       {entries.map((entry) => (
         <li
           key={entry.key}

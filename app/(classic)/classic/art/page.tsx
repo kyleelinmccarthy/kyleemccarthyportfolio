@@ -1,5 +1,5 @@
 import { Reveal } from '@/components/classic/Reveal'
-import { Divider, Eyebrow, Section } from '@/components/classic/ui'
+import { Divider, Section } from '@/components/classic/ui'
 import { Gallery } from '@/components/media/Gallery'
 import { artIntro, tattooIntro } from '@/content/art'
 import { artMedia, tattooMedia } from '@/lib/artGroups'
@@ -17,7 +17,6 @@ export default function ClassicArt() {
   return (
     <>
       <header className="mx-auto w-full max-w-[1200px] px-5 pb-2 pt-12 sm:px-8 sm:pt-16">
-        <Eyebrow tint="studio">{artIntro.heading}</Eyebrow>
         <h1 className="font-display text-5xl font-semibold leading-[1.05] text-c-ink sm:text-6xl">{classicPage('art').title}</h1>
       </header>
 

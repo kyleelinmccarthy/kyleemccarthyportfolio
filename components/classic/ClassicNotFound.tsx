@@ -6,7 +6,7 @@ import { Button, Section } from './ui'
 export function ClassicNotFound() {
   return (
     <Section title={classic.copy.notFoundTitle} level={1}>
-      <p className="max-w-[60ch] text-lg text-c-ink-soft">{classic.copy.notFoundBody}</p>
+      <p className="max-w-[60ch] text-lg text-c-muted">{classic.copy.notFoundBody}</p>
       <div className="mt-8">
         <Button href={classicPage('projects').path} variant="primary">
           {classic.copy.allProjects}

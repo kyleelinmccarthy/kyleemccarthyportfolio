@@ -1,4 +1,4 @@
-import { classic, type ClassicPageId } from '@/content/classic'
+import { classic } from '@/content/classic'
 import { profileSections } from '@/content/profile'
 import { places, placeById } from '@/content/world'
 import { placeHref } from '@/lib/world/route'
@@ -17,8 +17,9 @@ export function classicHrefFor(planetPath: string): string {
   const path = normalisePath(planetPath)
   if (path === '/') return CLASSIC_BASE
 
+  // A profile section without a classic page yet lands on the classic home, never an error: this runs on every planet page.
   const section = profileSections.find((s) => s.href === path)
-  if (section) return classicPage(section.id as ClassicPageId).path
+  if (section) return classic.pages.find((p) => p.id === section.id)?.path ?? CLASSIC_BASE
 
   const placeId = PLACE_PATH.exec(path)?.[1]
   const place = placeId ? placeById(placeId) : undefined

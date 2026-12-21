@@ -20,7 +20,7 @@ export default function ClassicContact() {
         <h1 className="font-display text-5xl font-semibold leading-[1.05] text-c-ink sm:text-6xl">{classicPage('contact').title}</h1>
       </header>
 
-      <section aria-label={classicPage('contact').title} className="mx-auto w-full max-w-[1200px] px-5 py-8 sm:px-8">
+      <section className="mx-auto w-full max-w-[1200px] px-5 py-8 sm:px-8">
         <ul className="m-0 grid list-none gap-4 p-0 sm:grid-cols-2">
           {contactLinks(site).map((link, i) => (
             <Reveal as="li" key={link.id} delay={i * 0.06}>

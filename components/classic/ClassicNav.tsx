@@ -7,7 +7,7 @@ import { NameLogo } from '@/components/hud/NameLogo'
 import { ThemeToggle } from '@/components/hud/ThemeToggle'
 import { classic } from '@/content/classic'
 import { planetHrefFor } from '@/lib/classic/links'
-import { normalisePath } from '@/lib/classic/paths'
+import { classicPage, normalisePath } from '@/lib/classic/paths'
 
 const LINK = 'rounded-full px-4 py-2 text-[15px] text-c-muted hover:bg-c-raised hover:text-c-ink aria-[current=page]:bg-c-raised aria-[current=page]:font-semibold aria-[current=page]:text-c-ink'
 const PLATE = 'rounded-full border border-c-ink/35 px-4 py-2 font-mono text-[11px] uppercase tracking-[0.13em] text-c-ink hover:bg-c-raised'
@@ -17,7 +17,7 @@ function currentId(pathname: string): string | null {
   const path = normalisePath(pathname)
   const exact = classic.pages.find((p) => p.path === path)
   if (exact) return exact.id
-  return path.startsWith(`${classic.pages[1].path}/`) ? 'projects' : null
+  return path.startsWith(`${classicPage('projects').path}/`) ? 'projects' : null
 }
 
 /** The page links, the theme toggle and the way to the planet: one set, shown inline or inside the phone menu. */
@@ -55,8 +55,8 @@ export function ClassicNav() {
 
   return (
     <header className="sticky top-0 z-40 border-b border-c-ink/15 bg-c-bg/85 backdrop-blur-md">
-      <nav aria-label="Main" className="mx-auto flex max-w-[1200px] items-center justify-between gap-4 px-5 py-3 sm:px-8">
-        <Link href="/classic" className="whitespace-nowrap text-[30px] leading-none text-c-ink">
+      <nav aria-label={classic.copy.mainNav} className="mx-auto flex max-w-[1200px] items-center justify-between gap-4 px-5 py-3 sm:px-8">
+        <Link href={classicPage('home').path} className="whitespace-nowrap text-[30px] leading-none text-c-ink">
           <NameLogo />
         </Link>
 

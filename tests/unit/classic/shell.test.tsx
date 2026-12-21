@@ -8,7 +8,7 @@ import { importsOf } from '../importGraph'
 let pathname = '/classic'
 vi.mock('next/navigation', () => ({ usePathname: () => pathname }))
 
-const config = vi.hoisted(() => ({ enabled: true }))
+const config = vi.hoisted(() => ({ enabled: true, reversed: false }))
 vi.mock('@/content/classic', async (orig) => {
   const mod = await orig<typeof import('@/content/classic')>()
   return {
@@ -17,6 +17,10 @@ vi.mock('@/content/classic', async (orig) => {
       ...mod.classic,
       get returnPopup() {
         return { ...mod.classic.returnPopup, enabled: config.enabled }
+      },
+      // Reordering the pages is a normal edit to the config: nothing may depend on where a page sits.
+      get pages() {
+        return config.reversed ? [...mod.classic.pages].reverse() : mod.classic.pages
       },
     },
   }
@@ -35,6 +39,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   pathname = '/classic'
   config.enabled = true
+  config.reversed = false
   sessionStorage.clear()
 })
 afterEach(() => {
@@ -124,6 +129,20 @@ describe('ClassicNav', () => {
     expect(current.every((a) => a.textContent === 'Projects')).toBe(true)
   })
 
+  it('still marks Projects current on a project page when the pages are reordered', () => {
+    config.reversed = true
+    pathname = '/classic/projects/aura'
+    renderNav()
+    const current = screen.getAllByRole('link', { current: 'page' })
+    expect(current.length).toBeGreaterThan(0)
+    expect(current.every((a) => a.textContent === 'Projects')).toBe(true)
+  })
+
+  it('is labelled from the classic copy', () => {
+    renderNav()
+    expect(screen.getByRole('navigation', { name: classic.copy.mainNav })).toBeInTheDocument()
+  })
+
   it('marks Home current at the root, and ignores a trailing slash', () => {
     pathname = '/classic/about/'
     renderNav()
@@ -183,7 +202,7 @@ describe('ClassicShell', () => {
     )
     const root = container.firstElementChild as HTMLElement
     expect(root).toHaveAttribute('data-site', 'classic')
-    expect(screen.getByRole('link', { name: /skip to content/i })).toHaveAttribute('href', '#main')
+    expect(screen.getByRole('link', { name: classic.copy.skipToContent })).toHaveAttribute('href', '#main')
     expect(screen.getByRole('main')).toHaveAttribute('id', 'main')
     expect(screen.getByRole('main')).toHaveTextContent('Body')
     expect(screen.getByRole('contentinfo')).toBeInTheDocument()

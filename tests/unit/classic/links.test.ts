@@ -1,8 +1,24 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { projects } from '@/content/projects'
 import { classic } from '@/content/classic'
+import { profileSections } from '@/content/profile'
+import { places } from '@/content/world'
+import { placeHref } from '@/lib/world/route'
 import { classicProjectPath } from '@/lib/classic/paths'
 import { classicHrefFor, planetHrefFor } from '@/lib/classic/links'
+
+/** A profile section the classic site has no page for, as a new one would be until it gets one. */
+const UNTWINNED = vi.hoisted(() => ({
+  id: 'untwinned',
+  label: 'Untwinned',
+  href: '/untwinned',
+  title: 'Untwinned',
+  description: 'A section with no classic page.',
+}))
+vi.mock('@/content/profile', async (orig) => {
+  const mod = await orig<typeof import('@/content/profile')>()
+  return { ...mod, profileSections: [...mod.profileSections, UNTWINNED] }
+})
 
 describe('classicHrefFor', () => {
   it('maps the planet root and profile pages', () => {
@@ -31,6 +47,15 @@ describe('classicHrefFor', () => {
   it('falls back to the classic home', () => {
     expect(classicHrefFor('/places/nope')).toBe('/classic')
     expect(classicHrefFor('/whatever')).toBe('/classic')
+  })
+
+  it('falls back to the classic home for a profile section with no classic page, instead of throwing', () => {
+    expect(classicHrefFor(UNTWINNED.href)).toBe('/classic')
+  })
+
+  it('answers for every profile section and every place', () => {
+    for (const section of profileSections) expect(classicHrefFor(section.href), section.href).toMatch(/^\/classic/)
+    for (const place of places) expect(classicHrefFor(placeHref(place.id)), place.id).toMatch(/^\/classic/)
   })
 })
 
