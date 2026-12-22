@@ -55,12 +55,13 @@ export const build = {
   // point of this block, and the figures underneath are the evidence.
   statement: 'I still write production code.',
   context:
-    'Six of these use AI in production, and all of them have to pass audits. Documents go in as PDFs and images and come back as structured data that matches a set schema. Each result has a confidence score, which decides whether it posts on its own, waits for a person to check it, or gets rejected.',
+    'Six of the platforms I’ve built use AI in production, and all of them have to pass audits. Documents go in as PDFs and images and come back as structured data that matches a set schema. Each result has a confidence score, which decides whether it posts on its own, waits for a person to check it, or gets rejected.',
+  // `project` names the project a figure is about, so a page can link to it.
   figures: [
     { value: '10 of 14', label: 'enterprise platforms I built myself' },
     { value: '7 of 10', label: 'of those live in production, and I still maintain them' },
-    { value: '15+', label: 'sites running AURA at no extra cost' },
-    { value: '6 weeks', label: 'kickoff to a production-ready client portal that kept the contract' },
+    { value: '15+', label: 'sites running AURA, the accessibility toolbar I built, at no extra cost', project: 'aura' },
+    { value: '6 weeks', label: 'kickoff to a production-ready client portal that kept the contract', project: '403hq' },
   ],
 } as const
 

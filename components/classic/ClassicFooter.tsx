@@ -46,11 +46,7 @@ export function ClassicFooter() {
         </div>
       </div>
       <p className="mx-auto max-w-[1200px] px-5 pb-10 text-sm text-c-muted sm:px-8">
-        <span>
-          © {new Date().getFullYear()} {site.name}
-        </span>
-        <span aria-hidden> · </span>
-        <span>{classic.copy.footerNote}</span>
+        © {new Date().getFullYear()} {site.name}
       </p>
     </footer>
   )

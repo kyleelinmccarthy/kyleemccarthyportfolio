@@ -173,14 +173,14 @@ describe('ClassicNav', () => {
 })
 
 describe('ClassicFooter', () => {
-  it('has the contact links, the résumé, the interactive link, the year and the note', () => {
+  it('has the contact links, the résumé, the interactive link, and the year', () => {
     pathname = '/classic/art'
     render(<ClassicFooter />)
     expect(document.querySelector('a[href^="mailto:"]')).not.toBeNull()
     expect(document.querySelector('a[href$=".pdf"][download]')).not.toBeNull()
     expect(screen.getByRole('link', { name: classic.copy.interactive })).toHaveAttribute('href', '/places/art')
     expect(screen.getByText(new RegExp(`© ${new Date().getFullYear()} Kylee McCarthy`))).toBeInTheDocument()
-    expect(screen.getByText(classic.copy.footerNote)).toBeInTheDocument()
+    expect(document.body.textContent).not.toMatch(/planet/i)
   })
 
   it('opens external links in a new tab, with the words for a screen reader', () => {

@@ -3,7 +3,8 @@ import type { ReactNode } from 'react'
 import { resumeLabel } from '@/content/about'
 import { site } from '@/content/site'
 import type { DistrictId } from '@/content/types'
-import { isClassicPath } from '@/lib/classic/paths'
+import { classicProjectPath, isClassicPath } from '@/lib/classic/paths'
+import { projectBySlug } from '@/lib/classic/projects'
 import { profileCopy } from '@/content/profile'
 import { EXTERNAL_LINK } from '@/lib/profile'
 
@@ -149,16 +150,33 @@ export function ResumeButton() {
   )
 }
 
-/** A row of big numbers, each with the words that say what it counts. */
-export function Figures({ figures }: { figures: readonly { value: string; label: string }[] }) {
+/** A figure: its value, the words that say what it counts, and the project it is about, if one. */
+export type Figure = { value: string; label: string; project?: string }
+
+/**
+ * A row of big numbers, each with the words that say what it counts. A figure
+ * about one project links to that project's page, so no number stands alone.
+ */
+export function Figures({ figures }: { figures: readonly Figure[] }) {
   return (
     <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-[repeat(auto-fit,minmax(200px,1fr))]">
-      {figures.map((f) => (
-        <div key={f.label} className="flex flex-col rounded-2xl border border-c-ink/15 bg-c-surface p-5">
-          <dt className="mt-1 text-sm leading-snug text-c-muted [order:2]">{f.label}</dt>
-          <dd className="m-0 font-display text-4xl font-semibold text-c-ink [order:1]">{f.value}</dd>
-        </div>
-      ))}
+      {figures.map((f) => {
+        const project = f.project ? projectBySlug(f.project) : undefined
+        return (
+          <div key={f.label} className="flex flex-col rounded-2xl border border-c-ink/15 bg-c-surface p-5">
+            <dt className="mt-1 text-sm leading-snug text-c-muted [order:2]">{f.label}</dt>
+            <dd className="m-0 font-display text-4xl font-semibold text-c-ink [order:1]">{f.value}</dd>
+            {project && (
+              <dd className="m-0 mt-3 text-sm [order:3]">
+                <Link href={classicProjectPath(project.slug)} className="font-semibold text-c-ink underline decoration-c-gold decoration-2 underline-offset-4">
+                  {project.name}
+                  <span aria-hidden> →</span>
+                </Link>
+              </dd>
+            )}
+          </div>
+        )
+      })}
     </dl>
   )
 }

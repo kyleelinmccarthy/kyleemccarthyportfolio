@@ -9,6 +9,7 @@ describe('ProjectCard', () => {
     const { container } = render(<ProjectCard project={beacon} tint="works" />)
     expect(screen.getByRole('link').getAttribute('href')).toBe('/classic/projects/beacon')
     expect(screen.getByText(beacon.name)).toBeTruthy()
+    expect(screen.getByText(beacon.headline)).toBeTruthy()
     expect(container.querySelectorAll('li').length).toBeLessThanOrEqual(4)
   })
 

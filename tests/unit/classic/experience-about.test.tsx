@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import ExperiencePage from '@/app/(classic)/classic/experience/page'
 import AboutPage from '@/app/(classic)/classic/about/page'
-import { about } from '@/content/about'
+import { about, build } from '@/content/about'
 import { classic } from '@/content/classic'
 import { skills } from '@/content/profile'
 import { education } from '@/content/timeline'
@@ -45,6 +45,19 @@ describe('classic about page', () => {
     const { container } = render(<AboutPage />)
     expect(screen.getByText(classic.copyOverrides.aboutLede)).toBeTruthy()
     expect(container.textContent).not.toContain(about.lede)
+  })
+
+  it('has no planet-only lead-in over its heading ("Hello, I’m" runs into her name on the planet)', () => {
+    const { container } = render(<AboutPage />)
+    expect(container.textContent).not.toContain(about.eyebrow)
+  })
+
+  it('names what each figure is about, and links the one about AURA to its page', () => {
+    render(<AboutPage />)
+    expect(build.context).not.toMatch(/\bthese\b/)
+    const aura = build.figures.find((f) => 'project' in f && f.project === 'aura')!
+    expect(aura.label).toMatch(/accessibility/i)
+    expect(screen.getByRole('link', { name: /AURA/ })).toHaveAttribute('href', '/classic/projects/aura')
   })
 
   it('has one h1 and no skipped heading levels', () => {

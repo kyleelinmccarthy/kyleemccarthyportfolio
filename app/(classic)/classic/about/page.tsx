@@ -1,5 +1,5 @@
 import { Reveal } from '@/components/classic/Reveal'
-import { Card, Divider, Eyebrow, Figures, Section } from '@/components/classic/ui'
+import { Card, Divider, Figures, Section } from '@/components/classic/ui'
 import { about, build, lead } from '@/content/about'
 import { classic } from '@/content/classic'
 import { offTheClock } from '@/content/interests'
@@ -11,13 +11,13 @@ export const metadata = classicMetadata('about')
 
 /**
  * About. The lede is the classic site's own: `about.lede` points at the
- * planet's other pages, so it is not used here.
+ * planet's other pages, and `about.eyebrow` runs into her name on the planet
+ * ("Hello, I'm" / "Kylee McCarthy"), so neither is used here.
  */
 export default function ClassicAbout() {
   return (
     <>
       <section className="mx-auto w-full max-w-[1200px] px-5 pb-2 pt-12 sm:px-8 sm:pt-16">
-        <Eyebrow>{about.eyebrow}</Eyebrow>
         <h1 className="font-display text-5xl font-semibold leading-[1.05] text-c-ink sm:text-6xl">{classicPage('about').title}</h1>
         <p className="mt-5 max-w-[60ch] text-lg leading-relaxed text-c-muted">{classic.copyOverrides.aboutLede}</p>
       </section>

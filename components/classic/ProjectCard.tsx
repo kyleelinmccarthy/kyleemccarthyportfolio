@@ -7,8 +7,8 @@ import { Card, tintOf } from './ui'
 
 /**
  * A project as a card: its hero at 16:10 (or a tinted panel with its initial
- * when it has none), the name, what it is, its status and the first few tech
- * chips. The whole card links to the project's page. Wrap it in a Reveal.
+ * when it has none), the name, what it is in a line and in a sentence or two,
+ * its status and the first few tech chips. The whole card links to the project's page. Wrap it in a Reveal.
  */
 export function ProjectCard({ project, tint }: { project: Project; tint?: DistrictId }) {
   const hero = project.media?.hero
@@ -29,6 +29,7 @@ export function ProjectCard({ project, tint }: { project: Project; tint?: Distri
       </div>
       <h3 className="font-display text-xl font-semibold leading-snug text-c-ink [overflow-wrap:anywhere]">{project.name}</h3>
       <p className="mt-1 text-sm text-c-muted">{project.descriptor}</p>
+      <p className="mt-3 text-[15px] leading-relaxed text-c-ink">{project.headline}</p>
       <p className="mt-3 font-mono text-[12px] uppercase tracking-[0.14em]" style={{ color: tintOf(tint) }}>
         {projectStatusLabel(project)}
       </p>

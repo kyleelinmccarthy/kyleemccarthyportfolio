@@ -1,11 +1,11 @@
 import Image from 'next/image'
 import { artIntro } from '@/content/art'
-import { hero, lead, proof } from '@/content/about'
+import { hero, lead } from '@/content/about'
 import { classic } from '@/content/classic'
 import { site } from '@/content/site'
 import { employer, milestones } from '@/content/timeline'
 import { NameLogo } from '@/components/hud/NameLogo'
-import { ProjectCard } from '@/components/classic/ProjectCard'
+import { ProjectFeature } from '@/components/classic/ProjectFeature'
 import { Reveal } from '@/components/classic/Reveal'
 import { Button, Card, Divider, Eyebrow, Figures, ResumeButton, Section } from '@/components/classic/ui'
 import { artMedia } from '@/lib/artGroups'
@@ -21,7 +21,12 @@ const featured = classic.featured.flatMap((slug) => {
   return project ? [{ project, tint: projectGroup(slug) }] : []
 })
 
-/** The traditional site's front page: who she is, her best work, her current role, and a taste of the rest. */
+/**
+ * The traditional site's front page: who she is, then her work as case studies
+ * (what each is, the problem, the result), then her current role with the
+ * numbers behind it, and a taste of the rest. No number appears without the
+ * words that say what it counts.
+ */
 export default function ClassicHome() {
   const current = newestFirst(milestones)[0]
   const artImage = artMedia()[0]?.items[0]
@@ -50,23 +55,15 @@ export default function ClassicHome() {
         </div>
       </section>
 
-      <div className="mx-auto w-full max-w-[1200px] px-5 sm:px-8">
-        <Reveal>
-          <Figures figures={proof} />
-        </Reveal>
-      </div>
-
-      <Divider />
-
       <Section title={copy.featured}>
-        <ul className="m-0 grid list-none gap-6 p-0 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-16 lg:gap-24">
           {featured.map(({ project, tint }, i) => (
-            <Reveal as="li" key={project.slug} delay={(i % 3) * 0.08}>
-              <ProjectCard project={project} tint={tint} />
+            <Reveal key={project.slug}>
+              <ProjectFeature project={project} tint={tint} flip={i % 2 === 1} />
             </Reveal>
           ))}
-        </ul>
-        <p className="mt-8">
+        </div>
+        <p className="mt-14">
           <Button href={classicPage('projects').path} variant="ghost">
             {copy.allProjects}
           </Button>
@@ -86,6 +83,11 @@ export default function ClassicHome() {
             </Card>
           </Reveal>
         )}
+        <div className="mt-6">
+          <Reveal>
+            <Figures figures={lead.figures} />
+          </Reveal>
+        </div>
         <p className="mt-8">
           <Button href={classicPage('experience').path} variant="ghost">
             {copy.fullHistory}

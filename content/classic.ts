@@ -88,7 +88,9 @@ export const classic = {
   projectGroups: ['works', 'frenzy', 'hours'] as readonly DistrictId[],
   copy: {
     interactive: 'Interactive version',
-    featured: 'Featured projects',
+    featured: 'Selected work',
+    // Before a project's name on the link to its page: "Read about Beacon".
+    readProject: 'Read about',
     allProjects: 'All projects',
     experience: 'Experience',
     fullHistory: 'Full work history',
@@ -104,14 +106,14 @@ export const classic = {
     menu: 'Menu',
     mainNav: 'Main',
     skipToContent: 'Skip to content',
-    footerNote: 'Built from the same words as the planet.',
     notFoundTitle: 'Nothing here',
     notFoundBody: 'That page doesn’t exist. The projects are all listed on one page.',
     formHeading: 'Send me a message',
     formSent: 'Sent. I’ll write back.',
   },
   copyOverrides: {
-    aboutLede: 'The projects and the art each have their own page. This is the background behind both.',
+    aboutLede:
+      'I’m Kylee McCarthy, Director of Technology Operations at National Benefit Services. I came to engineering from benefits administration, and I still write production code while running the department. Outside work I make art, write, and homeschool my kids.',
   },
   // The line on the planet that points here. Only `link` is a link.
   entry: { before: 'Prefer a more traditional website? View that ', link: 'here', after: '.' },
