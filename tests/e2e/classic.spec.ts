@@ -162,9 +162,30 @@ test.describe('between the planet and the classic site', () => {
     await expect(page.getByRole('link', { name: classic.entry.link, exact: true })).toHaveCount(1)
   })
 
+  test('on a phone a first-time visitor finds the line in her greeting, then under the headline once it closes', async ({ page }, info) => {
+    test.skip(info.project.name !== 'mobile', 'The phone layout.')
+    // The device's own size, then a short phone like most phone browsers.
+    for (const size of [null, { width: 390, height: 700 }]) {
+      if (size) await page.setViewportSize(size)
+      await page.goto('/')
+      await page.evaluate(() => sessionStorage.clear())
+      await page.reload()
+      const where = size ? `${size.width}×${size.height}` : 'device size'
+      const bubble = page.locator('#guide-bubble[data-greeting]')
+      await expect(bubble, where).toBeVisible()
+      const here = page.getByRole('link', { name: classic.entry.link, exact: true })
+      await expect(here, where).toHaveCount(1)
+      await expect(bubble.getByRole('link', { name: classic.entry.link, exact: true }), where).toBeInViewport({ ratio: 1 })
+      await expect(here).toHaveAttribute('href', '/classic')
+      await page.getByRole('button', { name: /explore/i }).click()
+      await expect(page.locator('.hud-classic'), where).toBeVisible()
+      await expect(page.locator('.hud-classic').getByRole('link', { name: classic.entry.link, exact: true })).toHaveAttribute('href', '/classic')
+    }
+  })
+
   test('on a phone the home line shows too, clear of the controls and the greeting', async ({ page }, info) => {
     test.skip(info.project.name !== 'mobile', 'The phone layout.')
-    // Already greeted this visit: on a short phone the line steps aside while her greeting is open (welcome.spec covers that room).
+    // Already greeted this visit: on a phone the line rides in her greeting while it is open (the test above).
     await page.addInitScript(() => sessionStorage.setItem('kym-guide-greeted', '1'))
     // The device's own size, then the narrowest phone the site is laid out for.
     for (const size of [null, { width: 360, height: 780 }]) {

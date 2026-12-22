@@ -5,7 +5,7 @@ import { classic } from '@/content/classic'
 import { classicHrefFor } from '@/lib/classic/links'
 import { normalisePath } from '@/lib/classic/paths'
 
-type Variant = 'header' | 'corner' | 'menu' | 'poster'
+type Variant = 'header' | 'greeting' | 'corner' | 'menu' | 'poster'
 
 /** The word "here", underlined in the accent: the only part of the line that is a link. */
 const HERE = 'text-ink underline decoration-accent decoration-2 underline-offset-[3px] hover:decoration-[3px]'
@@ -16,9 +16,11 @@ const HERE = 'text-ink underline decoration-accent decoration-2 underline-offset
  * this one does (a place's project lands on that project's page).
  *
  * - `header`: on the home page, under the proof figures, on a phone too (smaller there, and no
- *   wider than the proof row); it gives way with the headline. On a phone short of height it
- *   steps aside while the guide's greeting is open (`.hud-classic`, globals.css), as the
- *   header's greeting line does; the menu carries it meanwhile.
+ *   wider than the proof row); it gives way with the headline. On a phone it steps aside, with the
+ *   proof figures, while the guide's greeting is open (`.hud-classic`, globals.css), and the
+ *   greeting carries it.
+ * - `greeting`: the last line of the guide's greeting, on a phone only (`.guide-classic`), so
+ *   a first-time visitor on a phone sees it at the moment they choose how to look around.
  * - `corner`: a quiet line low in the frame's bottom right, on every other page: under the
  *   view readout, and below the tour bar, which it shares the foot of the screen with on a
  *   narrow window (so its line box is kept to 14px). The home page has the header one, and
@@ -63,6 +65,10 @@ export function ClassicLink({ variant }: { variant: Variant }) {
         </p>
       </div>
     )
+  }
+
+  if (variant === 'greeting') {
+    return <p className="guide-classic mb-0 mt-3 text-[13px] leading-[1.45] text-muted min-[821px]:hidden">{line}</p>
   }
 
   if (variant === 'corner') {

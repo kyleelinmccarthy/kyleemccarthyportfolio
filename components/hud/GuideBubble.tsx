@@ -10,6 +10,7 @@ import { guideSays, type GuideAction, type GuideRoute, type GuideSays } from '@/
 import { GUIDE_FACE } from '@/lib/guests'
 import { WELCOME_NO_ROOM, greetingOpen, welcomeShows } from '@/lib/world/welcome'
 import { ChangeCharacter } from './ChangeCharacter'
+import { ClassicLink } from './ClassicLink'
 import { StartTourLink } from './StartTourLink'
 import { companions, useCompanions } from './companionStore'
 import { useTheme } from './ThemeProvider'
@@ -124,7 +125,9 @@ function Face() {
  * `welcomeShows`), and the character control is the one under the visitor's
  * figure there, in place of the bubble's own. On a phone the header's
  * greeting line and the legend step aside for as long as her greeting is open
- * (`data-greeting`, globals.css), and a screen with no room for the pair
+ * (`data-greeting`, globals.css), the line to the traditional site moves from under
+ * the headline into the greeting (the proof figures step aside to make it room),
+ * and a screen with no room for the pair
  * (`WELCOME_NO_ROOM`) gets her greeting without it.
  */
 export function GuideBubble({
@@ -197,6 +200,7 @@ export function GuideBubble({
                   ))}
                 </div>
               )}
+              {greeting && <ClassicLink variant="greeting" />}
             </>
           )
         )}

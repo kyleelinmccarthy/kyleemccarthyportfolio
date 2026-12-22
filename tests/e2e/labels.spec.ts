@@ -16,6 +16,8 @@ test.describe('on a phone, from afar', () => {
   test('district tags are compact, their names alone, and never over a place’s pin', async ({ page }) => {
     drivesTheCanvas()
     await page.emulateMedia({ reducedMotion: 'reduce' })
+    // As a visitor sees it once greeted: while her greeting is open the welcome pair stands over the planet, and the tags under it step aside.
+    await page.addInitScript(() => sessionStorage.setItem('kym-guide-greeted', '1'))
     await page.goto('/')
     await expect(page.locator('[data-quality] canvas')).toBeVisible({ timeout: 15000 })
     await expect(rig(page)).toHaveAttribute('data-rig-autorotate', 'false')

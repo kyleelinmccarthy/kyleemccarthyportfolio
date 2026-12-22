@@ -59,7 +59,10 @@ describe('the guide’s bubble', () => {
     const bubble = document.getElementById('guide-bubble')!
     expect(bubble).toHaveTextContent(guide.greeting.usual)
     expect(screen.getByRole('link', { name: new RegExp(`^${guide.tour.start} ?: Home$`) })).toHaveAttribute('href', '/places/home')
+    // The way to the traditional site rides in the greeting (shown on a phone only: CSS).
+    expect(within(bubble).getByRole('link', { name: 'here' })).toHaveAttribute('href', '/classic')
     fireEvent.click(screen.getByRole('button', { name: guide.tour.alone }))
+    expect(within(bubble).queryByRole('link', { name: 'here' })).toBeNull()
     // The bubble folds to her face; closing it is not a new line, so nothing new is said.
     expect(bubble).not.toHaveTextContent(guide.greeting.usual)
     expect(live).toHaveTextContent(`Kylee says: ${guide.greeting.usual}`)
