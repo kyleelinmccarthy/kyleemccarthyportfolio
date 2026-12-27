@@ -3,7 +3,7 @@ import sitemap from '@/app/sitemap'
 import { lead } from '@/content/about'
 import { profileCopy, profileSections, skills, summary } from '@/content/profile'
 import { site } from '@/content/site'
-import { education, employer, milestones } from '@/content/timeline'
+import { education, employer, growth, milestones } from '@/content/timeline'
 import { contactLinks, displayUrl, EXTERNAL_LINK, newestFirst, profileSection, profileSectionFromPath, roleDates } from '@/lib/profile'
 import { profileMetadata } from '@/lib/profileMetadata'
 import { personJsonLd } from '@/lib/structuredData'
@@ -67,8 +67,14 @@ describe('the about section’s facts', () => {
   })
 
   it('has the summary and three proof figures', () => {
-    expect(summary).toMatch(/^I taught myself to code by automating my own job/)
+    expect(summary.length).toBeGreaterThan(0)
     expect(lead.figures).toHaveLength(3)
+  })
+
+  // Kylee, 2026-12-27: the story is how she leads; never that the team got smaller, which reads as cutting staff.
+  it('never frames the results as a smaller team', () => {
+    const story = [summary, lead.statement, lead.context, ...lead.figures.map((f) => f.label), growth.note, ...milestones.flatMap((m) => [m.detail, ...m.points])]
+    for (const line of story) expect(line).not.toMatch(/fewer (of us|people)|smaller (team|one)|team got smaller|headcount/i)
   })
 })
 

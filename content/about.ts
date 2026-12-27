@@ -20,7 +20,7 @@
  */
 export const hero = {
   headline: 'There’s always a better way, and I enjoy trying to find it.',
-  why: 'I’m a full-stack developer, and design is my specialty. I build the database and the screens people use. At work that means benefits portals and internal tools. At home it’s games, art and apps for my family.',
+  why: 'At work I build benefits portals and internal tools, and I run the department that builds the rest. At home I make games, art and apps for my family.',
 } as const
 
 // Written as Kylee talking about herself, not as a résumé with
@@ -37,15 +37,19 @@ export const about = {
   },
 } as const
 
+/**
+ * How she leads, in the order she tells it (2026-12-27): new tools, clear ways of working, coaching, and a happier
+ * team, with more getting done as the result of those, never the headline.
+ */
 export const lead = {
-  eyebrow: 'The day job',
-  statement: 'I lead a twenty-person technology department.',
+  eyebrow: 'How I lead',
+  statement: 'I lead a 20-person department, and most of my time goes into the people and how we work.',
   context:
-    'My team delivers about five times what it used to, and there are fewer of us every year. Help desk volume is the lowest we have on record and satisfaction is the highest. Those numbers belong to the team. My part was changing how work moves through the department.',
+    'I moved us to AI-assisted development and wrote the standards that go with it, for code review, testing and documentation. None of those existed before. Every new app starts from the same starter project and design system, and documentation is part of finishing the work. I coach our newer supervisors as they learn to run their own teams. Our staff and the people we support are the happiest we’ve measured, help desk tickets are the lowest on record, and the department gets about five times as much done in a year. That’s the team’s work. My part was giving them better tools and a clearer way to do it.',
   figures: [
-    { value: '200', label: 'backlog items my team delivers a year, up from about 40' },
-    { value: '20', label: 'people in the department I lead' },
-    { value: '1 → 14', label: 'enterprise projects since 2023' },
+    { value: 'Highest', label: 'staff and user satisfaction we’ve recorded' },
+    { value: 'Lowest', label: 'help desk volume we’ve recorded' },
+    { value: '5×', label: 'the work the department delivers in a year, from about 40 backlog items to 200' },
   ],
 } as const
 
@@ -66,16 +70,14 @@ export const build = {
 } as const
 
 /**
- * The proof under the headline on the home page: three of the figures above,
- * the ones that say "a leader who delivers" at a glance (what the team
- * delivers, how many people she leads, how much of it she built herself).
- * The values are the figures' own; the labels are shortened from theirs to
- * read in a moment. The arrival counts the numbers up (`lib/arrival.ts`).
+ * The proof under the headline on the home page: how her team is doing, as results of how she leads (her choice,
+ * 2026-12-27): satisfaction, help desk volume, then what gets delivered. The values are `lead`'s own; the labels are
+ * shortened to read in a moment. The arrival counts up any number in a value (`lib/arrival.ts`); a word just shows.
  */
 export const proof = [
-  { value: lead.figures[0].value, label: 'backlog items a year, up from ~40' },
-  { value: lead.figures[1].value, label: 'people I lead' },
-  { value: build.figures[0].value, label: 'enterprise platforms I built' },
+  { value: lead.figures[0].value, label: 'team and user satisfaction on record' },
+  { value: lead.figures[1].value, label: 'help desk volume on record' },
+  { value: lead.figures[2].value, label: 'more work delivered a year' },
 ] as const
 
 /** The words of the arrival's own control. */

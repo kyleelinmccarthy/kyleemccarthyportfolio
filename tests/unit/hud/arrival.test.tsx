@@ -55,11 +55,13 @@ describe('the proof row', () => {
     const { Proof } = await import('@/components/hud/Proof')
     const { container } = render(<Proof counting />)
     const counts = [...container.querySelectorAll<HTMLElement>('.proof-count')]
-    expect(counts).toHaveLength(3)
-    expect(counts.map((c) => c.style.getPropertyValue('--to'))).toEqual(['200', '20', '10'])
-    expect(counts.map((c) => c.style.getPropertyValue('--digits'))).toEqual(['3', '2', '2'])
-    // The rest of a value stays as it is.
-    expect(container.textContent).toContain(' of 14')
+    // Only a value with a number in it counts; a word (as "Highest") just shows.
+    const numbers = proof.map((f) => /\d+/.exec(f.value)?.[0]).filter((n): n is string => n !== undefined)
+    expect(numbers.length).toBeGreaterThan(0)
+    expect(counts.map((c) => c.style.getPropertyValue('--to'))).toEqual(numbers)
+    expect(counts.map((c) => c.style.getPropertyValue('--digits'))).toEqual(numbers.map((n) => String(n.length)))
+    // The rest of every value stays as it is.
+    for (const f of proof) expect(container.textContent).toContain(f.value.replace(/\d+/, ''))
   })
 })
 

@@ -76,9 +76,13 @@ export const profileCopy = {
   },
 } as const
 
-/** The résumé's summary, word for word. */
+/**
+ * Her summary, as the About page and the classic Experience page open on. Rewritten on 2026-12-27 to lead with how
+ * she leads (new tools, standards, coaching, a happier team) instead of headcount; the résumé PDF is being brought in
+ * line with it.
+ */
 export const summary =
-  'I taught myself to code by automating my own job, and now lead a 20-person technology department. I still write production code, so the standards and tooling I put in place fit how the work actually happens — delivery is five times what it was, with fewer people and the highest satisfaction the department has recorded. I’m looking to do this again somewhere technology is central to what the business does and the ambition matches what a team like this can build.'
+  'I’m a hands-on technology director. I lead a 20-person department across software engineering, help desk and our Azure cloud, and I still write production code. I moved the team to AI-assisted development, wrote the standards we work by, and coach our new supervisors as they learn to lead. Our staff and the people we support are the most satisfied they’ve been since we started measuring, and we get about five times as much done in a year. I taught myself to code by automating my own job. Next, I want to own an engineering roadmap, from idea to production, somewhere technology is central to the business.'
 
 export interface SkillGroup {
   group: string

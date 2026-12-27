@@ -54,26 +54,28 @@ export const milestones: Milestone[] = [
   {
     from: 'Nov 2022',
     title: 'Director of Technology Operations',
-    detail: 'Leading a twenty-person department, remote from Saratoga Springs, UT.',
+    detail:
+      'Leading a 20-person department across software engineering, help desk and our Azure cloud. I brought in AI-assisted development, set the standards we work by and coach our new supervisors. I still build, too.',
     points: [
-      'Grew delivery from about 40 backlog items a year to 200, with a smaller team each year. Enterprise projects went from 1 completed in 2023 to 14 today — 9 in production, 5 in active development. I built 10 of the 14 myself; 7 of those are live, and I still maintain them.',
-      'Built the engineering operating model the department runs on: a design system, a project template every codebase starts from, and a versioned standards plugin that enforces itself in CI. Documentation is part of the definition of done, so decisions outlast the people who made them.',
-      'Brought the department onto AI-assisted development and built the review, testing and documentation standards that came with it — none of which existed before.',
-      'Made the case to build rather than buy, then delivered it as the primary engineer. The project tracker, accessibility vendor and engagement tool we licensed are already retired and replaced; the recordkeeping platform is next.',
-      'Help desk volume fell to its lowest recorded level and satisfaction rose to its highest, from business users and staff alike, while I moved newly promoted supervisors into running their own teams.',
+      'Moved the department to AI-assisted development and wrote the review, testing and documentation standards that go with it. None of them existed before. Built the AI code review that checks every pull request against them.',
+      'Set up how the department works: a design system, a starter project every new app begins from, and a versioned standards plugin enforced in CI/CD. Documentation is part of finishing the work, so decisions outlast the people who made them.',
+      'Mentored newly promoted supervisors into leading their own teams, ran performance reviews, and built the take-home assessment we use to hire engineers.',
+      'Staff and business users are the most satisfied they’ve been since we started measuring, and help desk volume is the lowest on record.',
+      'Delivery grew from about 40 backlog items a year to 200. Enterprise projects went from 1 completed in 2023 to 14, with 9 in production and 5 in active development. Personally built 10 of the 14, and 7 of those are live.',
+      'Made the case to build instead of buy and retired three licensed products: the project tracker, the accessibility vendor and the employee engagement tool. The recordkeeping platform is next.',
     ],
   },
 ]
 
 /** Project completions per year — the curve that animates in. */
 export const growth = {
-  label: 'Projects my team delivered per year, after I rebuilt how we work',
+  label: 'Backlog items the department delivered each year',
   series: [
     { period: 'Inherited', value: 40 },
     { period: 'Year one', value: 130 },
     { period: 'Year two', value: 200 },
   ],
-  note: 'Same team, then a smaller one. Enterprise delivery followed the same curve, from 1 completed project to 14 — 9 in production, 5 in development. I changed the systems; they did the work.',
+  note: 'The jump came from changing how we work: AI-assisted development, shared standards and coaching for new supervisors. Enterprise projects followed, from 1 completed to 14, with 9 in production and 5 in development. The team did the work.',
 } as const
 
 /** Education, most recent first, from the résumé. */
