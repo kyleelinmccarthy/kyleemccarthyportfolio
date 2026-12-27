@@ -33,17 +33,21 @@ describe('ClassicLink', () => {
     expect(line).toHaveClass('max-[820px]:w-[min(calc(100vw-52px),270px)]')
   })
 
-  it('on a phone, while her greeting is open, the line moves from under the headline into the greeting, and the numbers step aside for it', () => {
+  it('while her greeting is open, on any screen, the line moves from under the headline into the greeting', () => {
     pathname = '/'
     render(<ClassicLink variant="header" />)
     expect(screen.getByRole('link').closest('p')).toHaveClass('hud-classic')
     const css = readFileSync('app/globals.css', 'utf8')
-    // Any phone, whatever its height: not only a short one.
-    const rule = /@media \(max-width: 820px\) \{\s*body:has\(\.guide-bubble\[data-greeting\]\) :is\(\.hud-classic, \[data-proof\]\) \{\s*display: none;/
-    expect(css).toMatch(rule)
+    // Not inside a media query: a wide screen too.
+    expect(css).toMatch(/\n  body:has\(\.guide-bubble\[data-greeting\]\) \.hud-classic \{\s*display: none;/)
   })
 
-  it('the greeting line is the entry line with only "here" linked, shown on a phone only', () => {
+  it('on a phone the numbers step aside too while her greeting is open, to make the bubble room', () => {
+    const css = readFileSync('app/globals.css', 'utf8')
+    expect(css).toMatch(/@media \(max-width: 820px\) \{\s*body:has\(\.guide-bubble\[data-greeting\]\) \[data-proof\] \{\s*display: none;/)
+  })
+
+  it('the greeting line is the entry line with only "here" linked, shown on every screen', () => {
     pathname = '/'
     render(<ClassicLink variant="greeting" />)
     const link = screen.getByRole('link')
@@ -52,7 +56,7 @@ describe('ClassicLink', () => {
     const line = link.closest('p')!
     expect(line).toHaveTextContent(LINE)
     expect(line).toHaveClass('guide-classic')
-    expect(line).toHaveClass('min-[821px]:hidden')
+    expect(line.className).not.toMatch(/hidden/)
   })
 
   it('the corner line points at the classic twin of the page it is on', () => {

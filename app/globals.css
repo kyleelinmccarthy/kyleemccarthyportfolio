@@ -1154,12 +1154,16 @@
     }
   }
   /*
-   * A phone, while her greeting is open: the way to the traditional site rides in the greeting (ClassicLink's
-   * greeting line), which makes the bubble taller, so the header's numbers and its own copy of that line step
-   * aside to make the room. Both come back under the headline the moment the greeting closes.
+   * While her greeting is open the way to the traditional site rides in it (ClassicLink's greeting line), where
+   * the eye goes first, and the header's own copy of the line steps aside; it comes back under the headline the
+   * moment the greeting closes. On a phone that makes the bubble taller than the room allows, so the header's
+   * numbers step aside with it.
    */
+  body:has(.guide-bubble[data-greeting]) .hud-classic {
+    display: none;
+  }
   @media (max-width: 820px) {
-    body:has(.guide-bubble[data-greeting]) :is(.hud-classic, [data-proof]) {
+    body:has(.guide-bubble[data-greeting]) [data-proof] {
       display: none;
     }
   }

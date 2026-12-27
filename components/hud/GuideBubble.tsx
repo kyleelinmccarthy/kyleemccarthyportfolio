@@ -120,14 +120,15 @@ function Face() {
  * phone at a place it starts folded to a chip with her face, and opens on a
  * tap. With hints hidden it is that chip alone, which brings them back.
  * Docked and open, no map label shows under it (`data-covers-labels`).
+ * Her greeting ends with the way to the traditional site (`ClassicLink`), which
+ * steps aside from under the headline for as long as the greeting is open.
  *
  * While her greeting is open the welcome pair stands beside it (`Welcome`,
  * `welcomeShows`), and the character control is the one under the visitor's
  * figure there, in place of the bubble's own. On a phone the header's
  * greeting line and the legend step aside for as long as her greeting is open
- * (`data-greeting`, globals.css), the line to the traditional site moves from under
- * the headline into the greeting (the proof figures step aside to make it room),
- * and a screen with no room for the pair
+ * (`data-greeting`, globals.css; the proof figures too, to make the bubble room), and a
+ * screen with no room for the pair
  * (`WELCOME_NO_ROOM`) gets her greeting without it.
  */
 export function GuideBubble({

@@ -152,14 +152,20 @@ test.describe('between the planet and the classic site', () => {
     await expect(page.getByRole('link', { name: classic.copy.interactive }).first()).toBeAttached()
   })
 
-  test('on the home page the line stands under the headline and leads to the classic home', async ({ page }) => {
+  test('on the home page a first-time visitor finds the line in her greeting, then under the headline once it closes', async ({ page }) => {
     await page.goto('/')
+    const bubble = page.locator('#guide-bubble[data-greeting]')
+    await expect(bubble).toBeVisible()
     const here = page.getByRole('link', { name: classic.entry.link, exact: true })
-    await expect(here).toBeVisible()
+    // One at a time, and the home page has no corner line.
+    await expect(here).toHaveCount(1)
+    await expect(bubble.getByRole('link', { name: classic.entry.link, exact: true })).toBeInViewport({ ratio: 1 })
     await expect(here.locator('xpath=..')).toHaveText(LINE)
     await expect(here).toHaveAttribute('href', '/classic')
-    // The home page has no corner line: the header's is the only one.
-    await expect(page.getByRole('link', { name: classic.entry.link, exact: true })).toHaveCount(1)
+    await page.getByRole('button', { name: /explore/i }).click()
+    await expect(page.locator('.hud-classic')).toBeVisible()
+    await expect(here).toHaveCount(1)
+    await expect(page.locator('.hud-classic').getByRole('link', { name: classic.entry.link, exact: true })).toHaveAttribute('href', '/classic')
   })
 
   test('on a phone a first-time visitor finds the line in her greeting, then under the headline once it closes', async ({ page }, info) => {
