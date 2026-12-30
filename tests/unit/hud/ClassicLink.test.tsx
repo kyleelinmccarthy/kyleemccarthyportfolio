@@ -59,26 +59,22 @@ describe('ClassicLink', () => {
     expect(line.className).not.toMatch(/hidden/)
   })
 
-  it('the corner line points at the classic twin of the page it is on', () => {
-    pathname = '/about'
-    render(<ClassicLink variant="corner" />)
-    expect(screen.getByRole('link', { name: 'here' })).toHaveAttribute('href', '/classic/about')
+  it('the header button is on every page, home too, named in plain words, and lands on the page\'s classic twin', () => {
+    for (const [path, twin] of [['/', '/classic'], ['/about', '/classic/about'], ['/places/beacon', '/classic/projects/beacon']]) {
+      pathname = path!
+      const { unmount } = render(<ClassicLink variant="button" />)
+      const link = screen.getByRole('link', { name: classic.entry.button })
+      expect(link).toHaveAttribute('href', twin)
+      expect(link).toHaveClass('hud-btn')
+      // On a phone the menu carries it.
+      expect(link.className).toMatch(/max-\[820px\]:hidden/)
+      unmount()
+    }
   })
 
-  it('the corner line renders nothing on the home page, which has the header one', () => {
-    pathname = '/'
-    const { container } = render(<ClassicLink variant="corner" />)
-    expect(container).toBeEmptyDOMElement()
-  })
-
-  it('the corner line is hidden on a phone, where the menu carries it', () => {
-    render(<ClassicLink variant="corner" />)
-    expect(screen.getByRole('link').closest('p')!.className).toMatch(/max-\[820px\]:hidden/)
-  })
-
-  it('the menu item is the whole line as one link, styled as a menu link', () => {
+  it('the menu item has the button\'s name, styled as a menu link', () => {
     render(<ClassicLink variant="menu" />)
-    const link = screen.getByRole('link', { name: LINE })
+    const link = screen.getByRole('link', { name: classic.entry.button })
     expect(link).toHaveAttribute('href', '/classic/projects/beacon')
     expect(link).toHaveClass('profile-menu-link')
   })
@@ -91,7 +87,7 @@ describe('ClassicLink', () => {
     expect(link.closest('p')).toHaveTextContent(LINE)
   })
 
-  it.each(['header', 'corner', 'menu', 'poster'] as const)('the %s variant is a plain anchor', (variant) => {
+  it.each(['button', 'header', 'greeting', 'menu', 'poster'] as const)('the %s variant is a plain anchor', (variant) => {
     render(<ClassicLink variant={variant} />)
     expect(screen.getByRole('link')).toBeInstanceOf(HTMLAnchorElement)
   })

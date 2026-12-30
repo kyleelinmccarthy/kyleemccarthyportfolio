@@ -239,6 +239,11 @@ interface Solid extends Placed {
   outline?: boolean
 }
 
+/** A part that can be drawn without its shine: dark hair or fur, which the pale rim and edge light would turn grey. */
+interface Shaded extends Solid {
+  matte?: boolean
+}
+
 /** The three extents of a geometry's bounding box, for its line width (`lineWidth`). */
 function extentsOf(geometry: BufferGeometry): number[] {
   if (!geometry.boundingBox) geometry.computeBoundingBox()
@@ -250,11 +255,11 @@ function extentsOf(geometry: BufferGeometry): number[] {
  * A cel-shaded part with an outline pushed out along its normals, thinner on a
  * small part (`lineWidth`), or as thin as the members it is built of (`members`).
  */
-function Inked({ geometry, color, at, rot, outline = true, members }: Solid & { geometry: BufferGeometry; members?: Vec3 }) {
+function Inked({ geometry, color, at, rot, outline = true, matte = false, members }: Shaded & { geometry: BufferGeometry; members?: Vec3 }) {
   const line = useMemo(() => lineWidth(members ?? extentsOf(geometry)), [geometry, members])
-  useRebatch(`${geometry.id}|${color}|${at}|${rot}|${outline}`)
+  useRebatch(`${geometry.id}|${color}|${at}|${rot}|${outline}|${matte}`)
   return (
-    <mesh geometry={geometry} material={celMaterial({ color }, 'kit')} position={at} rotation={rot} userData={BATCH} dispose={null}>
+    <mesh geometry={geometry} material={celMaterial({ color }, matte ? 'matte' : 'kit')} position={at} rotation={rot} userData={BATCH} dispose={null}>
       {outline && <mesh geometry={geometry} material={outlineShellMaterial(line)} userData={BATCH} dispose={null} />}
     </mesh>
   )
@@ -469,7 +474,7 @@ export function Roof({
  * Its rounded edges catch the edge light. Drawn at a detail that suits its
  * size (`softSegments`).
  */
-export function Rounded({ size, round = 0.4, ...rest }: Solid & { size: Vec3; round?: number }) {
+export function Rounded({ size, round = 0.4, ...rest }: Shaded & { size: Vec3; round?: number }) {
   const { across, down } = softSegments(Math.max(0, ...size.map((s) => (Number.isFinite(s) ? s : 0))) / 2)
   const geometry = useShared(geometryKey('rounded', size, round, across, down), () => fromMeshData(roundedMesh(size, round, across, down)))
   return <Inked geometry={geometry} {...rest} />
@@ -606,17 +611,17 @@ function sphere(across: number, down: number): BufferGeometry {
  * (`outlineScale`), the same width on every axis, and thinner on a small ball
  * (`lineWidth`).
  */
-export function Blob({ radius, squash = [1, 1, 1], color, at, rot, outline = true }: Solid & { radius: number; squash?: Vec3 }) {
+export function Blob({ radius, squash = [1, 1, 1], color, at, rot, outline = true, matte = false }: Shaded & { radius: number; squash?: Vec3 }) {
   // A ball with no size on some axis draws nothing: its shading would have no normals to work from.
   const size = blobAxes(radius, squash)
   const axes = size ? blobAxes(radius, squash, lineWidth(size.body.map((a) => a * 2))) : null
   const { across, down } = blobSegments(axes ? Math.max(...axes.body) : 0)
   const geometry = useShared(geometryKey('blob', across, down), () => sphere(across, down))
-  useRebatch(`${geometry.id}|${color}|${axes?.body}|${at}|${rot}|${outline}`)
+  useRebatch(`${geometry.id}|${color}|${axes?.body}|${at}|${rot}|${outline}|${matte}`)
   if (!axes) return null
   return (
     <group position={at} rotation={rot}>
-      <mesh geometry={geometry} material={celMaterial({ color }, 'kit')} scale={axes.body} userData={BATCH} dispose={null} />
+      <mesh geometry={geometry} material={celMaterial({ color }, matte ? 'matte' : 'kit')} scale={axes.body} userData={BATCH} dispose={null} />
       {outline && <mesh geometry={geometry} material={outlineMaterial} scale={axes.shell} userData={BATCH} dispose={null} />}
     </group>
   )
@@ -754,7 +759,7 @@ export function Water({ shape, rings = 4, tint, at, rot }: Placed & { shape: Poi
  * tufts and the cel shading picks out each one; their crests catch the edge
  * light. A round furry animal's body or head, a chick, a pompom.
  */
-export function Tufted({ radius, squash = [1, 1, 1], tufts = 40, depth = 0.12, ...rest }: Solid & { radius: number; squash?: Vec3; tufts?: number; depth?: number }) {
+export function Tufted({ radius, squash = [1, 1, 1], tufts = 40, depth = 0.12, ...rest }: Shaded & { radius: number; squash?: Vec3; tufts?: number; depth?: number }) {
   const widest = Math.max(0, ...squash.map((s) => (Number.isFinite(s) ? s : 0))) * (Number.isFinite(radius) ? Math.max(0, radius) : 0)
   const { across, down } = tuftSegments(widest, tufts)
   const geometry = useShared(geometryKey('tufted', radius, squash, tufts, depth, across, down), () => fromMeshData(tuftedMesh(radius, squash, tufts, depth, across, down)))

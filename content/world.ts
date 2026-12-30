@@ -24,7 +24,7 @@ export const places: Place[] = [
   { id: 'eliminated-site', district: 'frenzy', name: 'Eliminated — the website', descriptor: 'Marketing site and press kit', at: { lat: -19, lon: 67 }, model: 'billboard', height: 1.7, content: { kind: 'project', slug: 'eliminated-site' }, poster: '/media/eliminated/hero.jpg', posterSize: [920, 430] },
   { id: 'jimothy-and-pidge', district: 'frenzy', name: 'Jimothy & Pidge', descriptor: 'Shenanigans in Seattle', at: { lat: -5, lon: 74 }, model: 'alley', height: 2.5, content: { kind: 'project', slug: 'jimothy-and-pidge' }, weather: 'rain', poster: '/media/jimothy-and-pidge/hero.jpg', posterSize: [1232, 706] },
   { id: 'kingdoms-and-crowns', district: 'hours', name: 'Kingdoms & Crowns', descriptor: 'Homeschool planner with a 3D game', at: { lat: -24, lon: -96 }, model: 'castle', height: 2.3, content: { kind: 'project', slug: 'kingdoms-and-crowns' } },
-  { id: 'the-budget', district: 'hours', name: 'The Budget', descriptor: 'Budgeting by paycheck', at: { lat: -34, lon: -104 }, model: 'piggy-bank', height: 1.4, content: { kind: 'project', slug: 'the-budget' } },
+  { id: 'the-organizer', district: 'hours', name: 'The Organizer', descriptor: 'Budget, chores, meals and garden', at: { lat: -34, lon: -104 }, model: 'command-center', height: 1.85, content: { kind: 'project', slug: 'the-organizer' } },
   { id: 'ember-tattoo', district: 'hours', name: 'Ember Tattoo', descriptor: 'Website for a tattoo studio', at: { lat: -36, lon: -80 }, model: 'tattoo-shop', height: 1.5, content: { kind: 'project', slug: 'ember-tattoo' } },
   { id: 'art', district: 'studio', name: 'Art', descriptor: 'Digital, pencil, ink and paint', at: { lat: 47, lon: 116 }, model: 'easel', height: 1.6, content: { kind: 'gallery', set: 'art' }, poster: '/media/art/arcanevi.jpg', posterSize: [1600, 1013] },
   { id: 'tattoo-designs', district: 'studio', name: 'Tattoo designs', descriptor: 'Drawn for people who got them', at: { lat: 40, lon: 130 }, model: 'drafting-table', height: 1.4, content: { kind: 'gallery', set: 'tattoo' }, poster: '/media/tattoo/wrench-and-daisies.jpg', posterSize: [1600, 2009] },
@@ -54,7 +54,7 @@ export const tourFinale = 'post'
 export const tourStops: Record<DistrictId, string[]> = {
   home: ['home', 'work-philosophy', 'off-the-clock'],
   works: ['beacon', '403hq', 'aura', 'ruckus', 'nbs-website', 'syncbridge', 'on-the-go'],
-  hours: ['kingdoms-and-crowns', 'the-budget', 'ember-tattoo', 'dnd4noobs'],
+  hours: ['kingdoms-and-crowns', 'the-organizer', 'ember-tattoo', 'dnd4noobs'],
   frenzy: ['tiny-frenzy-games', 'eliminated', 'eliminated-site', 'jimothy-and-pidge'],
   studio: ['art', 'tattoo-designs'],
 }

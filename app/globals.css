@@ -148,6 +148,13 @@
       letter-spacing: 0.08em;
     }
   }
+  /* A small window, just wider than a phone: the controls are set closer (and the name smaller, `Header`), so the row never runs under the name. */
+  @media (min-width: 821px) and (max-width: 1000px) {
+    header nav .hud-btn {
+      padding-inline: 10px;
+      letter-spacing: 0.06em;
+    }
+  }
   .hud-btn-primary {
     background: var(--ink);
     color: var(--on-ink);
@@ -190,7 +197,7 @@
    * ───── The profile: About, Experience and Contact (ProfileNav, ProfilePanel, components/profile) ─────
    *
    * In the header the three stand side by side on one plate, set as the HUD's
-   * buttons are. Where the header has no room for them (under 1024px) one
+   * buttons are. Where the header has no room for them (under 1160px) one
    * Profile button opens them instead: a native <details>, so it works without
    * JavaScript. On the home page on a phone that button stands at the top
    * right, beside the name, clear of the controls at the bottom.
@@ -304,7 +311,7 @@
       border-bottom: 1px solid var(--line);
     }
   }
-  @media (max-width: 1023px) {
+  @media (max-width: 1159px) {
     .profile-links {
       display: none;
     }

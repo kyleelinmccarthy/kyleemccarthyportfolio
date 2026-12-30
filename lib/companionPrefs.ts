@@ -14,8 +14,8 @@ import { guestChoiceFrom } from '@/lib/guests'
  * as `lib/theme.ts`; storage is reached through `lib/deviceStorage.ts`.
  */
 
-/** localStorage: the visitor's character, as JSON of its three ids. (`kym-guest`, a retired preset's id, is ignored.) */
-export const GUEST_STORAGE_KEY = 'kym-guest-v2'
+/** localStorage: the visitor's character, as JSON of its three ids. Its version goes up when everyone should start again from the default; older keys are ignored. */
+export const GUEST_STORAGE_KEY = 'kym-guest-v3'
 /** sessionStorage: 'off' while the visitor has hidden the guide's hints this visit. */
 export const HINTS_STORAGE_KEY = 'kym-guide-hints'
 /** sessionStorage: '1' once the guide has greeted the visitor this visit. */
@@ -28,7 +28,7 @@ const MOST_STORED = 200
  * The character the visitor made: JSON of its three ids, each checked against
  * its option list on its own and replaced by the default's where it is not
  * one (`guestChoiceFrom`); anything that is not a small JSON object gives the
- * default. The old key (a preset's id) is never read.
+ * default. Older keys are never read.
  */
 export function readGuest(): GuestChoice {
   const value = read('local', GUEST_STORAGE_KEY)

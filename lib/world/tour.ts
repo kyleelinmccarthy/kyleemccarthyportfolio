@@ -26,11 +26,11 @@ export function isLastStop(id: string): boolean {
  */
 export const TOUR_DWELL = {
   /** The camera's flight in, and a moment to take the place in before reading. */
-  arriveMs: 3500,
-  /** Per character of the guide's line (about 200 words a minute). */
-  perCharMs: 55,
-  minMs: 7000,
-  maxMs: 14000,
+  arriveMs: 5000,
+  /** Per character of the guide's line (about 125 words a minute: a slow read, with a look at the place). */
+  perCharMs: 90,
+  minMs: 11000,
+  maxMs: 20000,
 } as const
 
 /** How long the playing tour stays at a place, in milliseconds. */

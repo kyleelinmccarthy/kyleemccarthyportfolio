@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { isLastStop, TOUR_DWELL, tourDwellMs, tourIndex, tourStep } from '@/lib/world/tour'
+import { guide } from '@/content/guide'
 import { tourOrder } from '@/content/world'
 
 describe('tour', () => {
@@ -37,6 +38,13 @@ describe('tour', () => {
     expect(isLastStop('post')).toBe(true)
     expect(isLastStop('home')).toBe(false)
     expect(isLastStop('nope')).toBe(false)
+  })
+
+  it('leaves time for a slow read of every line: no faster than 150 words a minute once the camera is there', () => {
+    for (const id of tourOrder) {
+      const words = guide.places[id]!.split(/\s+/).length
+      expect(tourDwellMs(id) - TOUR_DWELL.arriveMs, id).toBeGreaterThanOrEqual((words / 150) * 60_000)
+    }
   })
 
   it('stays longer where there is more to read, between the floor and the ceiling', () => {

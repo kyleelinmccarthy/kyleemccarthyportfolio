@@ -5,6 +5,7 @@ import { Header } from '@/components/hud/Header'
 import { IndexDrawerProvider, useIndexDrawer } from '@/components/hud/IndexDrawer'
 import { ThemeProvider } from '@/components/hud/ThemeProvider'
 import { hero, proof } from '@/content/about'
+import { classic } from '@/content/classic'
 import { site } from '@/content/site'
 
 function OpenState() {
@@ -66,15 +67,19 @@ describe('Header', () => {
     for (let el: HTMLElement | null = line; el; el = el.parentElement) expect(el.className).not.toMatch(/max-\[820px\]:hidden/)
   })
 
-  it('on a place page, the header has no entry line of its own (the frame carries it)', () => {
-    renderHeader(false)
-    expect(screen.queryByRole('link', { name: 'here' })).not.toBeInTheDocument()
+  it('on every page the way to the traditional site is a button in the bar, never folded into another control', () => {
+    for (const home of [true, false]) {
+      const { unmount } = renderHeader(home)
+      const button = screen.getByRole('navigation', { name: 'Main' }).querySelector(':scope > a[href^="/classic"]')!
+      expect(button).toHaveTextContent(classic.entry.button)
+      unmount()
+    }
   })
 
   it('the phone menu carries the way to the classic site, with the other folded controls', () => {
     renderHeader(false)
-    const item = screen.getByRole('link', { name: 'Prefer a more traditional website? View that here.' })
-    expect(item.closest('.profile-menu-phone')).not.toBeNull()
+    const item = screen.getAllByRole('link', { name: classic.entry.button }).find((link) => link.closest('.profile-menu-phone'))
+    expect(item).toBeDefined()
   })
 
   it('on a place page, has no proof row', () => {
@@ -88,7 +93,7 @@ describe('Header', () => {
     expect(screen.getByRole('link', { name: site.name })).toHaveAttribute('href', '/')
   })
 
-  it('offers the tour, the index, the profile and the theme, in that order', () => {
+  it('offers the tour, the index, the profile, the traditional site and the theme, in that order', () => {
     // The provider takes the theme the init script put on <html>, else the
     // clock's. Set it, so this does not depend on the hour or on earlier tests.
     document.documentElement.setAttribute('data-theme', 'day')
@@ -102,6 +107,7 @@ describe('Header', () => {
       'Experience',
       'Contact',
       'ProfileMenu▾',
+      classic.entry.button,
       'Switch to night',
     ])
     expect(screen.getByRole('link', { name: /Take the tour/ })).toHaveAttribute('href', '/places/home')

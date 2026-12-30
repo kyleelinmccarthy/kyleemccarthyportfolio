@@ -110,7 +110,7 @@ export interface District {
 
 export type ModelKey =
   | 'generic' | 'lighthouse' | 'towers' | 'signal-mast' | 'big-top' | 'civic' | 'construction'
-  | 'studio' | 'playground' | 'billboard' | 'alley' | 'castle' | 'piggy-bank' | 'tattoo-shop'
+  | 'studio' | 'playground' | 'billboard' | 'alley' | 'castle' | 'command-center' | 'tattoo-shop'
   | 'easel' | 'drafting-table' | 'house' | 'flags' | 'mountain' | 'postbox' | 'tavern' | 'bridge'
 
 export type CollectionItem = { project: string } | { name: string; summary: string }

@@ -10,7 +10,7 @@
  *
  *   npx playwright install chromium
  *   npm run capture:screenshots            # every project with a capture
- *   npm run capture:screenshots -- the-budget tiny-frenzy-games   # only these
+ *   npm run capture:screenshots -- the-organizer tiny-frenzy-games   # only these
  */
 import { chromium, type Page } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
@@ -32,6 +32,8 @@ interface Recipe {
   url?: string
   /** The site's theme to show. Overrides the project's `captureScheme`. */
   scheme?: ColorScheme
+  /** See PageOptions.zoom in lib/capture.ts. */
+  zoom?: number
   /** See PageOptions.openShadowRoots in lib/capture.ts. */
   openShadowRoots?: boolean
   /** Runs once the page is loaded (and past `captureClick`), to set up the view. */
@@ -56,18 +58,30 @@ async function openAuraWithProfile(page: Page) {
   })
 }
 
-/** Opens Cash Flow on its pay-period view: one column per paycheck with the expenses it covers. */
-async function openPayPeriods(page: Page) {
-  await page.getByRole('link', { name: 'Cash Flow', exact: true }).click()
-  await page.waitForURL(/\/pay-periods/)
+/** Opens one of The Organizer's pages from its sidebar, in the demo it is already signed in to. */
+const openOrganizer = (link: string, path: RegExp) => async (page: Page) => {
+  await page.getByRole('link', { name: link, exact: true }).click()
+  await page.waitForURL(path)
   await page.waitForLoadState('networkidle')
+}
+
+/** Opens the budget on its pay-period view: one column per paycheck with the expenses it covers. */
+async function openPayPeriods(page: Page) {
+  await openOrganizer('The Budget', /\/budget/)(page)
   await page.getByText('Expenses by Paycheck', { exact: true }).click()
   await page.getByText('Combined Timeline', { exact: true }).waitFor()
 }
 
+/** The Organizer's public demo, and how much larger than life its narrow pages are shot, so they fill the picture (the budget's timeline is wide, and is not). */
+const ORGANIZER = projects.find((p) => p.slug === 'the-organizer')!.links![0]!.url
+const ORGANIZER_ZOOM = 4 / 3
+
 const RECIPES: Record<string, Recipe> = {
   'aura/hero': { url: 'https://www.nbsbenefits.com', openShadowRoots: true, prepare: openAuraWithProfile },
-  'the-budget/hero': { scheme: 'dark', prepare: openPayPeriods },
+  'the-organizer/hero': { prepare: openPayPeriods },
+  'the-organizer/chores': { url: ORGANIZER, zoom: ORGANIZER_ZOOM, prepare: openOrganizer('Chores', /\/chores/) },
+  'the-organizer/garden': { url: ORGANIZER, zoom: ORGANIZER_ZOOM, prepare: openOrganizer('Garden', /\/garden/) },
+  'the-organizer/meals': { url: ORGANIZER, zoom: ORGANIZER_ZOOM, prepare: openOrganizer('Meals', /\/meals/) },
 }
 
 interface Target {
@@ -108,6 +122,7 @@ async function main() {
     const { context, page } = await openCapturePage(browser, {
       scheme: recipe.scheme ?? p.captureScheme ?? 'light',
       openShadowRoots: recipe.openShadowRoots,
+      zoom: recipe.zoom,
     })
     try {
       console.log(`Capturing ${p.name} -> ${url}`)
@@ -121,7 +136,8 @@ async function main() {
       }
       if (recipe.prepare) await recipe.prepare(page)
       // After a click, take the pointer off whatever it left in a hover state.
-      if (p.captureClick || recipe.prepare) await page.mouse.move(VIEWPORT.width / 2, VIEWPORT.height - 5)
+      const { width, height } = page.viewportSize() ?? VIEWPORT
+      if (p.captureClick || recipe.prepare) await page.mouse.move(width / 2, height - 5)
       await page.waitForTimeout(1500)
 
       const outDir = resolve(process.cwd(), 'public/media', p.slug)

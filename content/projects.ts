@@ -379,27 +379,35 @@ export const projects: Project[] = [
     isPersonal: true,
   },
   {
-    slug: 'the-budget',
-    name: 'The Budget',
-    descriptor: 'Budgeting App · Organized by Paycheck',
+    slug: 'the-organizer',
+    name: 'The Organizer',
+    // DRAFT: Kylee's review
+    descriptor: 'Household App · Budget, Chores, Meals & Garden',
     status: 'production',
-    headline: 'A budgeting app that plans each paycheck separately. Our paydays don’t line up with the calendar month, and every other app I tried assumed they did.',
+    headline: 'One app for running our house: the budget, chores, meals, shopping and the garden.',
     problem:
-      'Every budgeting app I tried was built around the calendar month, and our paydays don’t follow it.',
+      'We used to budget in Excel. Our paydays don’t follow the calendar month, and every budgeting app I tried assumed they did. The first version of this app was a budget planned by paycheck, and I called it The Budget.',
     built:
-      'A budget planned by pay period. It covers cash flow, accounts, expenses, debts and school funds, plus a gift planner, shopping lists and meal planning.',
-    outcome: 'You can try the public demo. All of its data is made up, and it resets every Monday.',
+      'The budget is still in there, matching each expense to the paycheck that will cover it. Since then I’ve added a debt payoff calculator, a short daily chore list for each person, a pantry that suggests meals, shopping lists with deal alerts, a garden tracker and screen time schedules. The parts work together: garden jobs show up in chores, and what we pick goes into the pantry. The kids sign in with their own email and only see chores.',
+    outcome:
+      'We plan the money and the housework in one place now, and jobs like watering the plants turn up on someone’s list by themselves. You can try the public demo. All of its data is made up, and it resets every Monday.',
     links: [
-      { url: 'https://the-budget-demo.kyleelinmccarthy.workers.dev/login', label: 'Try the demo', capture: 'hero' },
+      { url: 'https://the-organizer-demo.kyleelinmccarthy.workers.dev/login', label: 'Try the demo', capture: 'hero' },
     ],
     captureClick: 'Explore as Person 1',
+    captureScheme: 'dark',
     media: {
       hero: {
-        src: '/media/the-budget/hero.jpg',
-        alt: 'The Budget’s demo in dark mode on its Cash Flow page: a timeline with one column per paycheck, each listing the bills that paycheck covers, such as rent, gas, internet and a car loan, with totals at the foot',
+        src: '/media/the-organizer/hero.jpg',
+        alt: 'The Organizer’s demo in dark mode on its budget page: a timeline with one column per paycheck, each listing the bills that paycheck covers',
       },
+      gallery: [
+        { src: '/media/the-organizer/chores.jpg', alt: 'The Chores page: today’s short list for one person, with how long each job takes, and buttons for a low-energy day and for swapping a job' },
+        { src: '/media/the-organizer/garden.jpg', alt: 'The Garden page: a cold-night warning, then the plants that are ready to pick, each with a button to log the harvest' },
+        { src: '/media/the-organizer/meals.jpg', alt: 'The Meals page: a pantry list sorted by kind of food, with tabs for recipe ideas, saved recipes and a meal log' },
+      ],
     },
-    stack: ['Next.js', 'TypeScript'],
+    stack: ['Next.js', 'TypeScript', 'Cloudflare Workers', 'Turso', 'Drizzle', 'Workers AI'],
     isPersonal: true,
   },
   {

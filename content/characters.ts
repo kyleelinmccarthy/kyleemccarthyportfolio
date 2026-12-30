@@ -302,7 +302,7 @@ export const standAt: Partial<Record<string, Partial<Stand>>> = {
   ruckus: { guide: { at: [0.56, 1.02], lift: 0.02 }, guest: { at: [0.8, 0.84], lift: 0.02 } },
   // A little further in, where the neighbour is near and the footprint is smaller.
   'kingdoms-and-crowns': { guest: { at: [0.78, 0.78] } },
-  'the-budget': { guest: { at: [0.78, 0.78] } },
+  'the-organizer': { guest: { at: [0.78, 0.78] } },
   'work-philosophy': { guest: { at: [0.78, 0.76] } },
   // The mountain stands at the island's edge, the sea in front of it to the right: they stand to its left, on the grass.
   'off-the-clock': { guide: { at: [-0.4, 1.0] }, guest: { at: [-0.66, 0.96] } },

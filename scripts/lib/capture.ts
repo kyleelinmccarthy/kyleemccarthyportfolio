@@ -20,6 +20,8 @@ export interface PageOptions {
    * their UI in a closed shadow root.
    */
   openShadowRoots?: boolean
+  /** How much larger the page is drawn (1 unless said): the picture keeps its size and shows less of the page, bigger and as sharp. */
+  zoom?: number
 }
 
 /**
@@ -29,9 +31,13 @@ export interface PageOptions {
  */
 export async function openCapturePage(
   browser: Browser,
-  { scheme = 'light', openShadowRoots = false }: PageOptions = {}
+  { scheme = 'light', openShadowRoots = false, zoom = 1 }: PageOptions = {}
 ): Promise<{ context: BrowserContext; page: Page }> {
-  const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 1, colorScheme: scheme })
+  const context = await browser.newContext({
+    viewport: { width: Math.round(VIEWPORT.width / zoom), height: Math.round(VIEWPORT.height / zoom) },
+    deviceScaleFactor: zoom,
+    colorScheme: scheme,
+  })
   if (openShadowRoots) {
     await context.addInitScript(() => {
       const attach = Element.prototype.attachShadow
@@ -43,9 +49,9 @@ export async function openCapturePage(
   return { context, page: await context.newPage() }
 }
 
-/** Screenshots the top of the viewport and writes `<outDir>/<name>.jpg` through the size ladder. */
+/** Screenshots the viewport and writes `<outDir>/<name>.jpg` through the size ladder. */
 export async function shoot(page: Page, outDir: string, name: string, report: LadderReport, label: string) {
-  const raw = await page.screenshot({ clip: { x: 0, y: 0, ...VIEWPORT } })
+  const raw = await page.screenshot()
   const result = await generateWithFallback(raw, outDir, name)
   report.record(label, result)
   console.log(`  saved ${label}`)

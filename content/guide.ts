@@ -34,9 +34,9 @@ export const guide = {
     'tiny-frenzy-games': 'My one-person game studio. One dev, all the frenzy. Yes, the joystick on the roof wiggles.',
     eliminated: 'A wholesome party game where everyone dies. Lose, and you’re boxed up with a little pink bow.',
     'eliminated-site': 'The front door for the game: one page, a press kit, and no cookies or trackers.',
-    'jimothy-and-pidge': 'A round raccoon and his pigeon pal take Seattle back from the Terrible Trapper. It’s always raining here.',
+    'jimothy-and-pidge': 'A round raccoon and his pigeon pal take Seattle back from the Terrible Trapper.',
     'kingdoms-and-crowns': 'A homeschool planner I built for my kids. Finishing schoolwork earns them time in a 3D game inside the app.',
-    'the-budget': 'A budgeting app organized by paycheck. Our paydays don’t fall on the first of the month, so monthly budgets never worked for us.',
+    'the-organizer': 'Our family’s command center: the budget, chores, meals and garden in one app. It started as a budget planned by paycheck.',
     // DRAFT: Kylee's review
     dnd4noobs: 'Pip plays at the tavern door. She teaches new players to play D&D, one roll at a time.',
     syncbridge: 'SyncBridge is our take-home for engineering candidates: a small working app and one support ticket to solve.',

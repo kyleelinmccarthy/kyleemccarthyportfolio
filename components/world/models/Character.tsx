@@ -296,6 +296,9 @@ function turnedUp({ at, rot }: { at: Vec3; rot: Vec3 }) {
 /** How the beard sits on the head, in shares of the head's size: a soft cup round the jaw, from under the nose down past the chin. */
 const BEARD = { size: [1.03, 0.5, 0.74] as Vec3, at: [0, -0.31, 0.11] as Vec3 }
 
+/** Whether hair is drawn matte, so dark hair keeps its own colour: every style but long waves, whose locks carry their shine. The brows match it. */
+const matteHair = (look: Look) => look.hair.style !== 'long-wavy'
+
 /**
  * The face: large eyes with a light in each (a coloured iris round the pupil,
  * or dark eyes), brows close over them, a small nose, a broad smile; a beard;
@@ -323,7 +326,7 @@ function Face({ f, look, c }: { f: Figure; look: Look; c: Colours }) {
           {/* The light in the eye, up and to the same side in both. */}
           <Blob radius={es * 0.3} squash={[1, 1, 0.5]} {...onFace(f, s * ex - es * 0.26, ey + es * 0.36, -es * 0.42)} color={c.glint} outline={false} />
           {/* A brow, close over the eye, soft and lifting a little toward the outside: an open, friendly look. */}
-          <Blob radius={es} squash={[1.15, 0.24, 0.22]} {...withTurn(onFace(f, s * ex * 1.04, browY, es * 0.02), s * 0.05)} color={c.hair} outline={false} />
+          <Blob radius={es} squash={[1.15, 0.24, 0.22]} {...withTurn(onFace(f, s * ex * 1.04, browY, es * 0.02), s * 0.05)} color={c.hair} matte={matteHair(look)} outline={false} />
         </group>
       ))}
       <Blob radius={hh * 0.036} squash={[0.9, 0.8, 0.7]} {...onFace(f, 0, f.nose, hh * 0.012)} color={c.skin} outline={false} />
@@ -414,10 +417,10 @@ function LongStraight({ f, c }: { f: Figure; c: Colours }) {
   const side = f.shoulder.y - f.head.at[1] + hh * 0.02
   return (
     <>
-      <Rounded size={[hw * 1.16, hh * 1.02, hd * 1.04]} round={HEAD_ROUND} at={[0, hh * 0.08, -hd * 0.12]} color={c.hair} />
-      <Rounded size={[hw * 1.08, top - back, hd * 0.34]} round={0.85} at={[0, (top + back) / 2, -hd * 0.34]} color={c.hair} />
+      <Rounded size={[hw * 1.16, hh * 1.02, hd * 1.04]} round={HEAD_ROUND} at={[0, hh * 0.08, -hd * 0.12]} color={c.hair} matte />
+      <Rounded size={[hw * 1.08, top - back, hd * 0.34]} round={0.85} at={[0, (top + back) / 2, -hd * 0.34]} color={c.hair} matte />
       {[-1, 1].map((s) => (
-        <Rounded key={s} size={[hw * 0.26, hh * 0.1 - side, hd * 0.42]} round={0.85} at={[s * hw * 0.52, (hh * 0.1 + side) / 2, -hd * 0.04]} color={c.hair} />
+        <Rounded key={s} size={[hw * 0.26, hh * 0.1 - side, hd * 0.42]} round={0.85} at={[s * hw * 0.52, (hh * 0.1 + side) / 2, -hd * 0.04]} color={c.hair} matte />
       ))}
     </>
   )
@@ -427,35 +430,35 @@ function LongStraight({ f, c }: { f: Figure; c: Colours }) {
 function Hair({ f, look, c }: { f: Figure; look: Look; c: Colours }) {
   const [hw, hh, hd] = f.head.size
   const style = look.hair.style
-  const helmet = (size: Vec3, at: Vec3, round = HEAD_ROUND) => <Rounded size={size} round={round} at={at} color={c.hair} />
+  const helmet = (size: Vec3, at: Vec3, round = HEAD_ROUND) => <Rounded size={size} round={round} at={at} color={c.hair} matte />
   const ears = style === 'curls' || style === 'bun' || style === 'crop' || style === 'ponytail'
   return (
     <>
       {ears && [-1, 1].map((s) => <Blob key={s} radius={hh * 0.1} squash={[0.45, 1, 0.75]} at={[s * hw * 0.5, -hh * 0.07, -hd * 0.05]} color={c.skin} outline={false} />)}
       {style === 'long-wavy' && <LongWaves f={f} c={c} />}
       {style === 'long' && <LongStraight f={f} c={c} />}
-      {style === 'curls' && <Tufted radius={hw * 0.6} squash={[1, 0.8, 1.02]} tufts={22} depth={0.28} at={[0, hh * 0.22, -hd * 0.2]} color={c.hair} />}
+      {style === 'curls' && <Tufted radius={hw * 0.6} squash={[1, 0.8, 1.02]} tufts={22} depth={0.28} at={[0, hh * 0.22, -hd * 0.2]} color={c.hair} matte />}
       {style === 'bob' && (
         <>
           {helmet([hw * 1.18, hh * 1.0, hd * 1.02], [0, hh * 0.05, -hd * 0.14])}
-          <Rounded size={[hw * 0.92, hh * 0.2, hd * 0.3]} round={0.8} at={[hw * 0.05, hh * 0.36, hd * 0.3]} rot={[0.15, 0, -0.12]} color={c.hair} />
+          <Rounded size={[hw * 0.92, hh * 0.2, hd * 0.3]} round={0.8} at={[hw * 0.05, hh * 0.36, hd * 0.3]} rot={[0.15, 0, -0.12]} color={c.hair} matte />
         </>
       )}
       {/* Drawn back from the face: a bun on the crown, or a ponytail falling from the back of the head. */}
       {(style === 'bun' || style === 'ponytail') && helmet([hw * 1.08, hh * 0.8, hd * 0.98], [0, hh * 0.16, -hd * 0.12])}
-      {style === 'bun' && <Blob radius={hh * 0.21} at={[0, hh * 0.62, -hd * 0.14]} color={c.hair} />}
+      {style === 'bun' && <Blob radius={hh * 0.21} at={[0, hh * 0.62, -hd * 0.14]} color={c.hair} matte />}
       {style === 'ponytail' && (
         <>
           {/* Tied high at the back and swinging out to one side, so it shows from the front too. */}
-          <Blob radius={hh * 0.13} at={[hw * 0.12, hh * 0.32, -hd * 0.56]} color={c.hair} outline={false} />
-          <Rounded size={[hw * 0.36, hh * 0.85, hd * 0.3]} round={0.85} at={[hw * 0.42, -hh * 0.06, -hd * 0.62]} rot={[-0.3, 0, 0.5]} color={c.hair} />
+          <Blob radius={hh * 0.13} at={[hw * 0.12, hh * 0.32, -hd * 0.56]} color={c.hair} matte outline={false} />
+          <Rounded size={[hw * 0.36, hh * 0.85, hd * 0.3]} round={0.85} at={[hw * 0.42, -hh * 0.06, -hd * 0.62]} rot={[-0.3, 0, 0.5]} color={c.hair} matte />
         </>
       )}
       {/* Short all over, a little fuller at the front. */}
       {style === 'crop' && (
         <>
           {helmet([hw * 1.06, hh * 0.76, hd * 1.0], [0, hh * 0.18, -hd * 0.06])}
-          <Rounded size={[hw * 0.84, hh * 0.18, hd * 0.32]} round={0.85} at={[0, hh * 0.44, hd * 0.26]} rot={[0.3, 0, 0]} color={c.hair} outline={false} />
+          <Rounded size={[hw * 0.84, hh * 0.18, hd * 0.32]} round={0.85} at={[0, hh * 0.44, hd * 0.26]} rot={[0.3, 0, 0]} color={c.hair} matte outline={false} />
         </>
       )}
     </>

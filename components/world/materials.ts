@@ -36,14 +36,17 @@ gradient.minFilter = NearestFilter
 gradient.magFilter = NearestFilter
 gradient.needsUpdate = true
 
+/** A number as a GLSL float literal. */
+const glsl = (n: number) => n.toFixed(4)
+
 /*
  * A soft rim of sky light round every silhouette, in the look's rim colour.
  * The base of `pow` is kept above zero: a zero or negative base is undefined
  * in GLSL, and one NaN pixel is smeared across the screen by the bloom.
  */
 const RIM_PARS = 'uniform vec3 uRim; uniform float uRimK;\n#include <common>'
-const RIM_FRAGMENT = `float rimF = pow(max(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), 0.0001), 2.6);
-outgoingLight += uRim * rimF * uRimK;
+const rimFragment = (gain: number) => `float rimF = pow(max(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), 0.0001), 2.6);
+outgoingLight += uRim * rimF * uRimK * ${glsl(gain)};
 #include <opaque_fragment>`
 
 /*
@@ -73,9 +76,6 @@ const EDGE_VERTEX_PARS = 'attribute float aBevel;\nattribute float aHeight;\nvar
 const EDGE_VERTEX = '#include <begin_vertex>\nvBevel = aBevel;\nvHeight = aHeight;'
 const EDGE_FRAGMENT_PARS = 'varying float vBevel;\nvarying float vHeight;\nuniform vec3 uEdge;\n'
 
-/** A number as a GLSL float literal. */
-const glsl = (n: number) => n.toFixed(4)
-
 /*
  * The kit's painted surfaces: a slight gradient with height in the landmark's
  * own space (`aHeight`, written when a landmark is batched), a little deeper
@@ -86,14 +86,21 @@ const glsl = (n: number) => n.toFixed(4)
 const PAINT_FRAGMENT = `#include <color_fragment>
 float paintT = clamp(vHeight / ${glsl(PAINT.span)}, 0.0, 1.0);
 diffuseColor.rgb = mix(diffuseColor.rgb * vec3(${PAINT.low.map(glsl).join(', ')}), mix(diffuseColor.rgb, vec3(1.0), ${glsl(PAINT.high)}), paintT);`
-const EDGE_FRAGMENT = `#if NUM_DIR_LIGHTS > 0
+const edgeFragment = (gain: number) => `#if NUM_DIR_LIGHTS > 0
 float edgeFacing = smoothstep(0.05, 0.55, dot(normalize(normal), directionalLights[0].direction));
-outgoingLight = mix(outgoingLight, max(outgoingLight, uEdge), clamp(vBevel, 0.0, 1.0) * edgeFacing * ${EDGE_LIFT.toFixed(2)});
+outgoingLight = mix(outgoingLight, max(outgoingLight, uEdge), clamp(vBevel, 0.0, 1.0) * edgeFacing * ${glsl(EDGE_LIFT * gain)});
 #endif
 `
 
-/** `land` adds the painted grass; `kit` the painted edge light of the landmark kit's bevelled parts. */
-export type CelVariant = 'default' | 'land' | 'kit'
+/**
+ * `land` adds the painted grass; `kit` the painted edge light of the landmark
+ * kit's bevelled parts; `matte` is `kit` with little shine, for dark hair and
+ * fur, whose own colour the pale light would otherwise wash to grey.
+ */
+export type CelVariant = 'default' | 'land' | 'kit' | 'matte'
+
+/** How much of the rim light and the edge light a matte surface takes, of what any other does. */
+const MATTE = 0.2
 
 const celCache = new Map<string, MeshToonMaterial>()
 const glowCache = new Map<string, MeshBasicMaterial>()
@@ -107,6 +114,7 @@ let shadow: MeshBasicMaterial | null = null
 
 /** A new cel material, owned by whoever asked for it. */
 function makeCel(opts: { color?: string; vertexColors?: boolean; map?: Texture }, variant: CelVariant): MeshToonMaterial {
+  const shine = variant === 'matte' ? MATTE : 1
   const material = new MeshToonMaterial({ gradientMap: gradient, vertexColors: opts.vertexColors ?? false, map: opts.map ?? null })
   if (opts.color !== undefined) material.color.set(opts.color)
   material.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms) => {
@@ -114,7 +122,7 @@ function makeCel(opts: { color?: string; vertexColors?: boolean; map?: Texture }
     shader.uniforms.uRimK = lookUniforms.numbers.rimK
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', RIM_PARS)
-      .replace('#include <opaque_fragment>', RIM_FRAGMENT)
+      .replace('#include <opaque_fragment>', rimFragment(shine))
     if (variant === 'land') {
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', GRASS_VERTEX_PARS)
@@ -123,7 +131,7 @@ function makeCel(opts: { color?: string; vertexColors?: boolean; map?: Texture }
         .replace('#include <common>', `${GRASS_FRAGMENT_PARS}#include <common>`)
         .replace('#include <color_fragment>', GRASS_FRAGMENT)
     }
-    if (variant === 'kit') {
+    if (variant === 'kit' || variant === 'matte') {
       shader.uniforms.uEdge = lookUniforms.colors.lit
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', EDGE_VERTEX_PARS)
@@ -131,7 +139,7 @@ function makeCel(opts: { color?: string; vertexColors?: boolean; map?: Texture }
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', `${EDGE_FRAGMENT_PARS}#include <common>`)
         .replace('#include <color_fragment>', PAINT_FRAGMENT)
-        .replace('#include <opaque_fragment>', `${EDGE_FRAGMENT}#include <opaque_fragment>`)
+        .replace('#include <opaque_fragment>', `${edgeFragment(shine)}#include <opaque_fragment>`)
     }
   }
   material.customProgramCacheKey = () => `cel-${variant}`
@@ -141,7 +149,7 @@ function makeCel(opts: { color?: string; vertexColors?: boolean; map?: Texture }
 /**
  * The look's cel material: two tones and a half-tone band under the ambient
  * shade and the key light, with a rim of sky light. `land` adds the painted
- * grass; `kit` the edge light on bevels. One material per (colour, vertex
+ * grass; `kit` the edge light on bevels; `matte` is `kit` with little shine. One material per (colour, vertex
  * colours, variant), shared by everything that asks for it.
  *
  * Shared means no mesh owns it. react-three-fiber disposes of what a mesh holds

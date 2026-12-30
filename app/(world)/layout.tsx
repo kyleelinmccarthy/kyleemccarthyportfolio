@@ -1,4 +1,3 @@
-import { ClassicLink } from '@/components/hud/ClassicLink'
 import { Frame } from '@/components/hud/Frame'
 import { WorldLoader } from '@/components/world/WorldLoader'
 import { districts, places, tourOrder } from '@/content/world'
@@ -21,8 +20,6 @@ export default function WorldLayout({ children }: { children: React.ReactNode })
           Skip to content
         </a>
         <Frame />
-        {/* The way into the classic site, low in the frame on every page but home (whose header has it). */}
-        <ClassicLink variant="corner" />
         {children}
       </div>
     </>

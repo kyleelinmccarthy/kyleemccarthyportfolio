@@ -115,8 +115,9 @@ export const classic = {
     aboutLede:
       'I’m Kylee McCarthy, Director of Technology Operations at National Benefit Services. I came to engineering from benefits administration, and I still write production code while running the department. Outside work I make art, write, and homeschool my kids.',
   },
-  // The line on the planet that points here. Only `link` is a link.
-  entry: { before: 'Prefer a more traditional website? View that ', link: 'here', after: '.' },
+  // The ways here from the planet: `button` names the control in its header and phone menu, on every page; the
+  // sentence is the greeting's and the home page's, where only `link` is a link.
+  entry: { button: 'Traditional site', before: 'Prefer a more traditional website? View that ', link: 'here', after: '.' },
   // The pop-up on the classic site that points back to the planet.
   returnPopup: {
     enabled: true,

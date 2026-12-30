@@ -278,7 +278,7 @@ export function useLabelsCleanup(state: RefObject<ProjectorState>): void {
 }
 
 /**
- * The map readout in the frame: the plate's line, and a line for the view
+ * The map readout in the frame: how much the planet holds, and a line for the view
  * that the frame loop fills in (returned). It steps aside while a place is open.
  */
 export function useReadout(placeCount: number, districtCount: number, placeOpen: boolean): RefObject<{ view: HTMLElement; wait: number } | null> {
@@ -286,10 +286,10 @@ export function useReadout(placeCount: number, districtCount: number, placeOpen:
   useEffect(() => {
     const el = document.getElementById(READOUT_ID)
     if (!el) return
-    const plate = document.createElement('div')
-    plate.textContent = `Plate 01 · ${districtCount} districts · ${placeCount} places`
+    const holds = document.createElement('div')
+    holds.textContent = `${districtCount} districts · ${placeCount} places`
     const view = document.createElement('div')
-    el.replaceChildren(plate, view)
+    el.replaceChildren(holds, view)
     readout.current = { view, wait: 0 }
     return () => {
       el.replaceChildren()

@@ -21,7 +21,7 @@ import { ThemeToggle } from './ThemeToggle'
  */
 export function Header({ home }: { home: boolean }) {
   // The signature's hands run small for their size, so it is set larger than the print it replaced.
-  const wordmark = `m-0 block text-ink no-underline ${home ? 'text-[46px] max-[820px]:text-[34px]' : 'text-[46px] max-[820px]:text-[22px]'}`
+  const wordmark = `m-0 block text-ink no-underline text-[46px] min-[821px]:max-[1000px]:text-[30px] ${home ? 'max-[820px]:text-[34px]' : 'max-[820px]:text-[22px]'}`
   // A place page's row is cramped on a phone, so its control shrinks.
   const compact = home ? '' : 'max-[820px]:px-2.5 max-[820px]:py-2.5 max-[820px]:text-[10px] max-[820px]:tracking-[0.08em]'
   // On a phone these live in the menu instead.
@@ -94,6 +94,7 @@ export function Header({ home }: { home: boolean }) {
         )}
         {/* About, Experience and Contact: the profile, one press from every page. On a phone, the whole menu. */}
         <ProfileNav home={home} compact={compact} />
+        <ClassicLink variant="button" />
         <ThemeToggle className={inMenuOnPhone} />
       </nav>
     </header>

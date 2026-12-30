@@ -4,6 +4,9 @@ const retired: Array<[from: string, to: string]> = [
   ['/connect', '/contact'],
   ['/room', '/places/art'],
   ['/work', '/#index'],
+  ['/places/three-things', '/places/work-philosophy'],
+  ['/places/the-budget', '/places/the-organizer'],
+  ['/classic/projects/the-budget', '/classic/projects/the-organizer'],
 ]
 
 for (const [from, to] of retired) {

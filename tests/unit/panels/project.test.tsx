@@ -31,10 +31,10 @@ describe('project panel', () => {
     expect(screen.queryByRole('heading', { level: 1 })).toBeNull()
   })
 
-  it('labels the live link "Try the demo" for The Budget and opens it safely in a new tab', () => {
-    panel('the-budget')
+  it('labels the live link "Try the demo" for The Organizer and opens it safely in a new tab', () => {
+    panel('the-organizer')
     const link = screen.getByRole('link', { name: 'Try the demo' })
-    expect(link).toHaveAttribute('href', project('the-budget').links![0]!.url)
+    expect(link).toHaveAttribute('href', project('the-organizer').links![0]!.url)
     expect(link).toHaveAttribute('target', '_blank')
     expect(link).toHaveAttribute('rel', 'noopener noreferrer')
   })

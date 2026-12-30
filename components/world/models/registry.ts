@@ -6,6 +6,7 @@ import { Bridge } from './Bridge'
 import { Billboard } from './Billboard'
 import { Castle } from './Castle'
 import { Civic } from './Civic'
+import { CommandCenter } from './CommandCenter'
 import { Construction } from './Construction'
 import { DraftingTable } from './DraftingTable'
 import { Easel } from './Easel'
@@ -14,7 +15,6 @@ import { GenericModel } from './GenericModel'
 import { House } from './House'
 import { Lighthouse } from './Lighthouse'
 import { Mountain } from './Mountain'
-import { PiggyBank } from './PiggyBank'
 import { Playground } from './Playground'
 import { Postbox } from './Postbox'
 import { SignalMast } from './SignalMast'
@@ -58,7 +58,7 @@ export const MODELS: Record<ModelKey, LandmarkComponent> = {
   billboard: Billboard,
   alley: Alley,
   castle: Castle,
-  'piggy-bank': PiggyBank,
+  'command-center': CommandCenter,
   'tattoo-shop': TattooShop,
   easel: Easel,
   'drafting-table': DraftingTable,

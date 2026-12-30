@@ -15,22 +15,27 @@ function renderToggle(initial: 'day' | 'night') {
   )
 }
 
+/** The picture the button shows: it has no words of its own. */
+const icon = (button: HTMLElement) => button.querySelector('svg')?.getAttribute('data-icon')
+
 afterEach(() => {
   window.sessionStorage.clear()
   document.documentElement.removeAttribute('data-theme')
 })
 
 describe('ThemeToggle', () => {
-  it('shows "Night" and is named "Switch to night" in the day', () => {
+  it('shows a moon, not words, and is named "Switch to night" in the day', () => {
     renderToggle('day')
     const button = screen.getByRole('button', { name: 'Switch to night' })
-    expect(button).toHaveTextContent('Night')
+    expect(icon(button)).toBe('night')
+    expect(button).toHaveTextContent(/^$/)
+    expect(button).toHaveAttribute('title', 'Switch to night')
   })
 
-  it('shows "Day" and is named "Switch to day" at night', () => {
+  it('shows a sun and is named "Switch to day" at night', () => {
     renderToggle('night')
     const button = screen.getByRole('button', { name: 'Switch to day' })
-    expect(button).toHaveTextContent('Day')
+    expect(icon(button)).toBe('day')
   })
 
   it('switches to night when clicked in the day, and remembers it for the visit', async () => {
@@ -38,7 +43,7 @@ describe('ThemeToggle', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Switch to night' }))
     expect(document.documentElement.getAttribute('data-theme')).toBe('night')
     expect(window.sessionStorage.getItem(THEME_STORAGE_KEY)).toBe('night')
-    expect(screen.getByRole('button', { name: 'Switch to day' })).toHaveTextContent('Day')
+    expect(icon(screen.getByRole('button', { name: 'Switch to day' }))).toBe('day')
   })
 
   it('switches to day when clicked at night', async () => {
@@ -46,6 +51,6 @@ describe('ThemeToggle', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Switch to day' }))
     expect(document.documentElement.getAttribute('data-theme')).toBe('day')
     expect(window.sessionStorage.getItem(THEME_STORAGE_KEY)).toBe('day')
-    expect(screen.getByRole('button', { name: 'Switch to night' })).toHaveTextContent('Night')
+    expect(icon(screen.getByRole('button', { name: 'Switch to night' }))).toBe('night')
   })
 })

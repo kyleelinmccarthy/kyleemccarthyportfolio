@@ -371,11 +371,11 @@ test('hovering a landmark lights its label, and clicking it, even after a six-pi
   await expect(page).toHaveURL(`/places/${target.id.replace(/^label-/, '')}`)
 })
 
-test('the map readout names the plate and the view, and steps aside for a place', async ({ page }) => {
+test('the map readout says how much the planet holds and the view, and steps aside for a place', async ({ page }) => {
   await page.goto('/')
   await expect(page.locator('[data-quality] canvas')).toBeVisible({ timeout: 15000 })
   const readout = page.locator('#view-readout')
-  await expect(readout).toContainText(`Plate 01 · ${districts.length} districts · ${places.length} places`)
+  await expect(readout).toContainText(`${districts.length} districts · ${places.length} places`)
   await expect(readout).toContainText(/View \d+°[NS] \d{3}°[EW] · \d+\.\d×/)
   await page.goto('/places/beacon')
   await expect(page.locator('[data-quality] canvas')).toBeVisible({ timeout: 15000 })
@@ -492,6 +492,8 @@ test.describe('the labels landmark', () => {
 
   test('is a landmark only while a link in it shows; constellation names alone do not count', async ({ page }) => {
     drivesTheCanvas()
+    // Eighty turns of the wheel in software WebGL take about 90 seconds on a phone's canvas: twice that is room to spare.
+    test.setTimeout(180_000)
     await page.emulateMedia({ reducedMotion: 'reduce' })
     // By night, so the constellations' names are up whenever the planet and the clouds leave them be.
     await page.clock.setFixedTime(new Date('2026-11-10T23:00:00'))
@@ -706,7 +708,7 @@ test.describe('on a phone, at a place', () => {
       expect(pin.x + pin.width).toBeLessThanOrEqual(412)
       ids.push((await pins.nth(i).getAttribute('id'))!)
     }
-    expect(ids.sort()).toEqual(['label-dnd4noobs', 'label-ember-tattoo', 'label-the-budget'])
+    expect(ids.sort()).toEqual(['label-dnd4noobs', 'label-ember-tattoo', 'label-the-organizer'])
     const first = pins.first()
     const href = (await first.getAttribute('href'))!
     // A finger finds the pin across 44px, though it is drawn small.

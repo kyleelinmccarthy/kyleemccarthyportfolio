@@ -31,7 +31,7 @@ describe('projects content', () => {
     const url = (slug: string) => projects.find((p) => p.slug === slug)?.links?.[0]?.url
     expect(url('eliminated-site')).toBe('https://eliminatedgame.com/')
     expect(url('tiny-frenzy-games')).toBe('https://tinyfrenzygames.com/')
-    expect(url('the-budget')).toBe('https://the-budget-demo.kyleelinmccarthy.workers.dev/login')
+    expect(url('the-organizer')).toBe('https://the-organizer-demo.kyleelinmccarthy.workers.dev/login')
     expect(url('dnd4noobs')).toBe('https://dnd4noobs.com')
     expect(projects.find((p) => p.slug === 'dnd4noobs')?.status).toBe('beta')
     expect(projects.find((p) => p.slug === 'jimothy-and-pidge')?.name).toBe(

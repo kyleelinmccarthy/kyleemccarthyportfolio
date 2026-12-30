@@ -40,6 +40,9 @@ const retiredPages = [
   { source: '/work', destination: '/#index' },
   // The principles' place, renamed from "Three things" to "Work philosophy".
   { source: '/places/three-things', destination: '/places/work-philosophy' },
+  // The Budget grew into The Organizer.
+  { source: '/places/the-budget', destination: '/places/the-organizer' },
+  { source: '/classic/projects/the-budget', destination: '/classic/projects/the-organizer' },
 ]
 
 /**

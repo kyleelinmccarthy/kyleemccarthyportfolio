@@ -11,6 +11,9 @@ import { guide } from '../../content/guide'
 const pair = (page: Page) => page.locator('.welcome')
 const you = (page: Page) => page.getByRole('button', { name: `${guide.controls.you}. ${guide.controls.change}` })
 const said = (page: Page) => page.locator('#guide-said')
+/** Waits for the pair's pop-in to be done: until then everything in it is drawn small. */
+const poppedIn = (page: Page) =>
+  expect.poll(() => pair(page).evaluate((el) => el.getAnimations().every((a) => a.playState === 'finished'))).toBe(true)
 
 test.describe('the welcome pair', () => {
   test('stands beside the greeting on a first visit, drawn live, with a "this is you" control that opens the picker and takes focus back', async ({ page }) => {
@@ -26,6 +29,7 @@ test.describe('the welcome pair', () => {
     const button = you(page)
     await expect(button).toBeVisible()
     await expect(button).toContainText(guide.controls.you)
+    await poppedIn(page)
     const box = (await page.locator('.you-label').boundingBox())!
     expect(box.height).toBeGreaterThanOrEqual(44)
     // It is the one character control while the pair stands: the bubble's gives way to it.
@@ -44,7 +48,7 @@ test.describe('the welcome pair', () => {
     await page.goto('/')
     await expect(you(page)).toBeVisible({ timeout: 60_000 })
     // Its pop-in done.
-    await expect.poll(() => pair(page).evaluate((el) => el.getAnimations().every((a) => a.playState === 'finished'))).toBe(true)
+    await poppedIn(page)
     const welcome = (await pair(page).boundingBox())!
     const overlaps = (b: { x: number; y: number; width: number; height: number }) =>
       welcome.x < b.x + b.width && b.x < welcome.x + welcome.width && welcome.y < b.y + b.height && b.y < welcome.y + welcome.height
@@ -117,7 +121,7 @@ for (const viewport of [
       drivesTheCanvas()
       await page.goto('/')
       await expect(you(page)).toBeVisible({ timeout: 60_000 })
-      await expect.poll(() => pair(page).evaluate((el) => el.getAnimations().every((a) => a.playState === 'finished'))).toBe(true)
+      await poppedIn(page)
       type Box = { x: number; y: number; width: number; height: number }
       const overlap = (a: Box, b: Box) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
       const welcome = (await pair(page).boundingBox())!

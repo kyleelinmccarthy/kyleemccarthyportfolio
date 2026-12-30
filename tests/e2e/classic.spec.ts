@@ -7,20 +7,17 @@ import { PHONE_WIDTH } from '../../lib/world/quality'
 const PAGES = classic.pages.map((p) => p.path)
 const PROJECTS = ['/classic/projects/beacon', '/classic/projects/jimothy-and-pidge', '/classic/projects/onboarding']
 
-/** The entry line, as the phone menu's one link reads it. */
+/** The sentence that points at the classic site, on the home page and in her greeting. */
 const LINE = `${classic.entry.before}${classic.entry.link}${classic.entry.after}`
 
 const isPhone = (page: Page) => (page.viewportSize()?.width ?? Infinity) <= PHONE_WIDTH
 
-/**
- * The planet's way into the classic site from a page other than home: the corner line's "here" on a wide screen,
- * the item in the phone menu on a phone (the menu is opened first).
- */
+/** The planet's way into the classic site, on every page: the button in the bar, or on a phone the item in its menu (opened first). */
 async function entryLink(page: Page) {
-  if (!isPhone(page)) return page.getByRole('link', { name: classic.entry.link, exact: true })
   const nav = page.getByRole('navigation', { name: 'Main' })
+  if (!isPhone(page)) return nav.locator(':scope > a', { hasText: classic.entry.button })
   await nav.locator('summary').click()
-  return nav.locator('.profile-menu-phone').getByRole('link', { name: LINE, exact: true })
+  return nav.locator('.profile-menu-phone').getByRole('link', { name: classic.entry.button, exact: true })
 }
 
 /** The way back to the planet, in the pop-up. */
@@ -125,11 +122,12 @@ test.describe('the classic pages', () => {
 })
 
 test.describe('between the planet and the classic site', () => {
-  test('from a place, "here" lands on its classic page, and the pop-up leads back to the place', async ({ page }) => {
+  test('from a place, the traditional site is one press away in the bar (or the phone menu), and the pop-up leads back to the place', async ({ page }) => {
     await page.goto('/places/beacon')
-    const here = await entryLink(page)
-    await expect(here).toHaveAttribute('href', '/classic/projects/beacon')
-    await here.click()
+    const entry = await entryLink(page)
+    await expect(entry).toBeInViewport({ ratio: 1 })
+    await expect(entry).toHaveAttribute('href', '/classic/projects/beacon')
+    await entry.click()
     await expect(page).toHaveURL('/classic/projects/beacon')
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Beacon')
 
@@ -157,7 +155,7 @@ test.describe('between the planet and the classic site', () => {
     const bubble = page.locator('#guide-bubble[data-greeting]')
     await expect(bubble).toBeVisible()
     const here = page.getByRole('link', { name: classic.entry.link, exact: true })
-    // One at a time, and the home page has no corner line.
+    // One at a time.
     await expect(here).toHaveCount(1)
     await expect(bubble.getByRole('link', { name: classic.entry.link, exact: true })).toBeInViewport({ ratio: 1 })
     await expect(here.locator('xpath=..')).toHaveText(LINE)
@@ -240,34 +238,29 @@ test.describe('between the planet and the classic site', () => {
   })
 })
 
-test.describe('the corner line on a wide screen', () => {
-  for (const path of ['/places/beacon', '/about']) {
-    test(`on ${path} it overlaps nothing else in the frame`, async ({ page }, info) => {
+test.describe('the button on a wide screen', () => {
+  for (const path of ['/', '/places/beacon', '/about']) {
+    test(`on ${path} it is whole and in view, and the bar runs under nothing, at every width`, async ({ page }, info) => {
       test.skip(info.project.name !== 'chromium', 'A wide-screen layout check.')
-      // The size the brief names, and a narrow window, where the tour bar reaches under the line.
-      for (const width of [1280, 900]) {
+      await page.goto(path)
+      // Either side of each width where the bar changes (globals.css): just past a phone, 1000px and 1160px.
+      for (const width of [1440, 1160, 1159, 1001, 1000, 821]) {
         await page.setViewportSize({ width, height: 800 })
-        await page.goto(path)
-        // The readout is filled in once the world is up; until then it has no size to collide with.
-        await expect(page.locator('#view-readout')).not.toBeEmpty({ timeout: 30_000 })
-        const corner = page.getByRole('link', { name: classic.entry.link, exact: true }).locator('xpath=..')
-        await expect(corner).toBeVisible()
-        await expect(corner).toHaveText(LINE)
-
-        const overlaps = await corner.evaluate((line) => {
-          const mine = line.getBoundingClientRect()
-          const others = ['nav[aria-label="Main"]', '#view-readout', '.tour-bar', '.legend', '.place-sheet', '.profile-panel', '.guide-dock > *']
-          const hits: string[] = []
-          for (const selector of others) {
+        const button = await entryLink(page)
+        await expect(button, `${width}px wide`).toBeInViewport({ ratio: 1 })
+        const hits = await page.locator('nav[aria-label="Main"]').evaluate((nav) => {
+          const bar = nav.getBoundingClientRect()
+          const problems = bar.left < 0 || bar.right > window.innerWidth ? ['the screen’s edge'] : []
+          for (const selector of ['.hud-name', '.place-sheet', '.profile-panel']) {
             for (const el of document.querySelectorAll(selector)) {
               const r = el.getBoundingClientRect()
               if (r.width === 0 || r.height === 0) continue
-              if (r.left < mine.right && mine.left < r.right && r.top < mine.bottom && mine.top < r.bottom) hits.push(selector)
+              if (r.left < bar.right && bar.left < r.right && r.top < bar.bottom && bar.top < r.bottom) problems.push(selector)
             }
           }
-          return hits
+          return problems
         })
-        expect(overlaps, `${width}px wide`).toEqual([])
+        expect(hits, `${width}px wide`).toEqual([])
       }
     })
   }

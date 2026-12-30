@@ -1,3 +1,3 @@
 import { describeLandmark } from './landmarkChecks'
 
-describeLandmark('piggy-bank')
+describeLandmark('command-center')
